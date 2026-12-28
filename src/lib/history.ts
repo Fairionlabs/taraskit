@@ -1,16 +1,24 @@
 import { MODIFIER_KEYS, PALETTE_BY_KEY, SLIDERS } from '../data/config';
 import { computeClosure } from './closure';
-import type { BlockKey, CommitEntry, DesignId, ProjectSnapshot } from '../types';
+import type { BlockKey, CommitEntry, ProjectSnapshot } from '../types';
 
 const HISTORY_KEY = 'tessera:history:v1';
 const MAX_COMMITS = 40;
 
-const DESIGN_NAMES: Record<DesignId, string> = {
-  signature: 'Brief signature',
-  swiss: 'Swiss Signal',
-  midnight: 'Midnight Studio',
-  gallery: 'Gallery Paper',
+const DESIGN_NAMES: Record<string, string> = {
+  workbench: 'Workbench',
+  story: 'Story Paper',
+  market: 'Night Market',
+  spotlight: 'Spotlight',
+  signature: 'Workbench',
+  swiss: 'Night Market',
+  midnight: 'Spotlight',
+  gallery: 'Story Paper',
 };
+
+function designName(id: string | undefined): string {
+  return DESIGN_NAMES[id ?? 'workbench'] ?? id ?? 'design';
+}
 
 function fnvHash(input: string): string {
   let hash = 0x811c9dc5;
@@ -60,7 +68,7 @@ export function describeChanges(previous: ProjectSnapshot | null, next: ProjectS
   });
 
   if (previous.designId !== next.designId) {
-    changes.push(`design: ${DESIGN_NAMES[previous.designId ?? 'signature']} → ${DESIGN_NAMES[next.designId ?? 'signature']}`);
+    changes.push(`design: ${designName(previous.designId)} → ${designName(next.designId)}`);
   }
 
   const hintKeys = ['accent', 'background', 'text', 'surface'] as const;

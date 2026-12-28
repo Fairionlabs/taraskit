@@ -14,7 +14,8 @@
         "interface",
         "processor",
         "store",
-        "modifier"
+        "modifier",
+        "dependency"
       ]
     },
     "label": {
@@ -92,6 +93,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 24
+          },
+          "protocol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
           }
         },
         "required": [
@@ -99,6 +105,87 @@
           "direction",
           "type",
           "boundary"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "runtime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "hosting": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "runtimeSource": {
+      "type": "string",
+      "enum": [
+        "developer",
+        "recommended"
+      ]
+    },
+    "owns": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "rules": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "parent": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48,
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "appliesTo": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "pattern": "^[a-z][a-z0-9-]*$"
+      }
+    },
+    "contracts": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "input": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "output": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "behavior": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name"
         ],
         "additionalProperties": false
       }

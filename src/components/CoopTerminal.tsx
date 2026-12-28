@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { formatBytes } from '../lib/attachments';
-import type { CoopLine } from '../lib/coop';
+import { COOP_COMMANDS, type CoopLine } from '../lib/coop';
 import type { CoopMetrics } from '../lib/orchestrator';
 import type { Attachment } from '../types';
 import { Icon } from './Icons';
@@ -24,6 +24,11 @@ export interface CoopTerminalProps {
   lines: CoopLine[];
   attachments: Attachment[];
   links: string[];
+  models: string[];
+  modelPickerOpen: boolean;
+  currentModel: string | null;
+  onSelectModel: (model: string) => void;
+  onCloseModelPicker: () => void;
   onToggleExpanded: () => void;
   onClose: () => void;
   onHeightChange: (height: number) => void;
@@ -45,6 +50,14 @@ interface WinRect {
   h: number;
 }
 
+interface Suggestion {
+  value: string;
+  label: string;
+  hint?: string;
+  description: string;
+  kind: 'command' | 'model';
+}
+
 const URL_RE = /^(https?:\/\/\S+|[\w-]+(\.[\w-]+)+(\/\S*)?)$/i;
 
 function prefixFor(kind: CoopLine['kind']): string {
@@ -62,6 +75,33 @@ function prefixFor(kind: CoopLine['kind']): string {
     default:
       return ' ';
   }
+}
+
+function buildSuggestions(draft: string, models: string[]): Suggestion[] {
+  if (!draft.startsWith('/')) return [];
+  const modelMatch = draft.match(/^\/models\s+(.*)$/s);
+  if (modelMatch) {
+    const query = modelMatch[1].trim().toLowerCase();
+    return models
+      .filter((model) => !query || model.toLowerCase().includes(query))
+      .slice(0, 120)
+      .map((model) => ({
+        value: `/models ${model}`,
+        label: model,
+        hint: 'model',
+        description: model,
+        kind: 'model' as const,
+      }));
+  }
+  if (/\s/.test(draft)) return [];
+  const query = draft.toLowerCase();
+  return COOP_COMMANDS.filter((entry) => entry.command.startsWith(query)).map((entry) => ({
+    value: entry.args ? `${entry.command} ` : entry.command,
+    label: entry.command,
+    hint: entry.args,
+    description: entry.description,
+    kind: 'command' as const,
+  }));
 }
 
 function defaultWin(): WinRect {
@@ -116,6 +156,11 @@ export function CoopTerminal({
   lines,
   attachments,
   links,
+  models,
+  modelPickerOpen,
+  currentModel,
+  onSelectModel,
+  onCloseModelPicker,
   onToggleExpanded,
   onClose,
   onHeightChange,
@@ -128,10 +173,16 @@ export function CoopTerminal({
   const [draft, setDraft] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const [suggestIndex, setSuggestIndex] = useState(0);
+  const [suppressSuggest, setSuppressSuggest] = useState(false);
+  const [pickerFilter, setPickerFilter] = useState('');
+  const [pickerIndex, setPickerIndex] = useState(0);
   const [win, setWin] = useState<WinRect>(() => (typeof window === 'undefined' ? defaultWin() : loadWin()));
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickerFilterRef = useRef<HTMLInputElement>(null);
+  const pickerListRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
   useEffect(() => {
@@ -156,7 +207,52 @@ export function CoopTerminal({
     if (expanded) setWin((previous) => clampWin(previous));
   }, [expanded]);
 
+  useEffect(() => {
+    if (!modelPickerOpen) return;
+    setPickerFilter('');
+    setPickerIndex(0);
+    const timer = window.setTimeout(() => pickerFilterRef.current?.focus(), 0);
+    return () => window.clearTimeout(timer);
+  }, [modelPickerOpen]);
+
+  useEffect(() => {
+    if (!modelPickerOpen) return;
+    const node = pickerListRef.current?.querySelector<HTMLElement>(`[data-picker-index="${pickerIndex}"]`);
+    node?.scrollIntoView({ block: 'nearest' });
+  }, [modelPickerOpen, pickerIndex, pickerFilter]);
+
   if (!open) return null;
+
+  const suggestions = suppressSuggest || modelPickerOpen ? [] : buildSuggestions(draft, models);
+  const showSuggestions = suggestions.length > 0;
+  const activeSuggest = Math.min(suggestIndex, Math.max(0, suggestions.length - 1));
+
+  const filteredModels = models.filter(
+    (model) => !pickerFilter.trim() || model.toLowerCase().includes(pickerFilter.trim().toLowerCase()),
+  );
+  const activePicker = Math.min(pickerIndex, Math.max(0, filteredModels.length - 1));
+
+  const closePicker = () => {
+    setPickerFilter('');
+    setPickerIndex(0);
+    onCloseModelPicker();
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const pickModel = (model: string) => {
+    setPickerFilter('');
+    setPickerIndex(0);
+    onSelectModel(model);
+  };
+
+  const acceptSuggestion = (suggestion: Suggestion) => {
+    setDraft(suggestion.value);
+    setSuggestIndex(0);
+    setHistoryIndex(null);
+    // Selecting a model or a complete command runs on the next Enter; `/models ` stays open for model suggestions.
+    setSuppressSuggest(suggestion.kind === 'model' || !suggestion.value.endsWith(' '));
+    inputRef.current?.focus();
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -165,6 +261,8 @@ export function CoopTerminal({
     setHistory((previous) => [text, ...previous].slice(0, 40));
     setHistoryIndex(null);
     setDraft('');
+    setSuppressSuggest(false);
+    setSuggestIndex(0);
     onCommand(text);
   };
 
@@ -257,11 +355,47 @@ export function CoopTerminal({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (showSuggestions) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setSuggestIndex((activeSuggest + 1) % suggestions.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setSuggestIndex((activeSuggest - 1 + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        acceptSuggestion(suggestions[activeSuggest]);
+        return;
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const active = suggestions[activeSuggest];
+        const exact = active.kind === 'command' && draft.trim() === active.label;
+        const needsArgs = active.kind === 'command' && Boolean(active.hint?.trim().startsWith('<'));
+        // A complete command with no required args runs on Enter; partials/required-args complete first.
+        if (exact && !needsArgs) {
+          event.currentTarget.form?.requestSubmit();
+          return;
+        }
+        acceptSuggestion(active);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setSuppressSuggest(true);
+        return;
+      }
+    }
     if (event.key === 'ArrowUp' && history.length) {
       event.preventDefault();
       const next = historyIndex === null ? 0 : Math.min(history.length - 1, historyIndex + 1);
       setHistoryIndex(next);
       setDraft(history[next]);
+      setSuppressSuggest(false);
     } else if (event.key === 'ArrowDown' && historyIndex !== null) {
       event.preventDefault();
       if (historyIndex === 0) {
@@ -272,6 +406,24 @@ export function CoopTerminal({
         setHistoryIndex(next);
         setDraft(history[next]);
       }
+      setSuppressSuggest(false);
+    }
+  };
+
+  const handlePickerKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setPickerIndex(Math.min(Math.max(0, filteredModels.length - 1), activePicker + 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setPickerIndex(Math.max(0, activePicker - 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const model = filteredModels[activePicker];
+      if (model) pickModel(model);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closePicker();
     }
   };
 
@@ -378,45 +530,130 @@ export function CoopTerminal({
         </div>
       )}
 
-      <form className="coop-form" onSubmit={submit}>
-        <button
-          type="button"
-          className="coop-attach"
-          onClick={() => fileRef.current?.click()}
-          aria-label="Attach files or images"
-          title="Attach files or images — or paste / drop them here"
-        >
-          <Icon name="link" size={14} />
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          multiple
-          accept="image/*,.pdf,.md,.txt,.csv,.json,.yaml,.yml,.toml,.html,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.css,.scss"
-          onChange={(event) => {
-            if (event.target.files?.length) onAddAttachments(event.target.files);
-            event.target.value = '';
-          }}
-          aria-label="Upload files to AI Co-op"
-          hidden
-        />
-        <span className="coop-prompt" aria-hidden="true">
-          ❯
-        </span>
-        <input
-          ref={inputRef}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Type a command or ask for a change… (/help)"
-          aria-label="AI Co-op command"
-          spellCheck={false}
-          autoComplete="off"
-        />
-        <button type="submit" className="coop-send" disabled={busy || !draft.trim()} aria-label="Run command">
-          {busy ? <span className="spinner spinner--small" aria-hidden="true" /> : <Icon name="arrow-right" size={14} />}
-        </button>
-      </form>
+      <div className="coop-input-wrap">
+        {showSuggestions && (
+          <div
+            className="coop-suggest"
+            id="coop-suggest-list"
+            role="listbox"
+            aria-label="Command suggestions"
+            data-testid="coop-suggest"
+          >
+            {suggestions.map((suggestion, index) => (
+              <button
+                key={`${suggestion.kind}:${suggestion.value}`}
+                type="button"
+                role="option"
+                aria-selected={index === activeSuggest}
+                className={`coop-suggest-item${index === activeSuggest ? ' is-active' : ''}`}
+                onMouseEnter={() => setSuggestIndex(index)}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => acceptSuggestion(suggestion)}
+              >
+                <span className="coop-suggest-label">{suggestion.label}</span>
+                {suggestion.hint && <span className="coop-suggest-hint">{suggestion.hint}</span>}
+                {suggestion.kind === 'command' && <span className="coop-suggest-desc">{suggestion.description}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {modelPickerOpen && (
+          <div className="coop-picker" role="dialog" aria-label="Select model" data-testid="coop-model-picker">
+            <div className="coop-picker-head">
+              <span className="coop-picker-title">Models</span>
+              <span className="coop-picker-count">
+                {filteredModels.length} / {models.length}
+              </span>
+              <button type="button" className="coop-icon-btn" onClick={closePicker} aria-label="Close model picker">
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+            <input
+              ref={pickerFilterRef}
+              className="coop-picker-filter"
+              value={pickerFilter}
+              onChange={(event) => {
+                setPickerFilter(event.target.value);
+                setPickerIndex(0);
+              }}
+              onKeyDown={handlePickerKeyDown}
+              placeholder="Filter models…"
+              aria-label="Filter models"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <div className="coop-picker-list" ref={pickerListRef} role="listbox" aria-label="Available models">
+              {filteredModels.map((model, index) => (
+                <button
+                  key={model}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activePicker}
+                  data-picker-index={index}
+                  className={`coop-picker-item${index === activePicker ? ' is-active' : ''}${model === currentModel ? ' is-current' : ''}`}
+                  onMouseEnter={() => setPickerIndex(index)}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => pickModel(model)}
+                >
+                  <span className="coop-picker-model">{model}</span>
+                  {model === currentModel && <span className="coop-picker-tag">current</span>}
+                </button>
+              ))}
+              {filteredModels.length === 0 && (
+                <div className="coop-picker-empty">No models match “{pickerFilter.trim()}”.</div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <form className="coop-form" onSubmit={submit}>
+          <button
+            type="button"
+            className="coop-attach"
+            onClick={() => fileRef.current?.click()}
+            aria-label="Attach files or images"
+            title="Attach files or images — or paste / drop them here"
+          >
+            <Icon name="link" size={14} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            multiple
+            accept="image/*,.pdf,.md,.txt,.csv,.json,.yaml,.yml,.toml,.html,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.css,.scss"
+            onChange={(event) => {
+              if (event.target.files?.length) onAddAttachments(event.target.files);
+              event.target.value = '';
+            }}
+            aria-label="Upload files to AI Co-op"
+            hidden
+          />
+          <span className="coop-prompt" aria-hidden="true">
+            ❯
+          </span>
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setSuppressSuggest(false);
+              setSuggestIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a command or ask for a change… (/help)"
+            aria-label="AI Co-op command"
+            spellCheck={false}
+            autoComplete="off"
+            role="combobox"
+            aria-expanded={showSuggestions}
+            aria-controls="coop-suggest-list"
+          />
+          <button type="submit" className="coop-send" disabled={busy || !draft.trim()} aria-label="Run command">
+            {busy ? <span className="spinner spinner--small" aria-hidden="true" /> : <Icon name="arrow-right" size={14} />}
+          </button>
+        </form>
+      </div>
 
       {metrics && (
         <div className="coop-metrics" aria-label="Session metrics">

@@ -23,7 +23,9 @@ interface GraphFullscreenProps {
   onSelect: (key: BlockKey | null) => void;
   onAdd: (key: BlockKey) => void;
   onRemove: (key: BlockKey) => void;
+  onUpdateBlockRuntime?: (id: BlockKey, patch: { runtime?: string; hosting?: string }) => void;
   onOpenCode: () => void;
+  onOpenBlueprint?: () => void;
   onOpenBrief: () => void;
   onClose: () => void;
 }
@@ -47,7 +49,9 @@ export function GraphFullscreen({
   onSelect,
   onAdd,
   onRemove,
+  onUpdateBlockRuntime,
   onOpenCode,
+  onOpenBlueprint,
   onOpenBrief,
   onClose,
 }: GraphFullscreenProps) {
@@ -112,7 +116,9 @@ export function GraphFullscreen({
           onSelect={onSelect}
           onAdd={onAdd}
           onRemove={onRemove}
+          onUpdateBlockRuntime={onUpdateBlockRuntime}
           onOpenCode={onOpenCode}
+          onOpenBlueprint={onOpenBlueprint}
           onOpenBrief={onOpenBrief}
         />
       </div>

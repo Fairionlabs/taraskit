@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CodeStatus } from '../lib/code';
 import type { ProjectModal, TestSignal } from '../types';
 import { Icon, LogoMark } from './Icons';
 
@@ -6,14 +7,16 @@ interface HeaderProps {
   title: string;
   revision: number;
   testStatus: TestSignal;
+  codeStatus: CodeStatus;
   coopOpen: boolean;
-  projects: { id: string; title: string; active: boolean }[];
+  projects: { id: string; title: string; active: boolean; updatedAt?: number }[];
   onToggleCoop: () => void;
   onOpenProjectModal: (modal: ProjectModal) => void;
   onOpenProject: (id: string) => void;
   onNewProject: () => void;
   onExport: () => void;
   onReset: () => void;
+  onCopyMcpConfig?: () => void;
 }
 
 const STATUS_COLOR: Record<TestSignal, string> = {
@@ -26,6 +29,7 @@ export function Header({
   title,
   revision,
   testStatus,
+  codeStatus,
   coopOpen,
   projects,
   onToggleCoop,
@@ -34,6 +38,7 @@ export function Header({
   onNewProject,
   onExport,
   onReset,
+  onCopyMcpConfig,
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -84,6 +89,37 @@ export function Header({
 
         <button
           type="button"
+          className={`topbar-btn topbar-code topbar-code--${codeStatus}`}
+          onClick={() => onOpenProjectModal('editor')}
+          data-testid="code-status-btn"
+          title={
+            codeStatus === 'ready'
+              ? 'App code is generated and aligned — open the code view'
+              : codeStatus === 'stale'
+                ? 'Blueprint changed since the app was scaffolded — run /code in AI Co-op to align them'
+                : codeStatus === 'generating'
+                  ? 'The builder agent is scaffolding the app code'
+                  : codeStatus === 'error'
+                    ? 'Code generation failed — run /code in AI Co-op to try again'
+                    : 'Code not generated yet — run /code in AI Co-op to scaffold the whole app'
+          }
+        >
+          <Icon name="code" size={14} />
+          <span className="topbar-btn-label">
+            {codeStatus === 'ready'
+              ? 'View code'
+              : codeStatus === 'stale'
+                ? 'Code not aligned'
+                : codeStatus === 'generating'
+                  ? 'Scaffolding code…'
+                  : codeStatus === 'error'
+                    ? 'Code generation failed'
+                    : 'Code not generated'}
+          </span>
+        </button>
+
+        <button
+          type="button"
           className={`topbar-btn topbar-btn--coop${coopOpen ? ' is-active' : ''}`}
           onClick={onToggleCoop}
           aria-pressed={coopOpen}
@@ -116,28 +152,39 @@ export function Header({
               {item('History', 'history', () => onOpenProjectModal('history'))}
               {item('Production plan', 'layers', () => onOpenProjectModal('runbook'))}
               {item('Open in editor', 'code', () => onOpenProjectModal('editor'))}
+              {onCopyMcpConfig && item('Copy MCP snippet', 'link', onCopyMcpConfig)}
               <div className="project-menu-divider" />
-              <div className="project-menu-label">Projects</div>
-              {projects.map((project) => (
-                <button
-                  key={project.id}
-                  type="button"
-                  className={`project-menu-project${project.active ? ' is-active' : ''}`}
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onOpenProject(project.id);
-                  }}
-                  title={project.active ? 'Current project' : `Open ${project.title}`}
-                >
-                  <span
-                    className="project-menu-dot"
-                    style={{ background: project.active ? 'var(--orange)' : 'rgba(255,255,255,0.18)' }}
-                    aria-hidden="true"
-                  />
-                  <span>{project.title}</span>
-                  {project.active && <span className="project-menu-current">current</span>}
-                </button>
-              ))}
+              <div className="project-menu-label">Recent</div>
+              {(() => {
+                const sorted = [...projects].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+                const recent = sorted.slice(0, 4);
+                const active = projects.find((project) => project.active);
+                if (active && !recent.some((project) => project.id === active.id)) {
+                  if (recent.length >= 4) recent[3] = active;
+                  else recent.push(active);
+                }
+                return recent.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    className={`project-menu-project${project.active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenProject(project.id);
+                    }}
+                    title={project.active ? 'Current project' : `Open ${project.title}`}
+                  >
+                    <span
+                      className="project-menu-dot"
+                      style={{ background: project.active ? 'var(--orange)' : 'rgba(255,255,255,0.18)' }}
+                      aria-hidden="true"
+                    />
+                    <span>{project.title}</span>
+                    {project.active && <span className="project-menu-current">current</span>}
+                  </button>
+                ));
+              })()}
+              {item('Open project…', 'search', () => onOpenProjectModal('projects'))}
               {item('New project', 'plus', onNewProject)}
               <div className="project-menu-divider" />
               {item('Export .tsr', 'download', onExport)}

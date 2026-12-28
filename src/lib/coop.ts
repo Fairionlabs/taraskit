@@ -1,4 +1,6 @@
 import { kindLabel, laneForKind } from '../data/config';
+import { validateSystem } from './system';
+import { validateModel } from './model';
 import type {
   Audience,
   BlockDef,
@@ -24,7 +26,25 @@ export type CoopCommand =
   | { type: 'blocks' }
   | { type: 'context' }
   | { type: 'validate' }
-  | { type: 'add'; kind: BlockKind; label: string; role: string; lane: LaneId; audience?: Audience; ports: BlockPort[] }
+  | {
+      type: 'add';
+      kind: BlockKind;
+      label: string;
+      role: string;
+      lane: LaneId;
+      audience?: Audience;
+      ports: BlockPort[];
+      runtime?: string;
+      hosting?: string;
+      owns?: string[];
+      rules?: string[];
+      parent?: string;
+      appliesTo?: string[];
+    }
+  | { type: 'connect'; from: string; to: string; protocol?: string }
+  | { type: 'constraint'; text: string }
+  | { type: 'runtime'; target: string; runtime?: string; hosting?: string }
+  | { type: 'system' }
   | { type: 'move'; target: string; lane: LaneId }
   | { type: 'role'; target: string; role: string }
   | { type: 'port'; target: string; direction: PortDirection; name: string; portType: string }
@@ -34,11 +54,54 @@ export type CoopCommand =
   | { type: 'natural'; text: string }
   | { type: 'error'; text: string };
 
+export interface CoopCommandInfo {
+  command: string;
+  args?: string;
+  description: string;
+  group: 'Tessera' | 'OpenCode' | 'Window';
+}
+
+/** Slash commands offered by the Co-op terminal's autocomplete. */
+export const COOP_COMMANDS: CoopCommandInfo[] = [
+  { command: '/add', args: '<kind> <label> [--role …] [--runtime …] [--hosting …] [--owns a,b] [--rule …] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]', description: 'Add a custom or system block', group: 'Tessera' },
+  { command: '/connect', args: '<from> <to> [protocol]', description: 'Connect two blocks or ports', group: 'Tessera' },
+  { command: '/constraint', args: '<text>', description: 'Add a system constraint', group: 'Tessera' },
+  { command: '/runtime', args: '<block> <runtime> [| hosting]', description: 'Set a block runtime / hosting', group: 'Tessera' },
+  { command: '/system', description: 'Infer system blocks from the brief', group: 'Tessera' },
+  { command: '/move', args: '<block> <interfaces|loop|modifiers>', description: 'Move a block to another lane', group: 'Tessera' },
+  { command: '/role', args: '<block> <functionality…>', description: 'Change a block’s role', group: 'Tessera' },
+  { command: '/port', args: '<block> <in|out> <name> <type>', description: 'Add a typed port to a block', group: 'Tessera' },
+  { command: '/unport', args: '<block> <name>', description: 'Remove a port from a block', group: 'Tessera' },
+  { command: '/remove', args: '<block>', description: 'Remove a block', group: 'Tessera' },
+  { command: '/code', description: 'Scaffold the whole app from the blueprint', group: 'Tessera' },
+  { command: '/blocks', description: 'List the current blocks', group: 'Tessera' },
+  { command: '/validate', description: 'Validate the block graph', group: 'Tessera' },
+  { command: '/context', description: 'Show the current Co-op context', group: 'Tessera' },
+  { command: '/commit', args: '[message]', description: 'Commit a snapshot', group: 'Tessera' },
+  { command: '/help', description: 'Show all commands', group: 'OpenCode' },
+  { command: '/new', description: 'Start a fresh OpenCode session', group: 'OpenCode' },
+  { command: '/sessions', description: 'List OpenCode sessions', group: 'OpenCode' },
+  { command: '/status', description: 'Show session status and metrics', group: 'OpenCode' },
+  { command: '/models', args: '[provider/model]', description: 'Pick a model', group: 'OpenCode' },
+  { command: '/agents', args: '[name]', description: 'Pick an agent', group: 'OpenCode' },
+  { command: '/btw', args: '<question>', description: 'Ask a side question without changing the project', group: 'OpenCode' },
+  { command: '/init', description: 'Write workspace AGENTS.md', group: 'OpenCode' },
+  { command: '/mcps', description: 'List MCP servers', group: 'OpenCode' },
+  { command: '/skills', description: 'List skills', group: 'OpenCode' },
+  { command: '/compact', description: 'Compact the OpenCode session', group: 'OpenCode' },
+  { command: '/clear', description: 'Clear the Co-op transcript', group: 'Window' },
+  { command: '/copy', description: 'Copy the last reply', group: 'Window' },
+  { command: '/export', description: 'Export the transcript as Markdown', group: 'Window' },
+  { command: '/exit', description: 'Close the Co-op window', group: 'Window' },
+];
+
 export const COOP_HELP: string[] = [
   'Tessera',
-  '  /add <kind> <label> [--role "..."] [--lane interfaces|loop|modifiers] [--audience human|program|agent|message] [--in name:type] [--out name:type]',
+  '  /add <kind> <label>  (kind: interface | processor | store | modifier | dependency)  [--role "..."] [--lane …] [--audience …] [--runtime …] [--hosting …] [--owns a,b] [--rule "..."] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]',
+  '  /connect <from> <to> [REST|SQL|import|event] · /constraint "<rule>" · /runtime <block> <runtime> [| hosting] · /system',
   '  /move <block> <interfaces|loop|modifiers> · /role <block> <functionality…>',
   '  /port <block> <in|out> <name> <type> · /unport <block> <name> · /remove <block>',
+  '  /code · scaffold the whole app (UI + Worker API/MCP) from the blueprint',
   '  /blocks · /validate · /context · /commit [message]',
   'OpenCode',
   '  /new · /sessions · /status · /models [provider/model] · /agents [name] · /btw <question> · /init',
@@ -62,6 +125,11 @@ const KIND_ALIASES: Record<string, BlockKind> = {
   modifier: 'modifier',
   mod: 'modifier',
   booster: 'modifier',
+  dependency: 'dependency',
+  dep: 'dependency',
+  package: 'dependency',
+  lib: 'dependency',
+  library: 'dependency',
 };
 
 const LANE_ALIASES: Record<string, LaneId> = {
@@ -168,7 +236,7 @@ export function parseCommand(raw: string): CoopCommand {
       const { positional, flags } = splitFlags(tokenize(rest));
       const kind = KIND_ALIASES[(positional[0] ?? '').toLowerCase()];
       if (!kind) {
-        return { type: 'error', text: 'Usage: /add <interface|processor|store|modifier> <label> [--role "..."] [--in name:type] [--out name:type]' };
+        return { type: 'error', text: 'Usage: /add <interface|processor|store|modifier|dependency> <label> [--role "..."] [--runtime …] [--hosting …] [--owns a,b] [--rule "..."] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]' };
       }
       const label = positional.slice(1).join(' ').trim();
       if (!label) return { type: 'error', text: 'Missing block label. Example: /add modifier PDF export --role "Renders a PDF receipt"' };
@@ -182,8 +250,62 @@ export function parseCommand(raw: string): CoopCommand {
         ...parsePortFlag(flags.in, 'in', kind, audience),
         ...parsePortFlag(flags.out, 'out', kind, audience),
       ];
-      return { type: 'add', kind, label, role, lane, audience, ports };
+      const list = (values: string[] | undefined): string[] | undefined => {
+        if (!values?.length) return undefined;
+        const entries = values
+          .join(' ')
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean);
+        return entries.length ? entries : undefined;
+      };
+      const runtime = flags.runtime?.join(' ').trim() || undefined;
+      const hosting = flags.hosting?.join(' ').trim() || undefined;
+      const owns = list(flags.owns);
+      const rules = list(flags.rule ?? flags.rules);
+      const parent = flags.parent?.[0]?.trim() || undefined;
+      const appliesTo = list(flags['applies-to'] ?? flags.applies);
+      return {
+        type: 'add',
+        kind,
+        label,
+        role,
+        lane,
+        audience,
+        ports,
+        ...(runtime ? { runtime } : {}),
+        ...(hosting ? { hosting } : {}),
+        ...(owns ? { owns } : {}),
+        ...(rules ? { rules } : {}),
+        ...(parent ? { parent } : {}),
+        ...(appliesTo ? { appliesTo } : {}),
+      };
     }
+    case 'connect': {
+      const tokens = tokenize(rest);
+      const from = tokens[0];
+      const to = tokens[1];
+      if (!from || !to) return { type: 'error', text: 'Usage: /connect <from> <to> [protocol]' };
+      const protocol = tokens.slice(2).join(' ').trim() || undefined;
+      return { type: 'connect', from, to, ...(protocol ? { protocol } : {}) };
+    }
+    case 'constraint': {
+      const text = rest.trim();
+      if (!text) return { type: 'error', text: 'Usage: /constraint <rule>' };
+      return { type: 'constraint', text };
+    }
+    case 'runtime': {
+      const tokens = tokenize(rest);
+      const target = tokens[0];
+      const tail = tokens.slice(1).join(' ').trim();
+      if (!target || !tail) return { type: 'error', text: 'Usage: /runtime <block> <runtime> [| hosting]' };
+      const [runtimePart, ...hostingParts] = tail.split('|');
+      const runtime = runtimePart.trim() || undefined;
+      const hosting = hostingParts.join('|').trim() || undefined;
+      return { type: 'runtime', target, ...(runtime ? { runtime } : {}), ...(hosting ? { hosting } : {}) };
+    }
+    case 'system':
+      return { type: 'system' };
     case 'move': {
       const tokens = tokenize(rest);
       const target = tokens[0];
@@ -280,5 +402,7 @@ export function validateProject(program: CompiledProgram, customBlocks: CustomBl
     if (!custom.id.trim()) errors.push('custom block has no id');
     if (!custom.label.trim()) errors.push(`${custom.id}: missing label`);
   });
+  errors.push(...validateSystem(program));
+  errors.push(...validateModel(program.model));
   return errors;
 }

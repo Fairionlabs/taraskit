@@ -15,8 +15,11 @@ import {
   type FormValues,
   type ProcessResult,
 } from '../lib/runtime';
-import type { AppSpec, BlockKey, EventKind, FieldSpec, ItemSpec, Sliders } from '../types';
+import { isRichModel } from '../lib/modelRuntime';
+import type { AppModel, AppSpec, BlockKey, EventKind, FieldSpec, ItemSpec, Sliders } from '../types';
 import { Icon, Motif } from './Icons';
+import { PrototypeApp } from './PrototypeApp';
+import { ModelPreview } from './ModelPreview';
 
 interface PreviewAppProps {
   spec: AppSpec;
@@ -25,6 +28,8 @@ interface PreviewAppProps {
   present: Set<BlockKey>;
   onEvent: (kind: EventKind, text: string) => void;
   mobile: boolean;
+  /** Resolved App Model; complex models render the multi-view model preview. */
+  model?: AppModel;
 }
 
 function unitLabel(unit: string, count: number): string {
@@ -32,7 +37,7 @@ function unitLabel(unit: string, count: number): string {
   return unit;
 }
 
-export function PreviewApp({ spec, design, sliders, present, onEvent, mobile }: PreviewAppProps) {
+export function PreviewApp({ spec, design, sliders, present, onEvent, mobile, model }: PreviewAppProps) {
   const [items, setItems] = useState<ItemSpec[]>(() => spec.items.map((entry) => ({ ...entry })));
   const [values, setValues] = useState<FormValues>(() => initialValues(spec));
   const [selectedItemId, setSelectedItemId] = useState<string>(() => {
@@ -72,6 +77,11 @@ export function PreviewApp({ spec, design, sliders, present, onEvent, mobile }: 
     return () => window.clearInterval(timer);
   }, [hasRealtime]);
 
+  // Complex App Models get the multi-view, role-aware model preview.
+  if (isRichModel(model)) {
+    return <ModelPreview spec={spec} design={design} model={model!} onEvent={onEvent} mobile={mobile} />;
+  }
+
   const style = {
     '--site-bg': design.bg,
     '--site-card': design.card,
@@ -92,6 +102,7 @@ export function PreviewApp({ spec, design, sliders, present, onEvent, mobile }: 
     'site',
     `site--layout-${design.layout}`,
     `site--radius-${design.radius}`,
+    `site--density-${design.density ?? 'airy'}`,
     design.dark ? 'site--dark' : '',
     mobile ? 'site--mobile' : '',
   ]
@@ -371,6 +382,14 @@ export function PreviewApp({ spec, design, sliders, present, onEvent, mobile }: 
           </div>
         </div>
       </div>
+    );
+  }
+
+  /* ---------------- Agent-authored project prototype ---------------- */
+
+  if (design.prototype) {
+    return (
+      <PrototypeApp spec={spec} design={design} present={present} onEvent={onEvent} mobile={mobile} />
     );
   }
 

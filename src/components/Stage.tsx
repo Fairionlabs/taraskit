@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PALETTE } from '../data/config';
-import type { DesignTheme } from '../lib/designs';
-import { buildTests, initialResults, missingLabel, type TestDef } from '../lib/tests';
+import type { DesignTheme, ImageCue } from '../lib/designs';
+import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
+import { buildTests, initialResults, missingLabel, testCodeFor, type TestDef } from '../lib/tests';
 import type {
   AppDoc,
   AppSpec,
@@ -12,6 +13,7 @@ import type {
   DesignHints,
   DesignId,
   ProjectModal,
+  SiteReference,
   Sliders,
   StudioTab,
   TestCase,
@@ -27,6 +29,7 @@ import { History } from './History';
 import { Icon, type IconName } from './Icons';
 import { PreviewApp } from './PreviewApp';
 import { ProjectBrief, type ProjectBriefProps } from './ProjectBrief';
+import { ProjectPicker, type PickerProject } from './ProjectPicker';
 import { Runbook } from './Runbook';
 import { TestDesigner } from './TestDesigner';
 
@@ -43,12 +46,24 @@ interface StageProps {
   onCloseProjectModal: () => void;
   onOpenBrief: () => void;
   onTestSignalChange: (status: { suite: TestSignal; map: Record<string, TestSignal> }) => void;
+  onTestsRun?: (payload: {
+    ranAt: number;
+    passed: number;
+    failed: number;
+    results: { id: string; label: string; status: string; detail: string }[];
+  }) => void;
   isGenerating: boolean;
   isTuning: boolean;
   design: DesignTheme;
   designs: DesignTheme[];
   designId: DesignId;
   hints: DesignHints;
+  imageCues?: ImageCue[];
+  siteReferences?: SiteReference[];
+  codeStatus?: CodeStatus;
+  codeManifest?: CodeManifest;
+  codeFiles?: CodeFile[];
+  focusCodeBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
   collapsed: boolean;
   onToggleCollapse: (collapsed: boolean) => void;
   testCases: TestCase[];
@@ -68,9 +83,13 @@ interface StageProps {
   onCopied: () => void;
   onSelectDesign: (id: DesignId) => void;
   onHintsChange: (hints: DesignHints) => void;
+  onRegenerateDesigns?: () => void;
   onOpenFullPage: (id: DesignId, device: 'desktop' | 'mobile') => void;
   onOpenPreviewFullPage?: (device: 'desktop' | 'mobile') => void;
   brief: ProjectBriefProps;
+  projectList?: PickerProject[];
+  onOpenProject?: (id: string) => void;
+  onRemoveProject?: (id: string) => void;
   config: {
     items: ConfigItem[];
     onUpdate: (id: string, next: Partial<ConfigItem>) => void;
@@ -111,12 +130,19 @@ export function Stage({
   onCloseProjectModal,
   onOpenBrief,
   onTestSignalChange,
+  onTestsRun,
   isGenerating,
   isTuning,
   design,
   designs,
   designId,
   hints,
+  imageCues,
+  siteReferences,
+  codeStatus,
+  codeManifest,
+  codeFiles,
+  focusCodeBlock,
   collapsed,
   onToggleCollapse,
   testCases,
@@ -136,9 +162,13 @@ export function Stage({
   onCopied,
   onSelectDesign,
   onHintsChange,
+  onRegenerateDesigns,
   onOpenFullPage,
   onOpenPreviewFullPage,
   brief,
+  projectList,
+  onOpenProject,
+  onRemoveProject,
   config,
 }: StageProps) {
   const [mobile, setMobile] = useState(
@@ -152,7 +182,12 @@ export function Stage({
   const tests = useMemo<TestDef[]>(() => {
     const enabledCases = new Set(testCases.filter((entry) => entry.enabled).map((entry) => entry.id));
     const auto = buildTests(spec, program).filter((test) => {
-      const caseId = test.id === 'capacity' || test.id === 'reference' ? 'case-capacity' : `case-${test.id}`;
+      const caseId =
+        test.id.startsWith('model-')
+          ? test.id
+          : test.id === 'capacity' || test.id === 'reference'
+            ? 'case-capacity'
+            : `case-${test.id}`;
       return enabledCases.has(caseId);
     });
     const custom: TestDef[] = testCases
@@ -176,7 +211,7 @@ export function Stage({
     const map: Record<string, TestSignal> = {};
     testCases.forEach((entry) => {
       const resultId =
-        entry.origin === 'custom'
+        entry.origin === 'custom' || entry.id.startsWith('model-')
           ? entry.id
           : entry.id === 'case-capacity'
             ? (resultById.has('capacity') ? 'capacity' : 'reference')
@@ -250,8 +285,17 @@ export function Stage({
     if (runToken.current !== token) return;
     setRunning(false);
     setLastRunRevision(program.revision);
-    void passed;
-    void failed;
+    onTestsRun?.({
+      ranAt: Date.now(),
+      passed,
+      failed,
+      results: next.map((result) => ({
+        id: result.id,
+        label: result.label,
+        status: result.status,
+        detail: result.detail,
+      })),
+    });
     void skipped;
   };
 
@@ -272,7 +316,7 @@ export function Stage({
     const map: Record<string, TestSignal> = {};
     testCases.forEach((entry) => {
       const resultId =
-        entry.origin === 'custom'
+        entry.origin === 'custom' || entry.id.startsWith('model-')
           ? entry.id
           : entry.id === 'case-capacity'
             ? (resultById.has('capacity') ? 'capacity' : 'reference')
@@ -320,7 +364,9 @@ export function Stage({
                       ? 'History'
                       : projectModal === 'runbook'
                         ? 'Production plan'
-                        : 'Project editor'}
+                        : projectModal === 'projects'
+                          ? 'Open project'
+                          : 'Project editor'}
           </h3>
           <button type="button" className="icon-btn" onClick={onCloseProjectModal} aria-label="Close project view">
             <Icon name="x" size={16} />
@@ -328,6 +374,9 @@ export function Stage({
         </header>
         <div className="project-modal-body">
           {projectModal === 'brief' && <ProjectBrief {...brief} />}
+          {projectModal === 'projects' && onOpenProject && (
+            <ProjectPicker projects={projectList ?? []} onOpenProject={onOpenProject} onRemoveProject={onRemoveProject} />
+          )}
           {projectModal === 'config' && (
             <ConfigSection
               items={config.items}
@@ -340,6 +389,10 @@ export function Stage({
             <TestDesigner
               cases={testCases}
               blocks={program.blocks}
+              testCode={(id) => {
+                const test = testCases.find((entry) => entry.id === id);
+                return test ? testCodeFor(test, program) : '';
+              }}
               runMode={testRunMode}
               running={running}
               statusMap={statusMap}
@@ -369,6 +422,10 @@ export function Stage({
               previousProgram={previousProgram}
               selectedBlock={selectedBlock}
               onCopied={onCopied}
+              codeStatus={codeStatus}
+              codeManifest={codeManifest}
+              codeFiles={codeFiles}
+              focusBlock={focusCodeBlock}
             />
           )}
         </div>
@@ -506,6 +563,18 @@ export function Stage({
                   )}
                 </div>
               </div>
+              <div className={`preview-code-note preview-code-note--${codeStatus ?? 'none'}`} data-testid="preview-code-note">
+                <Icon name="info" size={13} />
+                <span>
+                  {codeStatus === 'ready'
+                    ? 'Blueprint preview — app code is ready. Open View code in the header to inspect it; the live generated-app runner comes next.'
+                    : codeStatus === 'generating'
+                      ? 'Blueprint preview — app code is being scaffolded.'
+                      : codeStatus === 'stale'
+                        ? 'Blueprint preview — code not aligned. Run /code in AI Co-op to scaffold the latest blueprint.'
+                        : 'Blueprint preview — code not generated. Run /code in AI Co-op to scaffold the whole app.'}
+                </span>
+              </div>
               <div className="browser-body">
                 <PreviewApp
                   key={`${program.revision}-${spec.title}`}
@@ -515,6 +584,7 @@ export function Stage({
                   present={present}
                   onEvent={() => undefined}
                   mobile={mobile}
+                  model={program.model}
                 />
               </div>
             </div>
@@ -527,8 +597,13 @@ export function Stage({
             designs={designs}
             designId={designId}
             hints={hints}
+            sliders={sliders}
+            present={present}
+            imageCues={imageCues}
+            siteReferences={siteReferences}
             onSelectDesign={onSelectDesign}
             onHintsChange={onHintsChange}
+            onRegenerateDesigns={onRegenerateDesigns}
             onOpenFullPage={onOpenFullPage}
           />
         )}

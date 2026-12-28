@@ -1,4 +1,5 @@
-import type { AppSpec, BlockKey, CompiledProgram, TestCase, TestKind, TestResult, TestStatus, TestTarget } from '../types';
+import type { AppModel, AppSpec, BlockKey, CompiledProgram, TestCase, TestKind, TestResult, TestStatus, TestTarget } from '../types';
+import { createModelState, roleById, runFlow, runJob, sampleInputForFlow, seedEntity, viewsForRole } from './modelRuntime';
 import {
   initialValues,
   primaryItemField,
@@ -153,7 +154,155 @@ export function buildTests(spec: AppSpec, program: CompiledProgram): TestDef[] {
     },
   };
 
-  return [rendersContract, rejectsEmpty, calculatesTotal, protectsCapacity, writesStore, emitsConfirmation];
+  return [
+    rendersContract,
+    rejectsEmpty,
+    calculatesTotal,
+    protectsCapacity,
+    writesStore,
+    emitsConfirmation,
+    ...buildModelTests(program.model),
+  ];
+}
+
+/** Test cases generated from the App Model (one per entity, flow, role, job). */
+export function buildModelTestCases(model: AppModel | undefined): TestCase[] {
+  if (!model) return [];
+  const cases: TestCase[] = [];
+  model.entities.forEach((entity) => {
+    cases.push({
+      id: `model-entity-${entity.id}`,
+      label: `Entity ${entity.name} is defined`,
+      target: 'storage',
+      kind: 'contract',
+      expectation: `Entity ${entity.id} has valid fields${entity.tenantScoped ? ' and is tenant-scoped' : ''}.`,
+      origin: 'generated',
+      enabled: true,
+    });
+  });
+  model.flows.forEach((flow) => {
+    cases.push({
+      id: `model-flow-${flow.id}`,
+      label: `Flow: ${flow.label}`,
+      target: 'processing',
+      kind: 'unit',
+      expectation: `Running ${flow.id} (${flow.steps.map((step) => step.op).join(' → ')}) succeeds with sample input.`,
+      origin: 'generated',
+      enabled: true,
+    });
+  });
+  model.roles.forEach((role) => {
+    cases.push({
+      id: `model-role-${role.id}`,
+      label: `Role: ${role.name}`,
+      target: 'ui',
+      kind: 'contract',
+      expectation: `${role.name} only sees its allowed views and actions.`,
+      origin: 'generated',
+      enabled: true,
+    });
+  });
+  model.jobs.forEach((job) => {
+    cases.push({
+      id: `model-job-${job.id}`,
+      label: `Job: ${job.label}`,
+      target: 'queue',
+      kind: 'integration',
+      expectation: `${job.id} (${job.trigger}) runs flow ${job.flow}.`,
+      origin: 'generated',
+      enabled: true,
+    });
+  });
+  return cases;
+}
+
+/** Merge freshly generated model test cases into the developer's list (custom edits survive). */
+export function mergeModelTestCases(previous: TestCase[], model: AppModel | undefined): TestCase[] {
+  const kept = previous.filter((entry) => !(entry.origin === 'generated' && entry.id.startsWith('model-')));
+  const generated = buildModelTestCases(model);
+  const byId = new Map(previous.map((entry) => [entry.id, entry]));
+  return [
+    ...kept,
+    ...generated.map((entry) => {
+      const existing = byId.get(entry.id);
+      return existing ? { ...entry, enabled: existing.enabled } : entry;
+    }),
+  ];
+}
+
+/** Model interpreter tests: entities, flows, roles, jobs. */
+export function buildModelTests(model: AppModel | undefined): TestDef[] {
+  if (!model) return [];
+  const tests: TestDef[] = [];
+
+  model.entities.forEach((entity) => {
+    tests.push({
+      id: `model-entity-${entity.id}`,
+      label: `Entity ${entity.name} is defined`,
+      requires: ['storage'],
+      run: () => {
+        assert(entity.fields.length > 0, `entity ${entity.id} has no fields`);
+        entity.fields.forEach((field) => assert(field.id.trim().length > 0 && field.label.trim().length > 0, `entity ${entity.id} has an invalid field`));
+        const state = createModelState(model);
+        seedEntity(state, entity.id, 1);
+        assert((state.records[entity.id] ?? []).length === 1, `could not create a ${entity.id} record`);
+        if (entity.tenantScoped) {
+          assert(state.records[entity.id][0].tenantId === state.tenantId, `tenant-scoped ${entity.id} record has no tenant`);
+        }
+      },
+    });
+  });
+
+  model.flows.forEach((flow) => {
+    tests.push({
+      id: `model-flow-${flow.id}`,
+      label: `Flow: ${flow.label}`,
+      requires: ['processing'],
+      run: () => {
+        const state = createModelState(model);
+        model.entities.forEach((entity) => seedEntity(state, entity.id, 2));
+        const input = sampleInputForFlow(state, flow);
+        const result = runFlow(state, flow.id, input);
+        assert(result.ok, result.message ?? `flow ${flow.id} failed`);
+        assert(result.events.length > 0, `flow ${flow.id} produced no steps`);
+      },
+    });
+  });
+
+  model.roles.forEach((role) => {
+    tests.push({
+      id: `model-role-${role.id}`,
+      label: `Role: ${role.name}`,
+      requires: ['ui'],
+      run: () => {
+        const found = roleById(model, role.id);
+        assert(Boolean(found), `role ${role.id} is missing`);
+        const visible = new Set(viewsForRole(model, role.id).map((view) => view.id));
+        (role.views ?? []).forEach((viewId) => assert(visible.has(viewId), `role ${role.id} lists view ${viewId} it cannot see`));
+        model.views.forEach((view) => {
+          if (view.roles?.length && !view.roles.includes(role.id)) {
+            assert(!visible.has(view.id), `role ${role.id} should not see view ${view.id}`);
+          }
+        });
+      },
+    });
+  });
+
+  model.jobs.forEach((job) => {
+    tests.push({
+      id: `model-job-${job.id}`,
+      label: `Job: ${job.label}`,
+      requires: ['queue'],
+      run: () => {
+        const state = createModelState(model);
+        model.entities.forEach((entity) => seedEntity(state, entity.id, 2));
+        const result = runJob(state, job.id);
+        assert(result.ok, result.message ?? `job ${job.id} failed`);
+      },
+    });
+  });
+
+  return tests;
 }
 
 export const DEFAULT_TEST_CASES: TestCase[] = [
@@ -249,4 +398,101 @@ export function missingLabel(requires: BlockKey[], present: Set<BlockKey>, label
   const missing = requires.filter((key) => !present.has(key));
   if (!missing.length) return null;
   return `Needs ${missing.map((key) => labels[key]).join(' + ')}`;
+}
+
+
+/** Human-readable executable code snippet for a test case (shown in the test designer). */
+export function testCodeFor(test: TestCase, _program: CompiledProgram): string {
+  const id = test.id;
+  if (id.startsWith('model-entity-')) {
+    const entityId = id.slice('model-entity-'.length);
+    return [
+      `// ${test.label}`,
+      `const state = createModelState(model);`,
+      `seedEntity(state, '${entityId}', 1);`,
+      `assert((state.records['${entityId}'] ?? []).length === 1, 'expected one ${entityId} record');`,
+    ].join('\n');
+  }
+  if (id.startsWith('model-flow-')) {
+    const flowId = id.slice('model-flow-'.length);
+    return [
+      `// ${test.label}`,
+      `const flow = flowById(model, '${flowId}');`,
+      `const state = createModelState(model);`,
+      `model.entities.forEach((entity) => seedEntity(state, entity.id, 2));`,
+      `const result = runFlow(state, '${flowId}', sampleInputForFlow(state, flow));`,
+      `assert(result.ok, result.message ?? '${flowId} should succeed');`,
+      `assert(result.events.length > 0, '${flowId} should run steps');`,
+    ].join('\n');
+  }
+  if (id.startsWith('model-role-')) {
+    const roleId = id.slice('model-role-'.length);
+    return [
+      `// ${test.label}`,
+      `const visible = new Set(viewsForRole(model, '${roleId}').map((view) => view.id));`,
+      `model.views.forEach((view) => {`,
+      `  if (view.roles?.length && !view.roles.includes('${roleId}')) {`,
+      `    assert(!visible.has(view.id), '${roleId} must not see ' + view.id);`,
+      `  }`,
+      `});`,
+    ].join('\n');
+  }
+  if (id.startsWith('model-job-')) {
+    const jobId = id.slice('model-job-'.length);
+    return [
+      `// ${test.label}`,
+      `const state = createModelState(model);`,
+      `model.entities.forEach((entity) => seedEntity(state, entity.id, 2));`,
+      `const result = runJob(state, '${jobId}');`,
+      `assert(result.ok, result.message ?? '${jobId} should run');`,
+    ].join('\n');
+  }
+  switch (id) {
+    case 'case-contract':
+      return [
+        '// Interface contract renders',
+        'assert(items.length >= 2, "expected at least two options");',
+        'assert(spec.fields.length >= 3, "expected at least three fields");',
+        'assert(Boolean(primaryItemField(spec)), "expected a select field listing the options");',
+      ].join('\n');
+    case 'case-required':
+      return [
+        '// Required fields are enforced',
+        'const values = initialValues(spec);',
+        'spec.fields.forEach((field) => { if (field.required) values[field.id] = ""; });',
+        'const result = processSubmission(spec, values, items, { seed: 41, active });',
+        'assert(!result.ok, "an empty required form was accepted");',
+      ].join('\n');
+    case 'case-total':
+      return [
+        '// Totals are computed by the logic block',
+        'const result = processSubmission(spec, sampleValues(spec, items), items, { seed: 101, active });',
+        'assert(result.ok && result.total === (spec.processing.priceFromItem ? items[0].price ?? 0 : 0), "wrong total");',
+      ].join('\n');
+    case 'case-capacity':
+      return [
+        '// Capacity is protected / reference is stamped',
+        'const result = processSubmission(spec, sampleValues(spec, items), items, { seed: 102, active });',
+        'assert(result.ok, "a valid sample submission was rejected");',
+        'assert(result.record.reference.startsWith(spec.processing.referencePrefix + "-"), "bad reference prefix");',
+      ].join('\n');
+    case 'case-store':
+      return [
+        '// Submissions persist to the store',
+        'const result = processSubmission(spec, sampleValues(spec, items), items, { seed: 103, active });',
+        'assert(result.ok && result.stored === true, "record was not stored");',
+      ].join('\n');
+    case 'case-output':
+      return [
+        '// Confirmation and outbound are emitted',
+        'const result = processSubmission(spec, sampleValues(spec, items), items, { seed: 104, active });',
+        'assert(Boolean(result.confirmation) && Boolean(result.outbound), "missing confirmation or outbound");',
+      ].join('\n');
+    default:
+      return [
+        `// Custom test: ${test.label}`,
+        `// expectation: ${test.expectation || '(none)'}`,
+        '// Custom tests are metadata-only today — add an expectation; execution is planned for Phase D.',
+      ].join('\n');
+  }
 }

@@ -61,10 +61,14 @@ Read `docs/index.md` first (it routes to everything), then `docs/project-log.md`
 
 ## AI Co-op (developer authoring)
 - Header **AI Co-op** button opens `src/components/CoopTerminal.tsx` (docked bottom drawer; expanded =
-  movable/resizable window persisted in `tessera:coop-window:v1`).
+  movable/resizable window persisted in `tessera:coop-window:v1`). Typing `/` opens command
+  autocomplete from `COOP_COMMANDS` in `src/lib/coop.ts` (arrows/Tab/Enter; `/models ` offers model
+  names). `/models` with no args opens a searchable model picker (models come from orchestrator
+  `GET /api/projects/:id/models`).
 - Command parsing/validation lives in `src/lib/coop.ts`; execution + scripted thinking stream lives in
   `App.tsx` (`runCoopCommand`). Tessera commands (`/add`, `/move`, `/role`, `/port`, `/unport`,
-  `/remove`, `/blocks`, `/validate`, `/context`, `/commit`) run locally even with the orchestrator;
+  `/remove`, `/code`, `/blocks`, `/validate`, `/context`, `/commit`) run locally even with the orchestrator
+  (`/code` and chat scaffold intent start the whole-project codegen job);
   OpenCode slash commands (`/help`, `/new`, `/sessions`, `/status`, `/models`, `/agents`, `/btw`,
   `/init`, `/mcps`, `/skills`, `/compact`, …) are handled by `orchestrator/src/index.ts`; window
   commands `/clear`, `/copy`, `/export`, `/exit` are client-side. Pasted/dropped files, images and URLs
@@ -89,20 +93,48 @@ Read `docs/index.md` first (it routes to everything), then `docs/project-log.md`
 
 ## Phase 1 (done — wired to the studio)
 - `.opencode/skills/block-reference/SKILL.md` — Block Reference skill (the language guide agents load).
-- `.opencode/agents/tessera-*.md` — OpenCode v2 agents: researcher, architect, tuner, builder, tester,
-  plus `tessera-coop` (primary agent the developer talks to in AI Co-op).
+- `.opencode/agents/tessera-*.md` — OpenCode v2 agents: researcher, architect, **designer**, tuner, **builder**,
+  tester, plus `tessera-coop` (primary agent the developer talks to in AI Co-op). The designer
+  follows a reference-analysis (whole-design profile) → territories → tokens → diversity self-check
+  methodology. The builder is invoked by the orchestrator's `POST /api/projects/:id/code` job and
+  writes real app files into `<workspace>/app/` (`index.html`, `styles.css`, `app.js`, `worker.js`,
+  `README.md`, `code-map.json`); orchestrator writes the manifest `<workspace>/.tessera/code.json`
+  with the contract fingerprint + `blockMap` (block id → `{file,start,end,symbol}[]`, read from
+  `app/code-map.json`, which is metadata only and hidden from the app file list). Scripted fallback
+  (`TESSERA_OPENCODE=off`) writes a deterministic minimal app + code-map. Builder timeout is
+  `TESSERA_BUILD_TIMEOUT_MS` (default 600s); a codegen timeout is not surfaced as an error if files
+  were written. Inspector **View code** passes `focusCodeBlock` → CodeView opens **App code** at the
+  block's first location, shows location chips, and highlights the block's line ranges.
 - `orchestrator/` — local Node/TS orchestrator (port 4317): per-project sessions, SSE events,
   scripted fallback + OpenCode mode (spawns `opencode run --agent tessera-coop --format json`
   per project workspace); handles OpenCode slash commands and parses `step_finish` metrics.
   Wired to the studio through `src/lib/orchestrator.ts`.
-- `tessera-mcp/` — MCP server exposing 12 contract tools to agents (`get_project`, `get_spec`,
-  `update_app`, `list_blocks`, `add_block`, `update_block`, `add_modifier`, `remove_block`,
-  `validate`, `compile`, `run_tests`, `commit_snapshot`). Registered in `opencode.jsonc` with
-  `TESSERA_PROJECT_FILE` pointing at the project workspace contract file.
+- `tessera-mcp/` — MCP server exposing 13 contract tools to agents (`get_project`, `get_spec`,
+  `update_app`, `set_design_directions`, `list_blocks`, `add_block`, `update_block`, `add_modifier`,
+  `remove_block`, `validate`, `compile`, `run_tests`, `commit_snapshot`). Registered in
+  `opencode.jsonc` with `TESSERA_PROJECT_FILE` pointing at the project workspace contract file.
 - Per-project workspace: `~/.tessera/projects/<projectId>` (`TESSERA_WORKSPACE_ROOT` overrides),
-  containing `.tessera/project.json` (contract, written by the studio via `PUT .../contract`),
-  `.tessera/coop-session.json` (session id, metrics, events), a generated `opencode.jsonc`
-  pointing at `tessera-mcp/dist/server.js`, and a `.opencode` symlink to the repo's agents/skill.
+  containing `.tessera/project.json` (contract, shared source of truth with external MCP harnesses),
+  `.tessera/coop-session.json` (session id, metrics, events), `.tessera/code.json` + `app/`
+  (generated app files, manifest, `app/code-map.json`), generated `opencode.jsonc`, generic
+  `.mcp.json` (same `tessera` server + `TESSERA_PROJECT_FILE`), `AGENTS.md` workspace guide (written
+  if missing), and a `.opencode` symlink to the repo's agents/skill.
+- Side-by-side sync: Studio debounces `buildContract()` → `PUT .../contract` (~600ms) whenever the
+  blueprint changes, and on connect prefers the workspace contract if it differs from localStorage
+  (`fetchContract`) — guarded so an in-flight fetch never overwrites a newer studio edit, and
+  `skipConfigSyncRef` stops the auto-config effect from rewriting externally loaded blueprints.
+  The health probe only updates `orchestrator` state when mode/agent changes (object identity stays
+  stable so sync effects don't re-fire). The orchestrator polls workspace files
+  (`TESSERA_WATCH_MS`, default 1500ms) for sessions with SSE subscribers and emits `contract` /
+  `code` / `history` / `tests` events when an external agent edits `.tessera/project.json`,
+  `app/`, `app/code-map.json`, `.tessera/history.jsonl`, or `.tessera/tests.json`; if `app/` changes
+  without a manifest update it writes a manifest with `agent: 'external-agent'`. `GET
+  /api/projects/:id/mcp` returns the absolute MCP config + workspace paths (Project menu → **Copy
+  MCP snippet**). `GET/POST /api/projects` list/create workspaces; `GET/POST /api/projects/:id/history`
+  and `/tests` read/write the shared files. Studio polls `GET /api/projects` every 5s and merges
+  workspace projects into the Project menu (`snapshotFromContract`). Studio commits append to
+  `.tessera/history.jsonl`; Stage test runs POST `.tessera/tests.json`; MCP `commit_snapshot`
+  writes the contract snapshot and `run_tests` writes `tests.json`.
 
 ## Phase 0 draft (not wired)
 - `packages/tessera-schema/` — draft contract package: zod schemas (`src/`), generated JSON Schema
@@ -118,11 +150,45 @@ Read `docs/index.md` first (it routes to everything), then `docs/project-log.md`
   generated `tessera.tsr` source and block definitions.
 - `src/lib/strategy.ts` — architecture (monolith / sidecar / microservices), data
   plan (partitioning / sharding), telemetry plan, SLOs and production plan, all driven by bars.
-- `src/lib/designs.ts` — four UI designs + colour/inspiration hints.
+- `src/lib/designs.ts` — design directions: scripted generator (four distinct concepts/palettes/
+  layouts/density with per-direction hint interpretation; one **reference-led** direction adopts the
+  reference's layout rhythm + type voice + density + shape, others borrow at most palette), reference
+  profiles from known sites + orchestrator-fetched pages (`POST /api/design/reference`: palette,
+  typography, layout, surfaces, motion, feel, density, radius, display, principles, layoutGuess) +
+  reference-image palette extraction (browser canvas), normalisation of agent-authored directions
+  (`DesignDirection`), and `buildReferenceCues` written into the contract. `DesignId` is a string
+  (legacy ids map to the scripted ids: signature→workbench, swiss→market, midnight→spotlight,
+  gallery→story).
+- `src/lib/code.ts` — app-code state shared with the orchestrator: `CodeManifest`, `CodeStatus`,
+  `contractFingerprint` (canonical hash of the code-relevant contract; stale detection).
+- `src/lib/workspace.ts` — `snapshotFromContract` (build a studio `ProjectSnapshot` from a workspace
+  contract for terminal-created projects / external commits) and `commitEntryFromWorkspace` (merge
+  `.tessera/history.jsonl` entries into studio history).
+- `scripts/tessera.mjs` — CLI: `new "<name>" [--idea …]`, `list`, `code [projectId]` (calls
+  orchestrator `/api/projects` + `/api/projects/:id/code`); run via `npm run tessera -- …` or
+  `node scripts/tessera.mjs …`.
+- `src/components/CodeView.tsx` — Project editor: **Blueprint · tessera.tsr** + prominent status
+  banner (`Code not generated` / `Scaffolding app code…` / `App code generated` / `Code not aligned`
+  / `Code generation failed`) with no generate button; when generated, tabs switch to **App code**
+  with a file list/content viewer (`app-code-view`). Inspector says "Blueprint block" / "View in
+  blueprint" (no codegen controls per block). Header has the single app-code status button
+  (`code-status-btn`: **View code** / **Code not generated** / **Code not aligned** / …) opening the
+  editor. Preview shows a "Blueprint preview — code not generated / not aligned" note. The real
+  generated-app runner is not wired yet (Phase 2).
+- App code is scaffolded as one whole project, never per block: Co-op `/code` (or chat intent like
+  "scaffold the app" / "generate the code") calls orchestrator `POST /api/projects/:id/code` →
+  `tessera-builder` (or scripted fallback) writes `app/`. After any Co-op run, the orchestrator also
+  detects app-folder changes and refreshes `.tessera/code.json` + emits a `code` event, so chat-driven
+  codegen stays aligned. Alignment is fingerprint-based: `code.json.contractHash` vs the studio's
+  `contractFingerprint(buildContract())`; mismatch ⇒ **Code not aligned**.
 - `src/lib/runtime.ts` — the real processing path shared by preview and tests.
 - `src/lib/tests.ts` — executable tests + test-case metadata.
 - `src/lib/history.ts` — git-style snapshots in localStorage.
 - `src/lib/projects.ts` — saved-projects registry (`tessera:projects:v1`) for New project / switching.
+  Project menu shows only **Recent** (4 most recently updated, active included) + **Open project…**
+  (`src/components/ProjectPicker.tsx`, searchable modal of all registry + discovered workspace projects)
+  — never the full list in the dropdown. Multiple "Kiln & Co." entries come from old Studio-created
+  projects in `tessera:projects:v1` (Kiln & Co. is the pottery-booking preset/default starter title).
 - `src/lib/docs.ts` — the AI docs folder: research, decision, strategy, design, config, test and interface docs.
 - `src/lib/attachments.ts` — image/document context uploaded in the brief or chat; `role: 'design'` marks brief UI-design reference images.
 - `src/lib/assistant.ts` — scripted chat replies/actions, grounded in docs + attachments.

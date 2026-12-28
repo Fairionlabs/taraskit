@@ -1,8 +1,10 @@
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import { LANES, PALETTE_BY_KEY, kindLabel, laneForKind } from '../data/config';
 import type { AppSpec, BlockDef, BlockKey, CompiledProgram, OptionalMap, Sliders, TestCase, TestSignal } from '../types';
+import { hasSystemView } from '../lib/system';
 import { BlockIcon, Icon } from './Icons';
 import { Inspector } from './Inspector';
+import { SystemGraph } from './SystemGraph';
 
 interface ProgramCanvasProps {
   program: CompiledProgram;
@@ -24,9 +26,13 @@ interface ProgramCanvasProps {
   onSelect: (key: BlockKey | null) => void;
   onAdd: (key: BlockKey) => void;
   onRemove: (key: BlockKey) => void;
-  onOpenCode: () => void;
+  onUpdateBlockRuntime?: (id: BlockKey, patch: { runtime?: string; hosting?: string }) => void;
+  onOpenCode: (blockId?: BlockKey) => void;
+  onOpenBlueprint?: (blockId?: BlockKey) => void;
   onOpenBrief: () => void;
   onToggleFullscreen?: () => void;
+  codeStatus?: import('../lib/code').CodeStatus;
+  codeBlockMap?: Record<string, import('../lib/code').CodeBlockLocation[]>;
 }
 
 function laneFor(block: BlockDef): BlockDef['lane'] {
@@ -62,12 +68,17 @@ export function ProgramCanvas({
   onSelect,
   onAdd,
   onRemove,
+  onUpdateBlockRuntime,
   onOpenCode,
+  onOpenBlueprint,
   onOpenBrief,
   onToggleFullscreen,
+  codeStatus,
+  codeBlockMap,
 }: ProgramCanvasProps) {
   const [dragOver, setDragOver] = useState(false);
   const selected = selectedBlock ? program.blocks.find((block) => block.id === selectedBlock) : undefined;
+  const systemMode = hasSystemView(program);
   const lanes = LANES.map((lane) => ({ ...lane, blocks: program.blocks.filter((block) => laneFor(block) === lane.id) })).filter(
     (lane) => lane.blocks.length > 0,
   );
@@ -198,8 +209,12 @@ export function ProgramCanvas({
           </div>
         </div>
       ) : (
-        <div className="canvas-scroll">
-        {lanes.length === 0 && (
+        <div className={`canvas-scroll${systemMode ? ' is-system' : ''}`}>
+        {systemMode && (
+          <SystemGraph program={program} selectedBlock={selectedBlock} onSelect={onSelect} />
+        )}
+
+        {!systemMode && lanes.length === 0 && (
           <div className="canvas-empty">
             <span className="canvas-empty-mark" aria-hidden="true">
               <Icon name="layers" size={24} />
@@ -209,7 +224,7 @@ export function ProgramCanvas({
           </div>
         )}
 
-        {lanes.map((lane) => (
+        {!systemMode && lanes.map((lane) => (
           <div className="lane" key={lane.id} data-lane={lane.id}>
             <div className="lane-head">
               <span className="lane-title">{lane.title}</span>
@@ -279,7 +294,7 @@ export function ProgramCanvas({
           </div>
         ))}
 
-        {tests.filter((test) => test.enabled).length > 0 && (
+        {!systemMode && tests.filter((test) => test.enabled).length > 0 && (
           <div className="lane lane--tests" data-lane="tests">
             <div className="lane-head">
               <span className="lane-title">Tests</span>
@@ -352,8 +367,14 @@ export function ProgramCanvas({
           optional={optional}
           present={present}
           onClose={() => onSelect(null)}
-          onOpenCode={onOpenCode}
+          onOpenCode={() => onOpenCode(selected.id)}
+          onOpenBlueprint={onOpenBlueprint ? () => onOpenBlueprint(selected.id) : undefined}
           onRemove={onRemove}
+          onUpdateRuntime={onUpdateBlockRuntime ? (patch) => onUpdateBlockRuntime(selected.id, patch) : undefined}
+          connections={program.connections}
+          childCount={program.blocks.filter((entry) => entry.parent === selected.id).length}
+          codeStatus={codeStatus}
+          codeLocations={codeBlockMap?.[selected.id] ?? []}
         />
       )}
     </div>

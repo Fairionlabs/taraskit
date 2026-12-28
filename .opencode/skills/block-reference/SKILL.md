@@ -28,13 +28,13 @@ shape — never raw code strings. *The LLM proposes, the compiler disposes.*
 
 ## Blocks
 
-A block is a stripped-down MVP component that makes the app work on one machine.
-There are **four kinds**:
+A block is a component of the app or of the system it runs on. There are **five kinds**:
 
 - **interface** — the external boundary: an audience + channel with in/out ports.
-- **processor** — the app's logic (internal in → internal out).
+- **processor** — the app's logic / a service (internal in → internal out).
 - **store** — persistence (internal write / read).
-- **modifier** — a non-functional aspect wrapped around another port.
+- **modifier** — a non-functional aspect wrapped around another port or block.
+- **dependency** — a shared package / library imported by other blocks (npm, workspace package).
 
 **Input and output are not blocks** — they are `direction` (`in`/`out`) on a port.
 
@@ -45,8 +45,10 @@ There are **four kinds**:
 
 ```
 { name, direction: "in" | "out", type, boundary: "internal" | "external",
-  audience?, channel? }
+  audience?, channel?, protocol? }
 ```
+
+`protocol` names the wire on a port (`REST`, `SQL`, `import`, `event`, `MCP`…).
 
 - External ports **must** have an `audience`; internal ports must not.
 - Interface blocks **must** have an `audience`; non-interface blocks must not.
@@ -85,14 +87,42 @@ developer removed from the closure.
 ### Custom blocks + overrides (developer-authored)
 
 - `blocks.custom[]` — a developer-defined block: `id` (lowercase slug), `kind`, `label`,
-  `role` (functionality), optional `lane`, `audience`/`channel` (interfaces), `ports`.
-- `blocks.overrides[id]` — patch an existing block's `role`, `label`, `lane`, `ports`.
+  `role` (functionality), optional `lane`, `audience`/`channel` (interfaces), `ports`,
+  plus system fields: `runtime`, `hosting`, `runtimeSource`, `owns[]`, `rules[]`,
+  `parent?`, `appliesTo[]` (modifier targets), `contracts[]` (`{name, input?, output?, behavior?}`).
+- `blocks.overrides[id]` — patch an existing block's `role`, `label`, `lane`, `ports`,
+  `runtime`, `hosting`, `owns`, `rules`.
+- `blocks.connections[]` — explicit links: `{ from: "block.port" | "block", to, protocol?, note? }`.
+- `blocks.constraints[]` — system-level rules (e.g. "Database access only through backend").
+
+### System blocks (multi-part systems)
+
+A complex brief (multi-tenant, frontend + backend, external database, shared package,
+jobs…) is described by a small set of **system blocks** on top of the closure:
+
+- frontend → `interface` (human) with `runtime: "React"`, `hosting: "Cloudflare Pages"`
+- backend → `processor` with `runtime: "Node.js"`, `hosting: "Cloudflare Workers"`,
+  `owns`, `rules`
+- database → `store` with `runtime: "PostgreSQL"`, `hosting: "External provider"`
+- shared package → `dependency` with `runtime: "TypeScript"`, `hosting: "npm library"`
+- multi-tenancy → `modifier` with `appliesTo: ["backend", "database"]` + `rules`
+- children → `parent: "backend"` (e.g. Authentication, Tenant resolution, Authorization)
+
+Runtime/hosting are **recommended from the tuning bars** (`recommendedRuntime`) unless
+the developer sets them; changing runtime updates config keys and makes generated code
+**Code not aligned**. Connections carry the protocol; constraints state boundaries.
+The compiler emits system blocks, connections and constraints into `tessera.tsr`.
 
 AI Co-op command line (in the studio) creates these:
 
 ```
-/add <interface|processor|store|modifier> <label> [--role "..."] [--lane interfaces|loop|modifiers]
-     [--audience human|program|agent|message] [--in name:type] [--out name:type]
+/add <interface|processor|store|modifier|dependency> <label> [--role "..."] [--lane interfaces|loop|modifiers]
+     [--audience human|program|agent|message] [--runtime "..."] [--hosting "..."]
+     [--owns a,b] [--rule "..."] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]
+/connect <from> <to> [protocol]
+/constraint <rule>
+/runtime <block> <runtime> [| hosting]
+/system
 /move <block> <interfaces|loop|modifiers>
 /role <block> <functionality…>
 /port <block> <in|out> <name> <type>
@@ -100,6 +130,44 @@ AI Co-op command line (in the studio) creates these:
 /remove <block>
 /blocks · /validate · /context · /commit [message] · /clear · /help
 ```
+
+MCP equivalents: `add_block` (system fields), `connect_blocks`, `add_constraint`,
+`set_runtime`, `update_block`, `remove_block`, `validate`, `compile`.
+
+**Code ownership rule:** every code file belongs to a block in `app/code-map.json`.
+Cross-cutting modifiers (telemetry, ratelimit, queue, auth, cache…) are implemented inside
+the deployable folder where they run (e.g. `backend/telemetry.js`) but are **owned by the
+modifier block id** in `code-map.json` — not by `backend`. Only project-level docs and
+deploy config (`README.md`, `package.json`, `wrangler.jsonc`, `code-map.json`) are
+unmapped; the orchestrator flags any other file as an orphan.
+
+**Code alignment rule:** agents change the blueprint and update `app/` **in place** in
+the same run — never delete `app/` or rebuild from scratch. `/code` aligns existing code
+by evaluating the blueprint against it and editing only what changed.
+
+## App Model (behaviour inside blocks)
+
+The App Model is the application behaviour layer, attached to the coarse blocks:
+`blocks.model` = `{ entities, flows, views, roles, jobs, integrations }`.
+
+- **entities** (Store): `{ id, name, fields[], tenantScoped? }`; field types `text | number |
+  boolean | date | enum | relation | json | email | tel`; `relation` fields point at another
+  entity (`{ entity, kind: "one" | "many" }`).
+- **flows** (Logic): `{ id, label, input?, steps[], output? }`; step ops `validate | compute |
+  read | create | update | delete | emit | notify | call | wait`, with optional `when`,
+  `entity`, `fields`, `field`, `value`, `target`.
+- **views** (UI): `{ id, label, kind: "form" | "list" | "detail" | "dashboard", entity?,
+  fields?, roles?, actions? }`.
+- **roles** (Auth): `{ id, name, views?, actions?, rules? }` (enables `auth` when present).
+- **jobs** (Queue): `{ id, label, trigger: "schedule" | "event" | "webhook", schedule?,
+  event?, flow }` (enables `queue` when present).
+- **integrations**: `{ id, label, provider, envKey?, flow? }`.
+
+Simple apps don't need a model — the compiler derives one from `AppSpec` (one entity from
+`storage`, a submit flow, a form view, a `public` role, email integration when io exists).
+Write/update it with MCP `set_model`; validate with `validate`. The compiler attaches
+entities to store blocks, flows to processor blocks, views to human interfaces, roles to
+Auth, jobs to Queue and prints them in the blueprint.
 
 ## Valid combinations (encoded in the schema)
 

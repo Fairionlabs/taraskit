@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { DesignTheme } from '../lib/designs';
-import type { AppSpec, BlockKey, DesignId, Sliders } from '../types';
+import type { AppModel, AppSpec, BlockKey, DesignId, Sliders } from '../types';
 import { Icon } from './Icons';
 import { PreviewApp } from './PreviewApp';
 
@@ -10,8 +10,14 @@ interface DesignFullPageProps {
   designs: DesignTheme[];
   sliders: Sliders;
   present: Set<BlockKey>;
+  model?: AppModel;
   device: 'desktop' | 'mobile';
+  /** The design currently selected for the project (viewing another one does not change this). */
+  selectedDesignId?: DesignId;
   onDeviceChange: (device: 'desktop' | 'mobile') => void;
+  /** Switch which design is being viewed without selecting it. */
+  onViewDesign: (id: DesignId) => void;
+  /** Explicitly select a design for the project. */
   onSelectDesign: (id: DesignId) => void;
   onClose: () => void;
 }
@@ -32,8 +38,11 @@ export function DesignFullPage({
   designs,
   sliders,
   present,
+  model,
   device,
+  selectedDesignId,
   onDeviceChange,
+  onViewDesign,
   onSelectDesign,
   onClose,
 }: DesignFullPageProps) {
@@ -61,7 +70,12 @@ export function DesignFullPage({
     <div className="design-fullpage" role="dialog" aria-modal="true" aria-label={`${design.name} full-page preview`}>
       <header className="dfp-bar">
         <div className="dfp-title">
-          <h2>{design.name}</h2>
+          <div className="dfp-title-row">
+            <h2>{design.name}</h2>
+            <span className={`dfp-status${design.id === selectedDesignId ? ' is-selected' : ''}`} data-testid="dfp-status">
+              {design.id === selectedDesignId ? 'Selected design' : 'Preview only — not selected'}
+            </span>
+          </div>
           <p>{design.essence}</p>
         </div>
 
@@ -71,14 +85,27 @@ export function DesignFullPage({
               <button
                 key={entry.id}
                 type="button"
-                className={entry.id === design.id ? 'is-active' : ''}
+                className={`${entry.id === design.id ? 'is-active' : ''}${entry.id === selectedDesignId ? ' is-selected-design' : ''}`}
                 aria-pressed={entry.id === design.id}
-                onClick={() => onSelectDesign(entry.id)}
+                title={entry.id === selectedDesignId ? 'Selected design' : 'View this design without selecting it'}
+                onClick={() => onViewDesign(entry.id)}
               >
                 {entry.name}
+                {entry.id === selectedDesignId ? ' · selected' : ''}
               </button>
             ))}
           </div>
+
+          {design.id !== selectedDesignId && (
+            <button
+              type="button"
+              className="dfp-use-design"
+              onClick={() => onSelectDesign(design.id)}
+              data-testid="use-this-design"
+            >
+              Use this design
+            </button>
+          )}
 
           <div className="dfp-device" role="group" aria-label="Preview device">
             <button
@@ -132,6 +159,7 @@ export function DesignFullPage({
               present={present}
               onEvent={() => undefined}
               mobile={device === 'mobile'}
+              model={model}
             />
           </div>
         </div>

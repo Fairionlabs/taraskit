@@ -1,6 +1,8 @@
 import { BLOCK_BY_KEY, MODIFIER_KEYS } from '../data/config';
 import type {
+  AppModel,
   AppSpec,
+  BlockConnection,
   BlockDef,
   BlockKey,
   BlockOverride,
@@ -11,7 +13,8 @@ import type {
   Sliders,
 } from '../types';
 import { computeClosure } from './closure';
-import { buildStrategy, cacheTtl, high, latencyTarget, maxed, targetFor } from './strategy';
+import { resolveModel } from './model';
+import { buildStrategy, cacheTtl, high, latencyTarget, maxed, recommendedRuntime, targetFor } from './strategy';
 
 /* ------------------------------------------------------------------ */
 /* Naming helpers                                                      */
@@ -674,27 +677,62 @@ const CLOSURE_BUILDERS: Record<string, (ctx: Ctx) => BlockDef> = {
 /** Apply developer overrides (functionality, label, placement, ports) to a block. */
 function applyOverride(block: BlockDef, override?: BlockOverride): BlockDef {
   if (!override) return block;
+  const runtime = override.runtime ?? block.runtime;
+  const hosting = override.hosting ?? block.hosting;
   return {
     ...block,
     name: override.label ?? block.name,
     role: override.role ?? block.role,
     lane: override.lane ?? block.lane,
     ports: override.ports ?? block.ports,
+    runtime,
+    hosting,
+    runtimeSource: override.runtime || override.hosting ? 'developer' : (override.runtimeSource ?? block.runtimeSource),
+    owns: override.owns ?? block.owns,
+    rules: override.rules ?? block.rules,
   };
 }
 
 /** Developer-authored block: minimal valid block definition generated from the Co-op. */
-function customBlockDef(custom: CustomBlock): BlockDef {
+function customBlockDef(custom: CustomBlock, sliders: Sliders, optional: OptionalMap): BlockDef {
   const prefix =
-    custom.kind === 'interface' ? 'if' : custom.kind === 'processor' ? 'fn' : custom.kind === 'store' ? 'store' : 'mod';
+    custom.kind === 'interface'
+      ? 'if'
+      : custom.kind === 'processor'
+        ? 'fn'
+        : custom.kind === 'store'
+          ? 'store'
+          : custom.kind === 'dependency'
+            ? 'pkg'
+            : 'mod';
   const signature = `${prefix}.${camel(custom.label) || camel(custom.id) || custom.id}`;
   const ports = custom.ports.length
-    ? custom.ports.map((port) => `${port.direction} ${port.name}:${port.type}`)
+    ? custom.ports.map((port) => `${port.direction} ${port.name}:${port.type}${port.protocol ? ` @${port.protocol}` : ''}`)
     : ['none'];
+  const recommended = recommendedRuntime(custom.kind, sliders, optional);
+  const developerRuntime = Boolean(custom.runtime || custom.hosting);
+  const runtimeSource = custom.runtimeSource ?? (developerRuntime ? 'developer' : 'recommended');
+  // Recommended blocks follow the Tuning bench; developer blocks keep what was chosen.
+  const runtime = runtimeSource === 'recommended' ? recommended.runtime || custom.runtime : custom.runtime ?? recommended.runtime;
+  const hosting = runtimeSource === 'recommended' ? recommended.hosting || custom.hosting : custom.hosting ?? recommended.hosting;
   const lines = [
     `block ${signature} @${custom.kind}${custom.kind === 'interface' ? `(${custom.audience ?? 'program'})` : ''} {`,
     `  role     ${JSON.stringify(custom.role || custom.label)}`,
+    ...(custom.parent ? [`  parent   ${custom.parent}`] : []),
+    ...(runtime || hosting
+      ? [`  runtime  ${[runtime, hosting].filter(Boolean).join(' · ')}${runtimeSource === 'recommended' ? '  (recommended)' : ''}`]
+      : []),
+    ...(custom.owns?.length ? wrapList('  owns     ', '           ', custom.owns) : []),
+    ...(custom.rules?.length ? wrapList('  rules    ', '           ', custom.rules) : []),
+    ...(custom.appliesTo?.length ? [`  applies  ${custom.appliesTo.join(' · ')}`] : []),
     ...wrapList('  ports    ', '           ', ports),
+    ...(custom.contracts ?? []).flatMap((contract) => [
+      `  contract ${JSON.stringify(contract.name)} {`,
+      ...(contract.input ? [`    in     ${JSON.stringify(contract.input)}`] : []),
+      ...(contract.output ? [`    out    ${JSON.stringify(contract.output)}`] : []),
+      ...(contract.behavior ? [`    expect ${JSON.stringify(contract.behavior)}`] : []),
+      '  }',
+    ]),
     '  source   developer',
     '}',
   ];
@@ -704,14 +742,88 @@ function customBlockDef(custom: CustomBlock): BlockDef {
     name: custom.label,
     signature,
     role: custom.role || custom.label,
-    tags: ['custom', custom.kind],
+    tags: ['custom', custom.kind, ...(custom.parent ? ['child'] : [])],
     code: lines.join('\n'),
     optional: true,
     audience: custom.audience,
     ports: custom.ports,
     lane: custom.lane,
     custom: true,
+    runtime,
+    hosting,
+    runtimeSource,
+    recommendedRuntime: recommended.runtime,
+    recommendedHosting: recommended.hosting,
+    owns: custom.owns,
+    rules: custom.rules,
+    parent: custom.parent,
+    appliesTo: custom.appliesTo,
+    contracts: custom.contracts,
   };
+}
+
+/** Attach App Model detail to the matching blocks + emit it in the blueprint block source. */
+function attachModel(block: BlockDef, model: AppModel): BlockDef {
+  const next: BlockDef = { ...block };
+  const extra: string[] = [];
+  if (block.kind === 'store' && model.entities.length) {
+    next.entities = model.entities;
+    extra.push('  entities {');
+    model.entities.forEach((entity) => {
+      const fields = entity.fields
+        .map((field) => `${field.id}:${field.type}${field.relation ? `->${field.relation.entity}` : ''}${field.required ? '!' : ''}`)
+        .join(', ');
+      extra.push(`    ${entity.id} { ${fields} }`);
+    });
+    extra.push('  }');
+  }
+  if (block.kind === 'processor' && model.flows.length) {
+    next.flows = model.flows;
+    if (model.integrations.length) next.integrations = model.integrations;
+    extra.push('  flows {');
+    model.flows.forEach((flow) => {
+      extra.push(`    flow ${flow.id}  // ${flow.label}`);
+      flow.steps.forEach((step) => {
+        const detail = [step.entity, step.field, step.target, step.when ? `when ${step.when}` : '']
+          .filter(Boolean)
+          .join(' ');
+        extra.push(`      ${step.op}${detail ? ` ${detail}` : ''}`);
+      });
+    });
+    extra.push('  }');
+  }
+  if (block.kind === 'interface' && block.audience === 'human' && model.views.length) {
+    next.views = model.views;
+    extra.push('  views {');
+    model.views.forEach((view) => {
+      const parts = [view.entity ? `on ${view.entity}` : '', view.roles?.length ? `roles ${view.roles.join(',')}` : '', view.actions?.length ? `actions ${view.actions.join(',')}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      extra.push(`    ${view.kind} ${view.id}  // ${view.label}${parts ? ` · ${parts}` : ''}`);
+    });
+    extra.push('  }');
+  }
+  if ((block.id === 'auth' || (block.kind === 'modifier' && /auth/i.test(block.name))) && model.roles.length) {
+    next.roles = model.roles;
+    extra.push('  roles {');
+    model.roles.forEach((role) => {
+      extra.push(`    ${role.id}  // ${role.name} · views ${(role.views ?? []).join(',') || '—'} · actions ${(role.actions ?? []).join(',') || '—'}`);
+    });
+    extra.push('  }');
+  }
+  if ((block.id === 'queue' || (block.kind === 'modifier' && /queue/i.test(block.name))) && model.jobs.length) {
+    next.jobs = model.jobs;
+    extra.push('  jobs {');
+    model.jobs.forEach((job) => {
+      extra.push(`    ${job.id}  // ${job.trigger}${job.schedule ? ` ${job.schedule}` : ''}${job.event ? ` ${job.event}` : ''} → ${job.flow}`);
+    });
+    extra.push('  }');
+  }
+  if (extra.length) {
+    const closing = block.code.lastIndexOf('}');
+    next.code = closing >= 0 ? `${block.code.slice(0, closing)}${extra.join('\n')}\n${block.code.slice(closing)}` : `${block.code}\n${extra.join('\n')}`;
+  }
+  return next;
 }
 
 /* ------------------------------------------------------------------ */
@@ -728,6 +840,9 @@ export function compileProgram(
   compiledAt: number = Date.now(),
   customBlocks: CustomBlock[] = [],
   blockOverrides: Record<string, BlockOverride> = {},
+  connections: BlockConnection[] = [],
+  constraints: string[] = [],
+  model?: AppModel,
 ): CompiledProgram {
   const ctx = makeCtx(spec, sliders, optional, removedCore);
   const blocks: BlockDef[] = [];
@@ -738,9 +853,13 @@ export function compileProgram(
     if (ctx.optional[key]) blocks.push(applyOverride(MODIFIER_BUILDERS[key](ctx), blockOverrides[key]));
   });
   customBlocks.forEach((custom) => {
-    if (!ctx.removedCore.has(custom.id)) blocks.push(applyOverride(customBlockDef(custom), blockOverrides[custom.id]));
+    if (!ctx.removedCore.has(custom.id)) {
+      blocks.push(applyOverride(customBlockDef(custom, sliders, optional), blockOverrides[custom.id]));
+    }
   });
 
+  const effectiveModel = resolveModel(model, spec);
+  const modeledBlocks = blocks.map((block) => attachModel(block, effectiveModel));
   const target = targetFor(sliders, optional);
   const header: CodeLine[] = [
     { text: `// tessera.tsr · compiled ${clock(compiledAt)}` },
@@ -757,22 +876,38 @@ export function compileProgram(
   ];
 
   const lines: CodeLine[] = [...header];
-  blocks.forEach((block, index) => {
+  modeledBlocks.forEach((block, index) => {
     block.code.split('\n').forEach((text) => lines.push({ text, blockId: block.id }));
-    if (index < blocks.length - 1) lines.push({ text: '' });
+    if (index < modeledBlocks.length - 1) lines.push({ text: '' });
   });
+  if (connections.length) {
+    lines.push({ text: '' }, { text: '  connections {' });
+    connections.forEach((connection) => {
+      const wire = connection.protocol ? `  // ${connection.protocol}` : '';
+      lines.push({ text: `    ${connection.from} -> ${connection.to}${wire}` });
+    });
+    lines.push({ text: '  }' });
+  }
+  if (constraints.length) {
+    lines.push({ text: '' }, { text: '  constraints {' });
+    constraints.forEach((constraint) => lines.push({ text: `    ${JSON.stringify(constraint)}` }));
+    lines.push({ text: '  }' });
+  }
   lines.push({ text: '' }, { text: '}' });
 
   const code = lines.map((line) => line.text).join('\n');
-  const strategy = buildStrategy(spec, idea, sliders, optional, blocks.length);
+  const strategy = buildStrategy(spec, idea, sliders, optional, modeledBlocks.length);
 
   return {
-    blocks,
+    blocks: modeledBlocks,
     code,
     lines,
     strategy,
     target,
     revision,
     compiledAt,
+    connections,
+    constraints,
+    model: effectiveModel,
   };
 }

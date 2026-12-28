@@ -216,6 +216,11 @@ export function laneForKind(kind: BlockKind): LaneId {
   return 'loop';
 }
 
+/** System blocks are deployables/components that use the system graph view. */
+export function isSystemKind(kind: BlockKind): boolean {
+  return kind === 'dependency' || kind === 'processor' || kind === 'store' || kind === 'interface';
+}
+
 export function isKnownBlockKey(key: string): boolean {
   return key in BLOCK_BY_KEY;
 }
@@ -230,6 +235,8 @@ export function kindLabel(kind: BlockKind): string {
       return 'Store';
     case 'modifier':
       return 'Modifier';
+    case 'dependency':
+      return 'Dependency';
     default:
       return kind;
   }

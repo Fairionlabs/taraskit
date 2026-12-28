@@ -13,7 +13,7 @@ project. This is a draft for review — nothing in the app imports it yet.
 | `app` | `AppSpecSchema` | **Agent** — derived from the brief; developer steers via brief / AI Co-op |
 | `blocks` | `BlockStateSchema` | **Developer** — `custom` blocks, `overrides`, `enabled` toggles (api/mcp/modifiers), `removed` |
 | `tuning` | `SlidersSchema` | **Developer** — the 8 bars (0–100) |
-| `design` | `DesignStateSchema` | **Developer** — designId + colour/inspiration hints |
+| `design` | `DesignStateSchema` | **Developer** — designId + colour/inspiration hints; **Agent** — `directions` (distinct concepts/palettes/layouts); `references` = extracted cues from links/images |
 | `config` | `ConfigItemSchema[]` | **Shared** — AI proposes from blocks; developer adds/edits/removes (edits win) |
 | `tests` | `TestStateSchema` | **Shared** — generated defaults + developer edits; pipeline `demand`/`deploy`/`both` |
 | `context` | `ContextSchema` | **Developer** — attachments (files/images, `role: design` for references) + links |
@@ -29,7 +29,7 @@ src/
   primitives.ts   BlockKey (slug), BlockKind, Audience, LaneId, BlockPort (direction lives on the port)
   app-spec.ts     FieldSpec, ItemSpec, storage, processing, io, output, theme, motif
   blocks.ts       CustomBlock, BlockOverride, BlockState + the built-in block registry (13 blocks)
-  project.ts      Brief, Sliders, DesignHints, ConfigItem, TestCase, Attachment, TesseraProject
+  project.ts      Brief, Sliders, DesignHints, DesignDirection, ReferenceCue, ConfigItem, TestCase, Attachment, TesseraProject
   index.ts        re-exports
 scripts/
   build-json-schema.ts   zod → JSON Schema (draft 2020-12)

@@ -1,5 +1,5 @@
 import { SLIDERS } from '../data/config';
-import type { AppSpec, BlockKey, OptionalMap, Sliders, Strategy, StrategyDecision } from '../types';
+import type { AppSpec, BlockKey, BlockKind, OptionalMap, Sliders, Strategy, StrategyDecision } from '../types';
 
 export const high = (value: number): boolean => value >= 66;
 export const maxed = (value: number): boolean => value >= 83;
@@ -59,6 +59,67 @@ export function targetFor(sliders: Sliders, optional: OptionalMap): string {
   if (optional.realtime) extras.push('durable-objects');
   if (high(sliders.observability) || optional.telemetry) extras.push('otel');
   return [compute, data, ...extras].join(' · ');
+}
+
+/**
+ * Recommended runtime + hosting for a system block, derived from the Tuning bench
+ * bars and enabled modifiers. Developer-specified runtimes always win; this is the
+ * default the strategy proposes (and that changes when the bars move).
+ */
+export function recommendedRuntime(
+  kind: BlockKind,
+  sliders: Sliders,
+  optional: OptionalMap,
+): { runtime: string; hosting: string } {
+  switch (kind) {
+    case 'interface': {
+      if (high(sliders.cost)) return { runtime: 'Static HTML', hosting: 'Cloudflare Pages' };
+      return { runtime: 'React', hosting: 'Cloudflare Pages' };
+    }
+    case 'processor': {
+      if (high(sliders.consistency) && high(sliders.reliability)) {
+        return { runtime: 'Node.js', hosting: 'Cloudflare Containers' };
+      }
+      if (high(sliders.concurrency) || optional.queue) {
+        return { runtime: 'Node.js', hosting: 'Cloudflare Workers + Queues' };
+      }
+      return { runtime: 'Node.js', hosting: 'Cloudflare Workers' };
+    }
+    case 'store': {
+      // Complex apps target Cloudflare Workers + D1 by default; only high consistency
+      // or security bars recommend an external Postgres provider.
+      if (high(sliders.consistency) || high(sliders.security)) {
+        return { runtime: 'PostgreSQL', hosting: 'External provider' };
+      }
+      return { runtime: 'SQLite', hosting: 'Cloudflare D1' };
+    }
+    case 'dependency':
+      return { runtime: 'TypeScript', hosting: 'npm library' };
+    case 'modifier':
+    default:
+      return { runtime: '', hosting: '' };
+  }
+}
+
+/** Environment keys implied by a block's resolved runtime/hosting (shown in the inspector). */
+export function runtimeConfigKeys(block: { kind: BlockKind; runtime?: string; hosting?: string }): string[] {
+  const hosting = (block.hosting ?? '').toLowerCase();
+  const runtime = (block.runtime ?? '').toLowerCase();
+  if (block.kind === 'store') {
+    if (hosting.includes('d1') || runtime.includes('sqlite')) return ['D1_DATABASE_ID'];
+    if (hosting.includes('external') || runtime.includes('postgres')) return ['DATABASE_URL'];
+    return ['DATABASE_URL'];
+  }
+  if (block.kind === 'processor') {
+    if (hosting.includes('containers')) return ['SERVICE_URL', 'SERVICE_TOKEN'];
+    if (hosting.includes('workers')) return ['WORKER_ENV', 'SERVICE_TOKEN'];
+    return ['SERVICE_TOKEN'];
+  }
+  if (block.kind === 'interface') {
+    if (hosting.includes('pages') || runtime.includes('react')) return ['PUBLIC_API_URL'];
+    return [];
+  }
+  return [];
 }
 
 export function latencyTarget(sliders: Sliders, optional: OptionalMap): number {

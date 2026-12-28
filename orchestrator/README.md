@@ -14,6 +14,19 @@ service is not reachable.
   - `GET /api/projects/:id/session` → session state + buffered events
   - `GET /api/projects/:id/contract` → current project contract (404 if none yet)
   - `PUT /api/projects/:id/contract` `{ contract }` → writes the workspace contract file
+  - `GET /api/projects/:id/models` → `{ models[], current }` for the Co-op `/models` picker
+  - `GET /api/projects/:id/mcp` → `{ workspaceDir, contractFile, mcpServer, mcpConfigPath, opencodeConfigPath, config }`
+    for connecting any external MCP-capable coding agent harness
+  - `GET /api/projects` → `{ projects: [{ projectId, title, updatedAt, contract }] }` (workspace scan)
+  - `POST /api/projects` `{ name, idea?, problem?, audience?, contract? }` → creates a workspace project
+    with a valid default contract + `.mcp.json` + `opencode.jsonc` + `AGENTS.md`
+  - `GET/POST /api/projects/:id/history` → read/append shared `.tessera/history.jsonl`
+  - `GET/POST /api/projects/:id/tests` → read/write shared `.tessera/tests.json`
+  - `GET /api/projects/:id/code` → `{ manifest, contractHash, files[] }` (generated app code state + contents)
+  - `POST /api/projects/:id/code` `{ contract? }` → 202; runs `tessera-builder` (or scripted fallback),
+    writes `<workspace>/app/` + `.tessera/code.json`, streams `code` events
+  - `POST /api/design/reference` `{ url }` → fetches a shared inspiration page and returns
+    `{ ok, url, host, title, description, themeColor, colors[], fonts[], layoutGuess, profile }`
   - `POST /api/projects/:id/reset` → clears session events + OpenCode session id
 - **Modes**:
   - scripted: deterministic thinking/output events — offline + testable.
@@ -26,12 +39,23 @@ service is not reachable.
 - **Workspace** (default `~/.tessera/projects/<projectId>`, override with `TESSERA_WORKSPACE_ROOT`):
   - `.tessera/project.json` — project contract (also passed to `tessera-mcp` via `TESSERA_PROJECT_FILE`)
   - `.tessera/coop-session.json` — OpenCode session id, metrics, recent events
-  - `opencode.jsonc` — generated config pointing at `tessera-mcp/dist/server.js`
+  - `.tessera/code.json` + `app/` — generated app manifest (status, contract fingerprint, files, blockMap) and the real app files
+  - `.tessera/history.jsonl` — shared commit log (Studio commits with snapshot; agent commits with contract snapshot)
+  - `.tessera/tests.json` — last test run (Studio or MCP `run_tests`)
+  - `opencode.jsonc` — generated OpenCode config pointing at `tessera-mcp/dist/server.js`
+  - `.mcp.json` — generic MCP config (`mcpServers.tessera`) for any other harness
+  - `AGENTS.md` — workspace guide (created if missing; never overwritten)
   - `.opencode` — symlink to the repo's agents + Block Reference skill
+  - `app/` — generated app files + `code-map.json` (block id → file line ranges)
+- **Side-by-side watcher**: every `TESSERA_WATCH_MS` (1500ms) for sessions with SSE subscribers,
+  polls `.tessera/project.json`, `.tessera/code.json`, and the `app/` content hash; emits `contract`
+  / `code` events when an external agent harness changes them (writes a manifest with
+  `agent: 'external-agent'` if only `app/` changed).
 - **Env**: `TESSERA_ORCHESTRATOR_PORT` (4317), `TESSERA_ORCHESTRATOR_HOST` (127.0.0.1),
   `TESSERA_STUDIO_ORIGIN` (http://localhost:5173), `TESSERA_AGENT` (tessera-coop),
   `TESSERA_MODEL`, `TESSERA_OPENCODE=off` (force scripted), `TESSERA_WORKSPACE_ROOT`,
-  `OPENCODE_BIN`, `TESSERA_RUN_TIMEOUT_MS` (240000).
+  `OPENCODE_BIN`, `TESSERA_RUN_TIMEOUT_MS` (240000), `TESSERA_BUILD_TIMEOUT_MS` (600000),
+  `TESSERA_WATCH_MS` (1500).
 
 ```bash
 cd orchestrator

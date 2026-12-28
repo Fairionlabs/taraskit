@@ -17,11 +17,17 @@ Routing table: if a task mentions… → go to.
 | Per-project workspace state (`~/.tessera/projects/<id>`) | `../orchestrator/README.md` |
 | Per-app core closure (what blocks a brief needs) | `../src/lib/closure.ts` |
 | Project Brief page (brief + optional UI design references) | `../src/components/ProjectBrief.tsx` |
-| Projects registry / New project / project switch | `../src/lib/projects.ts`, `../src/App.tsx` |
+| Projects registry / New project / project switch / Recent menu + Open project picker | `../src/lib/projects.ts`, `../src/App.tsx`, `../src/components/ProjectPicker.tsx`, `../src/components/Header.tsx` |
 | Brief presets and research directions | `../src/data/templates.ts`, `../src/lib/research.ts` |
 | Generated code / blocks | `../src/lib/compile.ts` |
 | Architecture, data plan, telemetry, runbook | `../src/lib/strategy.ts` |
-| UI designs, colour hints, inspiration links | `../src/lib/designs.ts`, `../src/components/Designs.tsx` |
+| UI designs, colour hints, inspiration links, reference cues, design directions | `../src/lib/designs.ts`, `../src/components/Designs.tsx`, `../src/components/PreviewApp.tsx` |
+| Designer agent methodology (distinct directions, reference analysis) | `../.opencode/agents/tessera-designer.md` |
+| Co-op autocomplete + model picker | `../src/components/CoopTerminal.tsx`, `../src/lib/coop.ts` (`COOP_COMMANDS`) |
+| Blueprint vs app code, `/code` scaffold command, header status (View code / Code not generated / Code not aligned), stale detection, app file viewer | `../src/components/CodeView.tsx`, `../src/components/Header.tsx`, `../src/lib/code.ts`, `../src/components/Stage.tsx` |
+| Codegen job / builder wiring / app workspace + manifest | `../orchestrator/src/index.ts` (`/api/projects/:id/code`, `app/`, `.tessera/code.json`), `../.opencode/agents/tessera-builder.md` |
+| Side-by-side MCP harness sync (workspace watcher, auto-push, `.mcp.json`, Copy MCP snippet, CLI project creation, shared history/tests) | `../orchestrator/src/index.ts` (`pollWorkspaceChanges`, `/api/projects`, `/api/projects/:id/mcp|history|tests`), `../src/App.tsx` (`fetchContract`, `workspaceSynced`, workspace project discovery, shared history/tests), `../src/lib/workspace.ts`, `../scripts/tessera.mjs`, `../src/components/Header.tsx` |
+| Block → files map (`code-map.json`, inspector View code + highlighted ranges) | `../src/lib/code.ts` (`CodeBlockLocation`), `../src/components/Inspector.tsx`, `../src/components/CodeView.tsx`, `../src/components/ProgramCanvas.tsx` |
 | Preview runtime shared with tests | `../src/lib/runtime.ts` |
 | Test cases and pipeline (Project menu) | `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx` |
 | AI docs folder | `../src/lib/docs.ts`, `../src/components/Docs.tsx` |
@@ -52,15 +58,16 @@ File map:
 | `src/data/blocks.ts` | Block language registry: kinds, audiences, typed ports, modifiers | Current |
 | `src/lib/closure.ts` | Per-app computed core closure | Current |
 | `src/lib/projects.ts` | Saved projects registry (new project / switch) | Current |
-| `src/lib/orchestrator.ts` | Client for the local orchestrator (health, SSE, coop, contract, session) | Current |
+| `src/lib/orchestrator.ts` | Client for the local orchestrator (health, SSE, coop, contract, session, models, code, reference) | Current |
+| `src/lib/code.ts` | App-code manifest/status types + contract fingerprint (stale detection) | Current |
 | `src/lib/coop.ts` | AI Co-op command parser/validator | Current |
 | `src/lib/` | Research, compile, strategy, designs, runtime, tests, history, assistant | Current |
 | `orchestrator/` | Local orchestrator (port 4317): per-project sessions, SSE, OpenCode CLI mode | Current |
-| `tessera-mcp/` | MCP server exposing 12 contract tools to OpenCode agents | Current |
+| `tessera-mcp/` | MCP server exposing 13 contract tools to OpenCode agents (incl. `set_design_directions`) | Current |
 | `opencode.jsonc` | Registers `tessera-mcp` for OpenCode | Current |
 | `.opencode/` | Block Reference skill + Tessera OpenCode agents | Current |
 | `packages/tessera-schema/` | Phase 0 draft contract package (not imported by the app) | Draft |
-| `tests/e2e.spec.ts` | Playwright e2e suite (16 specs, orchestrator blocked) | Current |
+| `tests/e2e.spec.ts` | Playwright e2e suite (21 specs, orchestrator blocked) | Current |
 | `scripts/` | Screenshot + exploratory Playwright scripts (dev-only) | Current |
 
 Maintenance rule: new files get a row above; retired files get their rows updated.

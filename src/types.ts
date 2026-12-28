@@ -69,7 +69,15 @@ export type BlockKey = string;
 
 export type LaneId = 'interfaces' | 'loop' | 'modifiers';
 
-/** A developer-defined block created through the AI Co-op. */
+/** A contract a block exposes or consumes (schema, inputs/outputs, behaviour). */
+export interface BlockContract {
+  name: string;
+  input?: string;
+  output?: string;
+  behavior?: string;
+}
+
+/** A developer-defined block created through the AI Co-op (or a system block). */
 export interface CustomBlock {
   id: string;
   kind: BlockKind;
@@ -79,6 +87,20 @@ export interface CustomBlock {
   audience?: Audience;
   channel?: string;
   ports: BlockPort[];
+  /** Framework / runtime (e.g. "React", "Node.js", "PostgreSQL"). */
+  runtime?: string;
+  /** Where the block runs or is published (e.g. "Cloudflare Pages", "external provider", "npm"). */
+  hosting?: string;
+  runtimeSource?: 'developer' | 'recommended';
+  /** What this block owns — its boundary. */
+  owns?: string[];
+  /** Rules/constraints this block must respect. */
+  rules?: string[];
+  /** Parent block id when this block decomposes another block. */
+  parent?: BlockKey;
+  /** Modifier targets: block ids this modifier applies to. */
+  appliesTo?: BlockKey[];
+  contracts?: BlockContract[];
 }
 
 /** Developer overrides for an existing block: functionality, placement, ports. */
@@ -87,13 +109,26 @@ export interface BlockOverride {
   label?: string;
   lane?: LaneId;
   ports?: BlockPort[];
+  runtime?: string;
+  hosting?: string;
+  runtimeSource?: 'developer' | 'recommended';
+  owns?: string[];
+  rules?: string[];
+}
+
+/** An explicit connection between two blocks (optionally a specific port: "block.port"). */
+export interface BlockConnection {
+  from: string;
+  to: string;
+  protocol?: string;
+  note?: string;
 }
 
 /** Audiences the brief can expose an interface to. */
 export type InterfaceTarget = 'ui' | 'api' | 'mcp';
 
-/** The four MVP component roles. Input/output are directions on ports, not blocks. */
-export type BlockKind = 'interface' | 'processor' | 'store' | 'modifier';
+/** Block roles. Input/output are directions on ports, not blocks. */
+export type BlockKind = 'interface' | 'processor' | 'store' | 'modifier' | 'dependency';
 
 /** Who is on the far side of an external port. */
 export type Audience = 'human' | 'program' | 'agent' | 'message';
@@ -110,6 +145,8 @@ export interface BlockPort {
   boundary: PortBoundary;
   audience?: Audience;
   channel?: string;
+  /** Wire/protocol on this port (REST, SQL, import, event, MCP…). */
+  protocol?: string;
 }
 
 export interface BlockDef {
@@ -128,6 +165,26 @@ export interface BlockDef {
   lane?: LaneId;
   /** True for developer-authored blocks. */
   custom?: boolean;
+  /** Resolved framework/runtime (developer choice or strategy recommendation). */
+  runtime?: string;
+  /** Resolved hosting / deploy target. */
+  hosting?: string;
+  runtimeSource?: 'developer' | 'recommended';
+  /** What the strategy recommends for this block from the tuning bars. */
+  recommendedRuntime?: string;
+  recommendedHosting?: string;
+  owns?: string[];
+  rules?: string[];
+  parent?: BlockKey;
+  appliesTo?: BlockKey[];
+  contracts?: BlockContract[];
+  /** App Model detail attached to this block (store entities, logic flows, ui views, auth roles, queue jobs). */
+  entities?: Entity[];
+  flows?: Flow[];
+  views?: View[];
+  roles?: Role[];
+  jobs?: Job[];
+  integrations?: Integration[];
 }
 
 export type SliderKey =
@@ -191,6 +248,12 @@ export interface CompiledProgram {
   target: string;
   revision: number;
   compiledAt: number;
+  /** Explicit system connections between blocks (empty for simple lane-only apps). */
+  connections: BlockConnection[];
+  /** System-level constraints. */
+  constraints: string[];
+  /** Resolved App Model (explicit or derived from AppSpec for simple apps). */
+  model: AppModel;
 }
 
 export type TestStatus = 'idle' | 'running' | 'pass' | 'fail' | 'skipped';
@@ -214,7 +277,7 @@ export interface StudioEvent {
 
 export type StudioTab = 'preview' | 'designs';
 
-export type ProjectModal = 'brief' | 'config' | 'tests' | 'docs' | 'history' | 'runbook' | 'editor';
+export type ProjectModal = 'brief' | 'config' | 'tests' | 'docs' | 'history' | 'runbook' | 'editor' | 'projects';
 
 export type TestSignal = 'pass' | 'fail' | 'stale';
 
@@ -291,7 +354,116 @@ export interface TestCase {
 
 export type TestRunMode = 'demand' | 'deploy' | 'both';
 
-export type DesignId = 'signature' | 'swiss' | 'midnight' | 'gallery';
+export type DesignId = string;
+
+export type DesignLayout = 'split' | 'paper' | 'grid' | 'showcase' | 'poster';
+export type DesignRadius = 'soft' | 'sharp' | 'round';
+export type DesignDensity = 'airy' | 'compact';
+
+/** One complete design direction: a distinct idea + its visual system. */
+export type PrototypePrimaryKind =
+  | 'game'
+  | 'catalog'
+  | 'form'
+  | 'calculator'
+  | 'editor'
+  | 'dashboard'
+  | 'chat'
+  | 'other';
+
+export type PrototypeSectionKind =
+  | 'hero'
+  | 'board'
+  | 'cards'
+  | 'list'
+  | 'form'
+  | 'stats'
+  | 'steps'
+  | 'tabs'
+  | 'text'
+  | 'result';
+
+export interface PrototypeItem {
+  label: string;
+  value?: string;
+  hint?: string;
+}
+
+export interface PrototypeSection {
+  id: string;
+  kind: PrototypeSectionKind;
+  title?: string;
+  copy?: string;
+  /** Free-form variant hint, e.g. tic-tac-toe, quiz, calculator, pricing. */
+  variant?: string;
+  columns?: number;
+  items?: PrototypeItem[];
+  /** AppSpec field ids to render in this form section. */
+  fieldIds?: string[];
+  actionLabel?: string;
+}
+
+/** AI-authored, project-specific UI structure rendered as the clickable prototype. */
+export interface PrototypeBlueprint {
+  summary: string;
+  primaryKind: PrototypePrimaryKind;
+  /** Short interaction script, e.g. "pick a mode → tap a cell → win or reset". */
+  interaction: string[];
+  sections: PrototypeSection[];
+}
+
+export interface DesignDirection {
+  id: string;
+  name: string;
+  /** The concept behind the direction — what it optimises for and why. */
+  essence: string;
+  tags: string[];
+  layout: DesignLayout;
+  radius: DesignRadius;
+  display: 'serif' | 'sans';
+  density: DesignDensity;
+  bg: string;
+  card: string;
+  ink: string;
+  accent: string;
+  soft: string;
+  muted: string;
+  danger: string;
+  dark: boolean;
+  source?: 'scripted' | 'agent';
+  /** Reference that shaped this direction (site name or reference image). */
+  cueFrom?: string;
+  /** What was borrowed from references (principles, never copies). */
+  references?: string[];
+  /** Project-specific UI prototype for this direction (agent-authored). */
+  prototype?: PrototypeBlueprint;
+}
+
+/** Whole-design reading of a reference: feel, type, layout, shape, motion, principles. */
+export interface ReferenceProfile {
+  feel: string;
+  typography: string;
+  layout: string;
+  surfaces: string;
+  motion: string;
+  density?: DesignDensity;
+  radius?: DesignRadius;
+  display?: 'serif' | 'sans';
+  principles: string[];
+}
+
+/** A reference website's extracted cues (fetched by the local orchestrator). */
+export interface SiteReference {
+  url: string;
+  host: string;
+  title?: string;
+  description?: string;
+  themeColor?: string | null;
+  colors: string[];
+  fonts: string[];
+  layoutGuess?: DesignLayout;
+  profile?: ReferenceProfile;
+}
 
 export type ConfigEnv = 'production' | 'preview' | 'local';
 
@@ -349,6 +521,8 @@ export interface ProjectSnapshot {
   spec: AppSpec;
   designId: DesignId;
   hints: DesignHints;
+  /** Agent- or developer-authored design directions; empty means use the scripted generator. */
+  designDirections?: DesignDirection[];
   config: ConfigItem[];
   /** True once the brief has been committed: the brief is locked after that. */
   briefCommitted?: boolean;
@@ -364,6 +538,129 @@ export interface ProjectSnapshot {
   /** Developer-authored blocks and overrides (AI Co-op). */
   customBlocks?: CustomBlock[];
   blockOverrides?: Record<string, BlockOverride>;
+  /** Explicit system connections between blocks (multi-block systems). */
+  connections?: BlockConnection[];
+  /** System-level constraints. */
+  constraints?: string[];
+  /** App Model detail (entities, flows, views, roles, jobs, integrations). */
+  model?: AppModel;
   /** Links pasted into the AI Co-op as context. */
   links?: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* App Model — behaviour detail attached to blocks                     */
+/* ------------------------------------------------------------------ */
+
+export type ModelFieldType =
+  | 'text'
+  | 'number'
+  | 'boolean'
+  | 'date'
+  | 'enum'
+  | 'relation'
+  | 'json'
+  | 'email'
+  | 'tel';
+
+export interface EntityField {
+  id: string;
+  label: string;
+  type: ModelFieldType;
+  required?: boolean;
+  options?: string[];
+  relation?: { entity: string; kind?: 'one' | 'many' };
+  note?: string;
+}
+
+export interface Entity {
+  id: string;
+  name: string;
+  fields: EntityField[];
+  tenantScoped?: boolean;
+  note?: string;
+}
+
+export type FlowStepOp =
+  | 'validate'
+  | 'compute'
+  | 'read'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'emit'
+  | 'notify'
+  | 'call'
+  | 'wait';
+
+export interface FlowStep {
+  op: FlowStepOp;
+  when?: string;
+  entity?: string;
+  fields?: string[];
+  field?: string;
+  value?: string;
+  target?: string;
+  note?: string;
+}
+
+export interface FlowInput {
+  id: string;
+  label: string;
+  type: ModelFieldType;
+  required?: boolean;
+}
+
+export interface Flow {
+  id: string;
+  label: string;
+  description?: string;
+  input?: FlowInput[];
+  steps: FlowStep[];
+  output?: { entity?: string; message?: string };
+}
+
+export interface View {
+  id: string;
+  label: string;
+  kind: 'form' | 'list' | 'detail' | 'dashboard';
+  entity?: string;
+  fields?: string[];
+  roles?: string[];
+  actions?: string[];
+  description?: string;
+}
+
+export interface Role {
+  id: string;
+  name: string;
+  views?: string[];
+  actions?: string[];
+  rules?: string[];
+}
+
+export interface Job {
+  id: string;
+  label: string;
+  trigger: 'schedule' | 'event' | 'webhook';
+  schedule?: string;
+  event?: string;
+  flow: string;
+}
+
+export interface Integration {
+  id: string;
+  label: string;
+  provider: string;
+  envKey?: string;
+  flow?: string;
+}
+
+export interface AppModel {
+  entities: Entity[];
+  flows: Flow[];
+  views: View[];
+  roles: Role[];
+  jobs: Job[];
+  integrations: Integration[];
 }

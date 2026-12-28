@@ -28,3 +28,7 @@ context (attachments, links, docs):
    `search`, `ratelimit`, `telemetry`.
 4. Return structured data only, in the schema shape. The orchestrator records docs and
    commits; you never edit files yourself.
+
+When a direction implies a multi-part system (separate frontend/backend, external database,
+shared package, multi-tenant), note it in the direction so the architect can add system
+blocks with runtimes, connections and constraints.

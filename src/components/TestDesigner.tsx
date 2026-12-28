@@ -15,6 +15,7 @@ interface TestDesignerProps {
   onAddCase: (item: Omit<TestCase, 'id' | 'origin'>) => void;
   onRunTests: () => void;
   onClearFocus: () => void;
+  testCode?: (id: string) => string;
 }
 
 const KINDS: { id: TestKind; label: string }[] = [
@@ -75,6 +76,7 @@ export function TestDesigner({
   onAddCase,
   onRunTests,
   onClearFocus,
+  testCode,
 }: TestDesignerProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -306,6 +308,14 @@ export function TestDesigner({
                 />
                 <span>Enabled in the pipeline</span>
               </label>
+              {editingId && testCode && (
+                <div className="test-code-section" data-testid="test-code">
+                  <span className="test-code-label">Test code</span>
+                  <pre className="test-code">
+                    <code>{testCode(editingId)}</code>
+                  </pre>
+                </div>
+              )}
               <div className="test-modal-actions">
                 <button type="submit" disabled={!draft.label.trim()}>
                   <Icon name="check" size={14} />

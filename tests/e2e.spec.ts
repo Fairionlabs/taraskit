@@ -107,7 +107,15 @@ test('block inspector shows ports, per-block code and opens the editor focused o
   await expect(page.locator('.port-grid')).toContainText('write');
   await expect(page.locator('.port-grid')).toContainText('read');
   await expect(page.locator('.inspector .code-snippet')).toContainText('store.reservations');
-  await page.locator('.inspector-btn--primary').click();
+  // Blueprint block collapses and expands from its header.
+  const blueprintToggle = page.locator('.inspector-collapse-head');
+  await expect(blueprintToggle).toHaveAttribute('aria-expanded', 'true');
+  await blueprintToggle.click();
+  await expect(blueprintToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.inspector .code-snippet')).toHaveCount(0);
+  await blueprintToggle.click();
+  await expect(page.locator('.inspector .code-snippet')).toContainText('store.reservations');
+  await page.locator('.inspector-btn', { hasText: 'View in blueprint' }).click();
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
   await expect(page.locator('.code-row.is-highlighted').first()).toBeVisible();
   await closeProject(page);
@@ -324,8 +332,9 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await closeProject(page);
 
   await page.locator('.project-menu > button').click();
-  await expect(page.locator('.project-menu-label', { hasText: 'Projects' })).toBeVisible();
+  await expect(page.locator('.project-menu-label', { hasText: 'Recent' })).toBeVisible();
   await expect(page.locator('.project-menu-project')).toHaveCount(2);
+  await expect(page.locator('.project-menu-list button', { hasText: 'Open project…' })).toBeVisible();
 });
 
 test('project menu windows open while the stage is collapsed', async ({ page }) => {
@@ -398,4 +407,291 @@ test('brief UI design section accepts inspiration links and reference images', a
 
   await page.locator('.stage-tab', { hasText: 'Designs' }).click();
   await expect(page.locator('.hint-link-chip')).toHaveCount(1);
+  // A reference link supplies a whole-design reading, not only colours.
+  await expect(page.locator('.hint-cue-profile')).toContainText('Read as:');
+  await expect(page.locator('.hint-cue-profile')).toContainText('developer-finance');
+});
+
+test('design directions are four distinct concepts and palettes', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.stage-tab', { hasText: 'Designs' }).click();
+  const cards = page.locator('[data-design-card]');
+  await expect(cards).toHaveCount(4);
+
+  const accents = await page.locator('.design-swatches code').allTextContents();
+  expect(new Set(accents).size).toBe(4);
+
+  const ideas = await page.locator('.design-essence').allTextContents();
+  expect(ideas.filter((text) => text.trim().length > 20)).toHaveLength(4);
+  expect(new Set(ideas).size).toBe(4);
+
+  const layouts = await page.locator('.design-thumb').evaluateAll((nodes) =>
+    nodes.map((node) => [...node.classList].find((name) => name.startsWith('design-thumb--') && !name.includes('density')) ?? ''),
+  );
+  expect(new Set(layouts).size).toBeGreaterThanOrEqual(3);
+
+  await page.locator('.stage-tab', { hasText: 'Preview' }).click();
+  await expect(page.locator('.site').first()).toHaveClass(/site--density-(airy|compact)/);
+});
+
+test('App Model preview runs entities, flows, roles and jobs; model tests are generated', async ({ page }) => {
+  await resetStudio(page);
+  const model = {
+    entities: [
+      { id: 'projects', name: 'Project', fields: [{ id: 'name', label: 'Name', type: 'text', required: true }] },
+      {
+        id: 'tasks',
+        name: 'Task',
+        tenantScoped: true,
+        fields: [
+          { id: 'title', label: 'Title', type: 'text', required: true },
+          { id: 'status', label: 'Status', type: 'enum', required: true, options: ['todo', 'doing', 'done'] },
+          { id: 'project', label: 'Project', type: 'relation', required: true, relation: { entity: 'projects', kind: 'one' } },
+          { id: 'assignee', label: 'Assignee', type: 'email' },
+        ],
+      },
+    ],
+    flows: [
+      {
+        id: 'create_task',
+        label: 'Create task',
+        input: [
+          { id: 'title', label: 'Title', type: 'text', required: true },
+          { id: 'project_id', label: 'Project', type: 'text', required: true },
+        ],
+        steps: [
+          { op: 'validate', fields: ['title', 'project_id'] },
+          { op: 'create', entity: 'tasks' },
+        ],
+        output: { entity: 'tasks', message: 'Task created' },
+      },
+      {
+        id: 'complete_task',
+        label: 'Complete task',
+        input: [{ id: 'task_id', label: 'Task', type: 'text', required: true }],
+        steps: [
+          { op: 'read', entity: 'tasks' },
+          { op: 'update', entity: 'tasks', field: 'status', value: 'done' },
+        ],
+        output: { message: 'Task completed' },
+      },
+      {
+        id: 'remind_due',
+        label: 'Remind due tasks',
+        steps: [
+          { op: 'read', entity: 'tasks' },
+          { op: 'notify', target: 'email' },
+        ],
+        output: { message: 'Reminders sent' },
+      },
+    ],
+    views: [
+      { id: 'task_list', label: 'Tasks', kind: 'list', entity: 'tasks', fields: ['title', 'status'], roles: ['admin', 'member'], actions: ['complete_task'] },
+      { id: 'task_form', label: 'New task', kind: 'form', entity: 'tasks', fields: ['title', 'project'], roles: ['admin', 'member'], actions: ['create_task'] },
+    ],
+    roles: [
+      { id: 'admin', name: 'Admin', views: ['task_list', 'task_form'], actions: ['create_task', 'complete_task'] },
+      { id: 'member', name: 'Member', views: ['task_list', 'task_form'], actions: ['complete_task'] },
+    ],
+    jobs: [{ id: 'reminder', label: 'Daily reminder', trigger: 'schedule', schedule: '0 8 * * *', flow: 'remind_due' }],
+    integrations: [],
+  };
+  await page.evaluate((value) => {
+    const snap = JSON.parse(localStorage.getItem('tessera:project:v1') || '{}');
+    snap.model = value;
+    snap.optional = { ...(snap.optional || {}), auth: { source: 'manual' }, queue: { source: 'manual' } };
+    localStorage.setItem('tessera:project:v1', JSON.stringify(snap));
+  }, model);
+  await page.reload({ waitUntil: 'networkidle' });
+
+  // Multi-view preview replaces the simple form preview.
+  await expect(page.locator('[data-testid="model-preview"]')).toBeVisible();
+  await expect(page.locator('[data-model-view]')).toHaveCount(2);
+  await page.locator('[data-model-view="task_form"]').click();
+  await page.locator('.mp-form input').nth(0).fill('Fix the boiler');
+  await page.locator('.mp-form input').nth(1).fill('Project 1');
+  await page.locator('.mp-form button[type="submit"]').click();
+  await expect(page.locator('.mp-message')).toContainText('Task created');
+  await page.locator('[data-model-view="task_list"]').click();
+  await expect(page.locator('[data-model-record]')).toHaveCount(4);
+  await page.locator('[data-model-job]').click();
+  await expect(page.locator('.mp-log')).toContainText('notify');
+
+  // Model tests appear in the test bench and pass against the interpreter.
+  await page.locator('.project-menu > button').click();
+  await page.locator('.project-menu-list button', { hasText: 'Tests' }).click();
+  await expect(page.locator('.test-case')).toHaveCount(14);
+  await page.locator('.run-tests-btn').click();
+  await expect(page.locator('.test-summary')).toContainText('14/14 passed', { timeout: 10_000 });
+
+  // Each test case exposes its executable test code (including model tests).
+  await page.locator('[data-test-case="model-flow-create_task"] .test-case-actions button').first().click();
+  await expect(page.locator('[data-testid="test-code"]')).toContainText("runFlow(state, 'create_task'");
+  await page.locator('.test-modal-head .icon-btn').click();
+});
+
+test('viewing a design prototype does not select it; selection is explicit', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.stage-tab', { hasText: 'Designs' }).click();
+  const selected = page.locator('.design-card.is-selected');
+  const initialId = await selected.getAttribute('data-design-card');
+  const other = page.locator(`[data-design-card]:not([data-design-card="${initialId}"])`).first();
+  const otherId = await other.getAttribute('data-design-card');
+  const third = page.locator(`[data-design-card]:not([data-design-card="${initialId}"]):not([data-design-card="${otherId}"])`).first();
+  const thirdName = (await third.locator('.design-name').innerText()).trim();
+
+  // Viewing another design opens the full-page prototype without changing the selection.
+  await other.locator('.design-view-btn').first().click();
+  await expect(page.locator('.design-fullpage')).toBeVisible();
+  await page.locator('.dfp-close').click();
+  await expect(page.locator('.design-fullpage')).toHaveCount(0);
+  await expect(page.locator('.design-card.is-selected')).toHaveAttribute('data-design-card', initialId);
+
+  // Reopen, switch the viewed design in the overlay switcher — still not selected.
+  await other.locator('.design-view-btn').first().click();
+  await expect(page.locator('.design-fullpage')).toBeVisible();
+  await page.locator('.dfp-switcher button', { hasText: thirdName }).click();
+  await expect(page.locator('.dfp-title h2')).toHaveText(thirdName);
+  await expect(page.locator('[data-testid="use-this-design"]')).toBeVisible();
+  await page.locator('.dfp-close').click();
+  await expect(page.locator('.design-card.is-selected')).toHaveAttribute('data-design-card', initialId);
+
+  // Selecting is explicit via "Use this design".
+  await other.locator('.design-view-btn').first().click();
+  await page.locator('[data-testid="use-this-design"]').click();
+  await expect(page.locator('[data-testid="use-this-design"]')).toHaveCount(0);
+  await page.locator('.dfp-close').click();
+  await expect(page.locator('.design-card.is-selected')).toHaveAttribute('data-design-card', otherId);
+});
+
+test('AI Co-op autocompletes slash commands with the keyboard', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.topbar-btn--coop').click();
+  const input = page.getByLabel('AI Co-op command');
+  await input.fill('/he');
+  const suggestions = page.locator('[data-testid="coop-suggest"]');
+  await expect(suggestions).toBeVisible();
+  await expect(suggestions).toContainText('/help');
+  await input.press('Tab');
+  await expect(input).toHaveValue('/help');
+  await expect(suggestions).toHaveCount(0);
+  await input.press('Enter');
+  await expect(page.locator('.coop-terminal')).toContainText('/add <kind>', { timeout: 10_000 });
+});
+
+test('the header, editor and preview say clearly when code is not generated and how to scaffold it', async ({ page }) => {
+  await resetStudio(page);
+
+  // One app-code status control in the header — no generate buttons per block.
+  const codeBtn = page.locator('[data-testid="code-status-btn"]');
+  await expect(codeBtn).toContainText('Code not generated');
+  await expect(page.getByRole('button', { name: /generate app code/i })).toHaveCount(0);
+
+  // Preview is the blueprint runtime, labelled as such, pointing to /code.
+  await expect(page.locator('[data-testid="preview-code-note"]')).toContainText('Blueprint preview');
+  await expect(page.locator('[data-testid="preview-code-note"]')).toContainText('code not generated');
+  await expect(page.locator('[data-testid="preview-code-note"]')).toContainText('/code');
+
+  // Inspector calls it a blueprint block and does NOT carry code generation controls.
+  await page.locator('[data-block="storage"]').click();
+  await expect(page.locator('.inspector')).toContainText('Blueprint block');
+  await expect(page.locator('.inspector')).not.toContainText('Generate app code');
+  await expect(page.locator('.inspector-btn--primary')).toContainText('View code');
+  await expect(page.locator('.inspector-btn--primary')).toBeDisabled();
+  await page.locator('.inspector-btn', { hasText: 'View in blueprint' }).click();
+
+  // Editor: prominent status + blueprint filename + no generate button.
+  await expect(page.locator('[data-testid="code-status"]')).toContainText('Code not generated');
+  await expect(page.locator('[data-testid="code-status"]')).toContainText('/code in AI Co-op');
+  await expect(page.locator('.code-filename')).toContainText('Blueprint · tessera.tsr');
+  await expect(page.locator('.code-status-btn')).toHaveCount(0);
+  await closeProject(page);
+});
+
+test('AI Co-op /code command is offered by autocomplete', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.topbar-btn--coop').click();
+  const input = page.getByLabel('AI Co-op command');
+  await input.fill('/cod');
+  await expect(page.locator('[data-testid="coop-suggest"]')).toContainText('/code');
+  await input.press('Tab');
+  await expect(input).toHaveValue('/code');
+  await input.press('Enter');
+  await expect(page.locator('.coop-terminal')).toContainText('needs the orchestrator', { timeout: 10_000 });
+});
+
+test('project menu shows recent projects and an Open project picker', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.project-menu > button').click();
+  await expect(page.locator('.project-menu-label', { hasText: 'Recent' })).toBeVisible();
+  expect(await page.locator('.project-menu-project').count()).toBeLessThanOrEqual(4);
+  await page.locator('.project-menu-list button', { hasText: 'Open project…' }).click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Open project');
+  await expect(page.locator('[data-testid="project-picker"]')).toBeVisible();
+  expect(await page.locator('.project-picker-row').count()).toBeGreaterThan(0);
+  await page.getByLabel('Search projects').fill('zzz-no-match');
+  await expect(page.locator('.project-picker-empty')).toContainText('No projects match');
+  await page.locator('.project-modal-head .icon-btn').click();
+});
+
+test('complex brief infers a system and shows the system graph with drill-down and runtime override', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.project-menu > button').click();
+  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
+  await page
+    .locator('.brief-field--idea textarea')
+    .fill('A multi-tenant SaaS platform with a React frontend, Node backend and PostgreSQL database');
+  await page.locator('.brief-commit-btn').click();
+  await expect(page.locator('.project-modal')).toHaveCount(0);
+
+  await expect(page.locator('[data-testid="system-view"]')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[data-system-node]')).toHaveCount(4);
+  await expect(page.locator('.system-edge-label')).toHaveCount(4);
+  await expect(page.locator('[data-testid="system-constraints"]')).toContainText('Database access only through backend');
+  await expect(page.locator('[data-system-tree-item]')).toHaveCount(8);
+
+  // Drill into Backend → child blocks (authn, tenant resolution, authz).
+  await page.locator('[data-open-block="backend"]').click();
+  await expect(page.locator('[data-testid="system-view"]')).toHaveAttribute('data-view-parent', 'backend');
+  await expect(page.locator('[data-system-node]')).toHaveCount(3);
+  await page.locator('[data-system-root]').click();
+  await expect(page.locator('[data-system-node]')).toHaveCount(4);
+
+  // Complex apps default to the Cloudflare D1 target; runtime override changes config keys.
+  await page.locator('[data-system-node="database"]').click();
+  await expect(page.locator('[data-testid="inspector-system"]')).toContainText('recommended');
+  await expect(page.locator('[data-testid="runtime-select"]')).toHaveValue('SQLite');
+  await expect(page.locator('.inspector')).toContainText('D1_DATABASE_ID');
+  await page.locator('[data-testid="runtime-select"]').selectOption('PostgreSQL');
+  await page.locator('[data-testid="hosting-select"]').selectOption('External provider');
+  await expect(page.locator('.inspector')).toContainText('DATABASE_URL');
+  await expect(page.locator('.inspector')).toContainText('developer');
+});
+
+test('AI Co-op system commands connect blocks, add constraints and override runtime', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.project-menu > button').click();
+  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await page
+    .locator('.brief-field--idea textarea')
+    .fill('A multi-tenant SaaS platform with a React frontend, Node backend and PostgreSQL database');
+  await page.locator('.brief-commit-btn').click();
+  await expect(page.locator('[data-testid="system-view"]')).toBeVisible({ timeout: 10_000 });
+
+  await page.locator('.topbar-btn--coop').click();
+  await coop(page, '/constraint All writes are audited');
+  await expect(page.locator('[data-testid="system-constraints"]')).toContainText('All writes are audited');
+
+  await coop(page, '/runtime database SQLite | Cloudflare D1');
+  await page.locator('[data-system-node="database"]').click();
+  await expect(page.locator('[data-testid="runtime-select"]')).toHaveValue('SQLite');
+  await expect(page.locator('[data-testid="hosting-select"]')).toHaveValue('Cloudflare D1');
+  await page.locator('.inspector .icon-btn').click();
+
+  // A connection that violates the boundary constraint is caught by /validate.
+  await coop(page, '/connect frontend database SQL');
+  await expect(page.locator('.coop-terminal')).toContainText('Connected frontend → database (SQL)');
+  await coop(page, '/validate');
+  await expect(page.locator('.coop-line--error')).toContainText('Database access only through backend');
 });

@@ -38,7 +38,17 @@ import {
   validateProject,
   type CoopLine,
 } from './lib/coop';
-import { buildDesigns, designById, EMPTY_HINTS } from './lib/designs';
+import {
+  buildDesigns,
+  buildReferenceCues,
+  designById,
+  EMPTY_HINTS,
+  extractImageCues,
+  normalizeDesignDirections,
+  normalizeDesignId,
+  SCRIPTED_DESIGN_IDS,
+  type ImageCue,
+} from './lib/designs';
 import {
   createBlockDoc,
   createCoopDoc,
@@ -55,22 +65,42 @@ import {
 } from './lib/docs';
 import { describeChanges, loadHistory, makeCommitId, persistHistory } from './lib/history';
 import {
+  deleteWorkspaceProject,
+  fetchCodeState,
+  fetchContract,
+  fetchMcpConfig,
+  fetchModels,
   fetchOrchestratorHealth,
   fetchProjectSession,
+  fetchReferenceSite,
+  fetchWorkspaceHistory,
+  fetchWorkspaceProjects,
+  fetchWorkspaceTests,
+  generateAppCode,
   pushContract,
+  pushHistoryEntry,
+  pushTestResults,
   sendCoopCommand,
   subscribeProjectEvents,
   type CoopMetrics,
   type OrchestratorEvent,
   type OrchestratorHealth,
+  type WorkspaceProjectSummary,
+  type WorkspaceTestsPayload,
 } from './lib/orchestrator';
+import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus } from './lib/code';
+import { commitEntryFromWorkspace, snapshotFromContract } from './lib/workspace';
 import { loadProjects, newProjectId, saveProjects, upsertProject, type StoredProject } from './lib/projects';
 import { runResearch } from './lib/research';
-import { DEFAULT_TEST_CASES, normalizeTestCases } from './lib/tests';
+import { inferSystem, isSystemBlock } from './lib/system';
+import { emptyModel, hasModel, normalizeModel } from './lib/model';
+import { DEFAULT_TEST_CASES, mergeModelTestCases, normalizeTestCases } from './lib/tests';
 import type {
   AppDoc,
+  AppModel,
   AppSpec,
   Attachment,
+  BlockConnection,
   BlockKey,
   BlockOverride,
   BlockPort,
@@ -78,12 +108,14 @@ import type {
   CommitEntry,
   ConfigItem,
   CustomBlock,
+  DesignDirection,
   DesignHints,
   DesignId,
   OptionalMap,
   ProjectModal,
   ProjectSnapshot,
   ResearchResult,
+  SiteReference,
   SliderKey,
   Sliders,
   StudioTab,
@@ -107,6 +139,7 @@ interface InitialState {
   spec: AppSpec;
   designId: DesignId;
   hints: DesignHints;
+  designDirections: DesignDirection[];
   config: ConfigItem[];
   briefCommitted: boolean;
   tests: TestCase[];
@@ -119,6 +152,9 @@ interface InitialState {
   removedCore: BlockKey[];
   customBlocks: CustomBlock[];
   blockOverrides: Record<string, BlockOverride>;
+  connections: BlockConnection[];
+  constraints: string[];
+  model: AppModel;
   links: string[];
   revision: number;
   compiledAt: number;
@@ -157,7 +193,7 @@ const EMPTY_LAYOUT: LayoutState = {
   benchCollapsed: false,
   stageCollapsed: false,
 };
-const DESIGN_IDS: DesignId[] = ['signature', 'swiss', 'midnight', 'gallery'];
+const DESIGN_IDS: DesignId[] = [...SCRIPTED_DESIGN_IDS];
 
 function clampValue(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -184,8 +220,9 @@ function defaultState(): InitialState {
     selectedOptionId: first.id,
     compiledIdea: research.idea,
     spec: first.spec,
-    designId: 'signature',
+    designId: 'workbench',
     hints: { ...EMPTY_HINTS, inspiration: [] },
+    designDirections: [],
     config,
     briefCommitted: true,
     tests: DEFAULT_TEST_CASES.map((entry) => ({ ...entry })),
@@ -198,6 +235,9 @@ function defaultState(): InitialState {
     removedCore: [],
     customBlocks: [],
     blockOverrides: {},
+    connections: [],
+    constraints: [],
+    model: emptyModel(),
     links: [],
     revision: 1,
     compiledAt: Date.now(),
@@ -223,8 +263,9 @@ function blankState(): InitialState {
     selectedOptionId: null,
     compiledIdea: research.idea,
     spec,
-    designId: 'signature',
+    designId: 'workbench',
     hints: { ...EMPTY_HINTS, inspiration: [] },
+    designDirections: [],
     config,
     briefCommitted: false,
     tests: DEFAULT_TEST_CASES.map((entry) => ({ ...entry })),
@@ -237,6 +278,9 @@ function blankState(): InitialState {
     removedCore: [],
     customBlocks: [],
     blockOverrides: {},
+    connections: [],
+    constraints: [],
+    model: emptyModel(),
     links: [],
     revision: 1,
     compiledAt: Date.now(),
@@ -314,6 +358,10 @@ function loadInitial(): InitialState {
     ) as Sliders;
     const optional: OptionalMap =
       snapshot.optional && typeof snapshot.optional === 'object' ? (snapshot.optional as OptionalMap) : {};
+    const designDirections = normalizeDesignDirections(snapshot.designDirections);
+    const availableDesigns = designDirections.length
+      ? designDirections
+      : DESIGN_IDS.map((id) => ({ id }));
     return {
       projectId: typeof snapshot.projectId === 'string' ? snapshot.projectId : newProjectId(),
       idea: snapshot.idea,
@@ -324,8 +372,9 @@ function loadInitial(): InitialState {
       selectedOptionId,
       compiledIdea: typeof snapshot.compiledIdea === 'string' ? snapshot.compiledIdea : research.idea,
       spec: snapshot.spec,
-      designId: DESIGN_IDS.includes(snapshot.designId as DesignId) ? (snapshot.designId as DesignId) : 'signature',
+      designId: normalizeDesignId(snapshot.designId, availableDesigns),
       hints: normalizeHints(snapshot.hints),
+      designDirections,
       config: normalizeConfig(snapshot.config),
       briefCommitted:
         typeof snapshot.briefCommitted === 'boolean'
@@ -350,6 +399,11 @@ function loadInitial(): InitialState {
       customBlocks: Array.isArray(snapshot.customBlocks) ? snapshot.customBlocks : [],
       blockOverrides:
         snapshot.blockOverrides && typeof snapshot.blockOverrides === 'object' ? snapshot.blockOverrides : {},
+      connections: Array.isArray(snapshot.connections) ? (snapshot.connections as BlockConnection[]) : [],
+      constraints: Array.isArray(snapshot.constraints)
+        ? snapshot.constraints.filter((entry): entry is string => typeof entry === 'string')
+        : [],
+      model: normalizeModel(snapshot.model),
       links: Array.isArray(snapshot.links)
         ? snapshot.links.filter((entry): entry is string => typeof entry === 'string')
         : [],
@@ -423,6 +477,9 @@ export default function App() {
   const [spec, setSpec] = useState<AppSpec>(initial.spec);
   const [designId, setDesignId] = useState<DesignId>(initial.designId);
   const [hints, setHints] = useState<DesignHints>(initial.hints);
+  const [designDirections, setDesignDirections] = useState<DesignDirection[]>(initial.designDirections);
+  const [imageCues, setImageCues] = useState<ImageCue[]>([]);
+  const [siteReferences, setSiteReferences] = useState<SiteReference[]>([]);
   const [config, setConfig] = useState<ConfigItem[]>(initial.config);
   const [briefCommitted, setBriefCommitted] = useState(initial.briefCommitted);
   const [tests, setTests] = useState<TestCase[]>(initial.tests);
@@ -437,6 +494,9 @@ export default function App() {
   const [removedCore, setRemovedCore] = useState<BlockKey[]>(initial.removedCore);
   const [customBlocks, setCustomBlocks] = useState<CustomBlock[]>(initial.customBlocks);
   const [blockOverrides, setBlockOverrides] = useState<Record<string, BlockOverride>>(initial.blockOverrides);
+  const [connections, setConnections] = useState<BlockConnection[]>(initial.connections);
+  const [constraints, setConstraints] = useState<string[]>(initial.constraints);
+  const [model, setModel] = useState<AppModel>(initial.model);
   const [links, setLinks] = useState<string[]>(initial.links);
   const [revision, setRevision] = useState(initial.revision);
   const [compiledAt, setCompiledAt] = useState(initial.compiledAt);
@@ -449,6 +509,18 @@ export default function App() {
   ]);
   const [orchestrator, setOrchestrator] = useState<OrchestratorHealth | null>(null);
   const [coopMetrics, setCoopMetrics] = useState<CoopMetrics | null>(null);
+  const [modelChoices, setModelChoices] = useState<string[]>([]);
+  const [modelCurrent, setModelCurrent] = useState<string | null>(null);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [codeManifest, setCodeManifest] = useState<CodeManifest>({ status: 'none', files: [] });
+  const [codeFiles, setCodeFiles] = useState<CodeFile[]>([]);
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [currentCodeHash, setCurrentCodeHash] = useState('');
+  const [codeFocus, setCodeFocus] = useState<{ blockId: string; at: number; view?: 'blueprint' | 'app' } | null>(null);
+  const [workspaceSynced, setWorkspaceSynced] = useState(false);
+  const applyContractRef = useRef<(raw: unknown, command: string) => void>(() => undefined);
+  const buildContractRef = useRef<() => unknown>(() => ({}));
+  const hiddenProjectsRef = useRef<Set<string>>(new Set());
   const coopSeq = useRef(0);
   const coopBusyRef = useRef(false);
   const coopLastCommandRef = useRef('');
@@ -466,7 +538,7 @@ export default function App() {
     suite: 'stale',
     map: {},
   });
-  const [fullPage, setFullPage] = useState<{ device: 'desktop' | 'mobile' } | null>(null);
+  const [fullPage, setFullPage] = useState<{ device: 'desktop' | 'mobile'; designId?: DesignId } | null>(null);
   const [layout, setLayout] = useState<LayoutState>(loadLayout);
   const [history, setHistory] = useState<CommitEntry[]>(() => loadHistory());
   const [commitBranch, setCommitBranch] = useState<string>(() => (loadHistory()[0]?.branch ?? 'main'));
@@ -495,12 +567,88 @@ export default function App() {
         compiledAt,
         customBlocks,
         blockOverrides,
+        connections,
+        constraints,
+        model,
       ),
-    [spec, compiledIdea, committedSliders, optional, removedCore, revision, compiledAt, customBlocks, blockOverrides],
+    [
+      spec,
+      compiledIdea,
+      committedSliders,
+      optional,
+      removedCore,
+      revision,
+      compiledAt,
+      customBlocks,
+      blockOverrides,
+      connections,
+      constraints,
+      model,
+    ],
   );
   const present = useMemo(() => new Set(program.blocks.map((block) => block.id)), [program]);
-  const designs = useMemo(() => buildDesigns(spec, hints), [spec, hints]);
+
+  // Model tests follow the App Model when it is explicitly authored (simple apps keep the 6 defaults).
+  useEffect(() => {
+    if (!hasModel(model)) return;
+    setTests((previous) => mergeModelTestCases(previous, model));
+  }, [model]);
+  const designs = useMemo(
+    () => buildDesigns(spec, hints, { directions: designDirections, imageCues, siteReferences }),
+    [spec, hints, designDirections, imageCues, siteReferences],
+  );
   const activeDesign = useMemo(() => designById(designs, designId), [designs, designId]);
+  const codeStatus: CodeStatus = useMemo(() => {
+    const status = codeManifest.status;
+    if (status === 'ready' && codeManifest.contractHash && currentCodeHash && codeManifest.contractHash !== currentCodeHash) {
+      return 'stale';
+    }
+    return status;
+  }, [codeManifest, currentCodeHash]);
+
+  // Read palettes from reference images (browser canvas, offline).
+  const designImageKey = attachments
+    .filter((entry) => entry.role === 'design' && entry.dataUrl)
+    .map((entry) => `${entry.id}:${entry.dataUrl?.length ?? 0}`)
+    .join('|');
+  useEffect(() => {
+    const images = attachments.filter((entry) => entry.role === 'design' && entry.dataUrl);
+    if (!images.length) {
+      setImageCues([]);
+      return undefined;
+    }
+    let alive = true;
+    void extractImageCues(images).then((cues) => {
+      if (alive) setImageCues(cues);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [designImageKey]);
+
+  // Fetch shared inspiration pages through the local orchestrator (palette/type cues).
+  const inspirationKey = hints.inspiration.join('|');
+  useEffect(() => {
+    if (!orchestrator || !hints.inspiration.length) {
+      setSiteReferences([]);
+      return undefined;
+    }
+    let alive = true;
+    void Promise.all(hints.inspiration.map((url) => fetchReferenceSite(url))).then((references) => {
+      if (alive) setSiteReferences(references.filter((entry): entry is SiteReference => Boolean(entry)));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orchestrator, inspirationKey]);
+
+  // Keep the selected direction valid when directions change (agent, scripted, legacy ids).
+  useEffect(() => {
+    if (!designs.length) return;
+    if (!designs.some((design) => design.id === designId)) setDesignId(designs[0].id);
+  }, [designs, designId]);
   const lastCommittedProgram = useMemo(() => {
     const snapshot = history[0]?.snapshot;
     if (!snapshot) return null;
@@ -515,6 +663,9 @@ export default function App() {
         program.compiledAt,
         snapshot.customBlocks ?? [],
         snapshot.blockOverrides ?? {},
+        snapshot.connections ?? [],
+        snapshot.constraints ?? [],
+        snapshot.model,
       );
     } catch {
       return null;
@@ -546,6 +697,7 @@ export default function App() {
       spec,
       designId,
       hints,
+      designDirections,
       config,
       briefCommitted,
       tests,
@@ -558,6 +710,9 @@ export default function App() {
       removedCore,
       customBlocks,
       blockOverrides,
+      connections,
+      constraints,
+      model,
       links,
       revision,
       ...overrides,
@@ -573,6 +728,7 @@ export default function App() {
       spec,
       designId,
       hints,
+      designDirections,
       config,
       briefCommitted,
       tests,
@@ -585,33 +741,125 @@ export default function App() {
       removedCore,
       customBlocks,
       blockOverrides,
+      connections,
+      constraints,
+      model,
       links,
       revision,
     ],
   );
 
-  const commit = useCallback((message: string, snapshot: ProjectSnapshot, previous: ProjectSnapshot | null = null) => {
-    const base = {
-      id: makeCommitId(message, Date.now()),
-      message,
-      time: Date.now(),
-      author: 'Tessera AI',
-      changes: describeChanges(previous, snapshot),
-      snapshot,
-    };
-    setHistory((previousEntries) => {
-      const entry: CommitEntry = {
-        ...base,
-        parent: previousEntries[0]?.id ?? null,
-        branch: branchRef.current,
+  const commit = useCallback(
+    (message: string, snapshot: ProjectSnapshot, previous: ProjectSnapshot | null = null) => {
+      const time = Date.now();
+      const base = {
+        id: makeCommitId(message, time),
+        message,
+        time,
+        author: 'Tessera AI',
+        changes: describeChanges(previous, snapshot),
+        snapshot,
       };
-      return [entry, ...previousEntries].slice(0, 40);
-    });
-  }, []);
+      setHistory((previousEntries) => {
+        const entry: CommitEntry = {
+          ...base,
+          parent: previousEntries[0]?.id ?? null,
+          branch: branchRef.current,
+        };
+        void pushHistoryEntry(projectId, entry);
+        return [entry, ...previousEntries].slice(0, 40);
+      });
+    },
+    [projectId],
+  );
 
   useEffect(() => {
     persistHistory(history);
   }, [history]);
+
+  // Merge history entries written by an external agent harness (shared workspace history).
+  const mergeWorkspaceHistory = useCallback(
+    (rawEntries: unknown[]) => {
+      const incoming = rawEntries
+        .map((raw) => commitEntryFromWorkspace(projectId, raw))
+        .filter((entry): entry is CommitEntry => Boolean(entry));
+      if (!incoming.length) return;
+      setHistory((previous) => {
+        const existing = new Set(previous.map((entry) => entry.id));
+        const fresh = incoming.filter((entry) => !existing.has(entry.id));
+        if (!fresh.length) return previous;
+        return [...fresh, ...previous].sort((a, b) => b.time - a.time).slice(0, 40);
+      });
+    },
+    [projectId],
+  );
+
+  const applyWorkspaceTests = useCallback((payload: WorkspaceTestsPayload) => {
+    const map: Record<string, TestSignal> = {};
+    for (const result of payload.results ?? []) {
+      const caseId =
+        result.id === 'capacity' || result.id === 'reference'
+          ? 'case-capacity'
+          : result.id.startsWith('case-')
+            ? result.id
+            : `case-${result.id}`;
+      map[caseId] = result.status === 'pass' ? 'pass' : result.status === 'fail' ? 'fail' : 'stale';
+    }
+    if (!Object.keys(map).length) return;
+    const suite: TestSignal = (payload.failed ?? 0) > 0 ? 'fail' : 'pass';
+    setTestSignal({ suite, map });
+  }, []);
+
+  // Discover workspace projects created from a terminal / external agent harness.
+  useEffect(() => {
+    if (!orchestrator) return undefined;
+    let alive = true;
+    const merge = (list: WorkspaceProjectSummary[]) => {
+      if (!alive || !list.length) return;
+      setProjects((previous) => {
+        let next = previous;
+        for (const item of list) {
+          if (hiddenProjectsRef.current.has(item.projectId)) continue;
+          if (next.some((entry) => entry.id === item.projectId)) continue;
+          const snapshot = snapshotFromContract(item.projectId, item.contract);
+          if (!snapshot) continue;
+          next = upsertProject(next, {
+            id: item.projectId,
+            title: snapshot.spec.title || item.title || 'Untitled project',
+            updatedAt: item.updatedAt ?? Date.now(),
+            snapshot,
+            history: [],
+          });
+        }
+        if (next !== previous) saveProjects(next);
+        return next;
+      });
+    };
+    const load = () => {
+      void fetchWorkspaceProjects().then((list) => merge(list));
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [orchestrator]);
+
+  // Sync shared history + test results from the workspace on connect / project switch.
+  useEffect(() => {
+    if (!orchestrator) return undefined;
+    let alive = true;
+    void fetchWorkspaceHistory(projectId).then((entries) => {
+      if (alive && entries.length) mergeWorkspaceHistory(entries);
+    });
+    void fetchWorkspaceTests(projectId).then((payload) => {
+      if (alive && payload) applyWorkspaceTests(payload);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orchestrator, projectId, mergeWorkspaceHistory, applyWorkspaceTests]);
 
   // Every project starts with an initial commit — including brand-new projects.
   useEffect(() => {
@@ -654,6 +902,7 @@ export default function App() {
       spec,
       designId,
       hints,
+      designDirections,
       config,
       briefCommitted,
       tests,
@@ -666,6 +915,9 @@ export default function App() {
       removedCore,
       customBlocks,
       blockOverrides,
+      connections,
+      constraints,
+      model,
       links,
       revision,
     };
@@ -696,6 +948,7 @@ export default function App() {
     spec,
     designId,
     hints,
+    designDirections,
     config,
     briefCommitted,
     tests,
@@ -708,6 +961,9 @@ export default function App() {
     removedCore,
     customBlocks,
     blockOverrides,
+    connections,
+    constraints,
+    model,
     links,
     revision,
     history,
@@ -757,6 +1013,8 @@ export default function App() {
         Date.now(),
         customBlocks,
         blockOverrides,
+        connections,
+        constraints,
       );
       const strategyDoc = createStrategyDoc(nextProgram);
       const nextDocs = withDoc(docs, strategyDoc);
@@ -786,7 +1044,13 @@ export default function App() {
   ]);
 
   // The AI-proposed config list follows the program; developer edits and custom items survive.
+  // Skip one run after loading a snapshot/contract from a workspace so external blueprints are not rewritten.
+  const skipConfigSyncRef = useRef(false);
   useEffect(() => {
+    if (skipConfigSyncRef.current) {
+      skipConfigSyncRef.current = false;
+      return;
+    }
     setConfig((previous) => mergeGeneratedConfig(previous, buildGeneratedConfig({ spec, program, sliders: committedSliders })));
   }, [program.revision, spec, committedSliders]);
 
@@ -844,6 +1108,7 @@ export default function App() {
       next.push(await fileToAttachment(file, role));
     }
     setAttachments((previous) => [...previous, ...next].slice(0, 12));
+    if (role === 'design') setDesignDirections([]);
     showToast(
       role === 'design'
         ? `${next.length} reference image${next.length === 1 ? '' : 's'} added to the UI design`
@@ -851,9 +1116,14 @@ export default function App() {
     );
   }, [showToast]);
 
-  const removeAttachment = useCallback((id: string) => {
-    setAttachments((previous) => previous.filter((entry) => entry.id !== id));
-  }, []);
+  const removeAttachment = useCallback(
+    (id: string) => {
+      const removed = attachments.find((entry) => entry.id === id);
+      if (removed?.role === 'design') setDesignDirections([]);
+      setAttachments((previous) => previous.filter((entry) => entry.id !== id));
+    },
+    [attachments],
+  );
 
   const updateTestCase = useCallback(
     (id: string, next: Partial<TestCase>) => {
@@ -958,16 +1228,19 @@ export default function App() {
   const removeBlock = useCallback(
     (key: BlockKey) => {
       const previous = buildSnapshot();
+      const rootOf = (endpoint: string): string => endpoint.split('.')[0] ?? endpoint;
+      const nextConnections = connections.filter((entry) => rootOf(entry.from) !== key && rootOf(entry.to) !== key);
       const custom = customBlocks.find((entry) => entry.id === key);
       if (custom) {
-        const nextCustom = customBlocks.filter((entry) => entry.id !== key);
+        const nextCustom = customBlocks.filter((entry) => entry.id !== key && entry.parent !== key);
         setCustomBlocks(nextCustom);
+        setConnections(nextConnections);
         setSelectedBlock(null);
         setRevision((value) => value + 1);
         setCompiledAt(Date.now());
         commit(
           `Remove block: ${custom.label}`,
-          buildSnapshot({ customBlocks: nextCustom, revision: revision + 1 }),
+          buildSnapshot({ customBlocks: nextCustom, connections: nextConnections, revision: revision + 1 }),
           previous,
         );
         showToast(`Removed ${custom.label} · program recompiled`);
@@ -992,12 +1265,14 @@ export default function App() {
       setSelectedBlock(null);
       setRevision((value) => value + 1);
       setCompiledAt(Date.now());
+      setConnections(nextConnections);
       const label = PALETTE_BY_KEY[key]?.label ?? key;
       commit(
         `Remove block: ${label}`,
         buildSnapshot({
           removedCore: nextRemovedCore,
           optional: nextOptional,
+          connections: nextConnections,
           dismissed: [...nextDismissed],
           revision: revision + 1,
         }),
@@ -1005,7 +1280,39 @@ export default function App() {
       );
       showToast(`Removed ${label} · program recompiled`);
     },
-    [customBlocks, removedCore, optional, dismissed, revision, buildSnapshot, commit, showToast],
+    [customBlocks, connections, removedCore, optional, dismissed, revision, buildSnapshot, commit, showToast],
+  );
+
+  /** Developer runtime override for a system block (tuning recommendations stay visible). */
+  const updateBlockRuntime = useCallback(
+    (id: BlockKey, patch: { runtime?: string; hosting?: string }) => {
+      const previous = buildSnapshot();
+      const isCustom = customBlocks.some((entry) => entry.id === id);
+      let nextCustom = customBlocks;
+      let nextOverrides = blockOverrides;
+      if (isCustom) {
+        nextCustom = customBlocks.map((entry) =>
+          entry.id === id ? { ...entry, ...patch, runtimeSource: 'developer' as const } : entry,
+        );
+        setCustomBlocks(nextCustom);
+      } else {
+        nextOverrides = {
+          ...blockOverrides,
+          [id]: { ...blockOverrides[id], ...patch, runtimeSource: 'developer' as const },
+        };
+        setBlockOverrides(nextOverrides);
+      }
+      setRevision((value) => value + 1);
+      setCompiledAt(Date.now());
+      const label = [patch.runtime, patch.hosting].filter(Boolean).join(' · ');
+      commit(
+        `Runtime: ${id} → ${label}`,
+        buildSnapshot({ customBlocks: nextCustom, blockOverrides: nextOverrides, revision: revision + 1 }),
+        previous,
+      );
+      showToast(`${id} runtime set to ${label} · config + strategy updated`);
+    },
+    [customBlocks, blockOverrides, revision, buildSnapshot, commit, showToast],
   );
 
   const handleSliderChange = useCallback((key: SliderKey, value: number) => {
@@ -1024,6 +1331,7 @@ export default function App() {
 
   /** Load a snapshot into the studio state (used by reset, restore, project switch, new project). */
   const applySnapshot = useCallback((snapshot: ProjectSnapshot) => {
+    skipConfigSyncRef.current = true;
     setIdea(snapshot.idea);
     setProblem(snapshot.problem);
     setAudience(snapshot.audience);
@@ -1032,7 +1340,11 @@ export default function App() {
     setSelectedOptionId(snapshot.selectedOptionId);
     setCompiledIdea(snapshot.compiledIdea);
     setSpec(snapshot.spec);
-    setDesignId(snapshot.designId);
+    const nextDirections = normalizeDesignDirections(snapshot.designDirections);
+    setDesignDirections(nextDirections);
+    setDesignId(
+      normalizeDesignId(snapshot.designId, nextDirections.length ? nextDirections : DESIGN_IDS.map((id) => ({ id }))),
+    );
     setHints(snapshot.hints);
     hintsPrevRef.current = snapshot.hints;
     setConfig(snapshot.config);
@@ -1150,7 +1462,8 @@ export default function App() {
     const previousHints = hintsPrevRef.current;
     const timer = window.setTimeout(() => {
       const previous = buildSnapshot({ hints: previousHints });
-      commit('Update design hints', buildSnapshot(), previous);
+      // Hints are developer-owned input. Keep the current selection and directions intact.
+      commit('Update design hints', buildSnapshot({ hints }), previous);
       hintsPrevRef.current = hints;
       hintsTimerRef.current = null;
     }, 900);
@@ -1158,10 +1471,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [hints, buildSnapshot, commit]);
 
+  // Viewing a design prototype never selects it — selection is explicit (Use this design / card click).
   const openFullPage = useCallback((id: DesignId, device: 'desktop' | 'mobile') => {
-    setDesignId(id);
     setGraphFullscreen(false);
-    setFullPage({ device });
+    setFullPage({ device, designId: id });
   }, []);
 
   const openPreviewFullPage = useCallback((device: 'desktop' | 'mobile') => {
@@ -1212,6 +1525,37 @@ export default function App() {
       showToast(`Opened ${target.title}`);
     },
     [applySnapshot, clearGenerateTimer, projectId, projects, showToast],
+  );
+
+  const removeProject = useCallback(
+    async (id: string) => {
+      if (id === projectId) {
+        showToast('Switch to another project before removing this one');
+        return;
+      }
+      const target = projects.find((entry) => entry.id === id);
+      if (!target) return;
+      const confirmed = window.confirm(
+        `Remove “${target.title}” from Studio?\n\nIf it has a workspace folder, that folder and its generated files will be deleted too.`,
+      );
+      if (!confirmed) return;
+      // Hide immediately so an in-flight workspace discovery poll cannot re-add it.
+      hiddenProjectsRef.current.add(id);
+      setProjects((previous) => {
+        const next = previous.filter((entry) => entry.id !== id);
+        saveProjects(next);
+        return next;
+      });
+      if (orchestrator) {
+        const deleted = await deleteWorkspaceProject(id);
+        if (!deleted) {
+          showToast(`Removed ${target.title} from Studio — workspace folder was not deleted`);
+          return;
+        }
+      }
+      showToast(`Removed ${target.title}`);
+    },
+    [projectId, projects, orchestrator, showToast],
   );
 
   const newProject = useCallback(() => {
@@ -1299,7 +1643,14 @@ export default function App() {
     let alive = true;
     const probe = () => {
       void fetchOrchestratorHealth().then((health) => {
-        if (alive) setOrchestrator(health);
+        if (!alive) return;
+        setOrchestrator((previous) => {
+          if (!health) return previous ? null : previous;
+          if (previous && previous.ok === health.ok && previous.mode === health.mode && previous.agent === health.agent) {
+            return previous;
+          }
+          return health;
+        });
       });
     };
     probe();
@@ -1317,12 +1668,25 @@ export default function App() {
       if (entry && isOptionalKey(key)) enabled[key] = { source: entry.source };
     });
     return {
-      schemaVersion: '0.1.0',
+      schemaVersion: '0.2.0',
       brief: { idea, problem, audience, directionCount: optionCount },
       app: spec,
-      blocks: { custom: customBlocks, overrides: blockOverrides, enabled, removed: removedCore },
+      blocks: {
+        custom: customBlocks,
+        overrides: blockOverrides,
+        enabled,
+        removed: removedCore,
+        ...(connections.length ? { connections } : {}),
+        ...(constraints.length ? { constraints } : {}),
+        ...(hasModel(model) ? { model } : {}),
+      },
       tuning: committedSliders,
-      design: { designId, hints },
+      design: {
+        designId,
+        hints,
+        directions: designDirections,
+        references: buildReferenceCues(hints, imageCues, siteReferences),
+      },
       config,
       tests: { cases: tests, runMode: testRunMode },
       context: {
@@ -1346,17 +1710,29 @@ export default function App() {
     spec,
     customBlocks,
     blockOverrides,
+    connections,
+    constraints,
+    model,
     optional,
     removedCore,
     committedSliders,
     designId,
     hints,
+    designDirections,
+    imageCues,
+    siteReferences,
     config,
     tests,
     testRunMode,
     attachments,
     links,
   ]);
+
+  // Fingerprint of the current blueprint — generated app code is stale when this moves on.
+  useEffect(() => {
+    buildContractRef.current = buildContract;
+    setCurrentCodeHash(contractFingerprint(buildContract()));
+  }, [buildContract]);
 
   const applyContract = useCallback(
     (raw: unknown, command: string) => {
@@ -1368,14 +1744,18 @@ export default function App() {
           overrides?: Record<string, BlockOverride>;
           enabled?: Record<string, { source?: 'auto' | 'manual' }>;
           removed?: BlockKey[];
+          connections?: BlockConnection[];
+          constraints?: string[];
+          model?: AppModel;
         };
         tuning?: Sliders;
-        design?: { designId?: DesignId; hints?: DesignHints };
+        design?: { designId?: DesignId; hints?: DesignHints; directions?: unknown; references?: unknown };
         config?: ConfigItem[];
         tests?: { cases?: TestCase[]; runMode?: TestRunMode };
         context?: { attachments?: Attachment[]; links?: string[] };
       };
       if (!contract || typeof contract !== 'object' || !contract.app) return;
+      skipConfigSyncRef.current = true;
       const previous = buildSnapshot();
       const nextBrief = contract.brief ?? {};
       const nextIdea = nextBrief.idea ?? idea;
@@ -1390,9 +1770,24 @@ export default function App() {
       const nextCustom = contract.blocks?.custom ?? customBlocks;
       const nextOverrides = contract.blocks?.overrides ?? blockOverrides;
       const nextRemoved = contract.blocks?.removed ?? removedCore;
+      const nextConnections = contract.blocks?.connections ?? connections;
+      const nextConstraints = contract.blocks?.constraints ?? constraints;
+      const nextModel = contract.blocks?.model !== undefined ? normalizeModel(contract.blocks.model) : model;
       const nextSliders = contract.tuning ?? committedSliders;
-      const nextDesignId = contract.design?.designId ?? designId;
       const nextHints = contract.design?.hints ?? hints;
+      const nextDirections =
+        contract.design?.directions !== undefined
+          ? normalizeDesignDirections(contract.design.directions)
+          : designDirections;
+      const pool = nextDirections.length ? nextDirections : DESIGN_IDS.map((id) => ({ id }));
+      const currentDirection = designDirections.find((entry) => entry.id === designId);
+      const sameName = currentDirection
+        ? nextDirections.find((entry) => entry.name.toLowerCase() === currentDirection.name.toLowerCase())
+        : undefined;
+      const keepLocalSelection = pool.some((entry) => entry.id === designId);
+      const nextDesignId = keepLocalSelection
+        ? designId
+        : sameName?.id ?? normalizeDesignId(contract.design?.designId ?? designId, pool);
       const nextConfig = contract.config ?? config;
       const nextTests = contract.tests?.cases ?? tests;
       const nextRunMode = contract.tests?.runMode ?? testRunMode;
@@ -1407,12 +1802,17 @@ export default function App() {
       setSpec(nextSpec);
       setCustomBlocks(nextCustom);
       setBlockOverrides(nextOverrides);
+      setConnections(nextConnections);
+      setConstraints(nextConstraints);
+      setModel(nextModel);
       setOptional(nextEnabled);
       setRemovedCore(nextRemoved);
       setSliders(nextSliders);
       setCommittedSliders(nextSliders);
       setDesignId(nextDesignId);
       setHints(nextHints);
+      hintsPrevRef.current = nextHints;
+      setDesignDirections(nextDirections);
       setConfig(nextConfig);
       setTests(nextTests);
       setTestRunMode(nextRunMode);
@@ -1435,6 +1835,7 @@ export default function App() {
         selectedOptionId: 'coop',
         designId: nextDesignId,
         hints: nextHints,
+        designDirections: nextDirections,
         config: nextConfig,
         briefCommitted: true,
         tests: nextTests,
@@ -1446,6 +1847,9 @@ export default function App() {
         removedCore: nextRemoved,
         customBlocks: nextCustom,
         blockOverrides: nextOverrides,
+        connections: nextConnections,
+        constraints: nextConstraints,
+        model: nextModel,
         links: nextLinks,
         revision: revision + 1,
       };
@@ -1460,7 +1864,11 @@ export default function App() {
       commit,
       committedSliders,
       config,
+      connections,
+      constraints,
+      model,
       customBlocks,
+      designDirections,
       designId,
       docs,
       hints,
@@ -1477,6 +1885,44 @@ export default function App() {
     ],
   );
 
+  useEffect(() => {
+    applyContractRef.current = applyContract;
+  }, [applyContract]);
+
+  // Side-by-side sync: on connect, the workspace blueprint wins if it differs from the studio's local copy.
+  useEffect(() => {
+    setWorkspaceSynced(false);
+    if (!orchestrator) {
+      setWorkspaceSynced(true);
+      return undefined;
+    }
+    let alive = true;
+    const baseFingerprint = contractFingerprint(buildContract());
+    void fetchContract(projectId).then((contract) => {
+      if (!alive) return;
+      if (contract && contractFingerprint(contract) !== baseFingerprint) {
+        // Only adopt the workspace contract if the developer has not edited the studio blueprint while the fetch was in flight.
+        if (contractFingerprint(buildContractRef.current()) === baseFingerprint) {
+          applyContractRef.current(contract, 'Synced from workspace');
+        }
+      }
+      setWorkspaceSynced(true);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orchestrator, projectId]);
+
+  // Debounced blueprint write to the workspace so an external MCP harness always sees the latest blocks/design.
+  useEffect(() => {
+    if (!orchestrator || !workspaceSynced) return undefined;
+    const timer = window.setTimeout(() => {
+      void pushContract(projectId, buildContract());
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [orchestrator, projectId, workspaceSynced, buildContract]);
+
   const handleOrchestratorEvent = useCallback(
     (event: OrchestratorEvent) => {
       if (event.kind === 'input') return;
@@ -1484,8 +1930,37 @@ export default function App() {
         if (event.metrics) setCoopMetrics(event.metrics);
         return;
       }
+      if (event.kind === 'code') {
+        if (event.code) {
+          setCodeManifest(event.code);
+          if (event.code.status !== 'generating') {
+            setCodeBusy(false);
+            coopBusyRef.current = false;
+            setCoopBusy(false);
+          }
+          if (event.code.status === 'ready') {
+            void fetchCodeState(projectId).then((state) => {
+              if (state) setCodeFiles(state.files);
+            });
+          }
+          if (event.code.status === 'ready' || event.code.status === 'error') {
+            pushCoop(event.code.status === 'error' ? 'error' : 'success', event.text);
+          }
+        }
+        return;
+      }
+      if (event.kind === 'history') {
+        if (event.history?.length) mergeWorkspaceHistory(event.history);
+        return;
+      }
+      if (event.kind === 'tests') {
+        if (event.tests) applyWorkspaceTests(event.tests);
+        pushCoop('info', event.text || 'Test results synced from workspace');
+        return;
+      }
       if (event.kind === 'contract') {
-        applyContract(event.contract, coopLastCommandRef.current || 'Update project');
+        if (event.text?.includes('workspace')) pushCoop('info', event.text);
+        applyContract(event.contract, event.text || coopLastCommandRef.current || 'Update project');
         return;
       }
       pushCoop(event.kind, event.text);
@@ -1494,7 +1969,7 @@ export default function App() {
         setCoopBusy(false);
       }
     },
-    [applyContract, pushCoop],
+    [applyContract, pushCoop, projectId, mergeWorkspaceHistory, applyWorkspaceTests],
   );
 
   useEffect(() => {
@@ -1530,6 +2005,44 @@ export default function App() {
     setCoopBusy(false);
     setCoopMetrics(null);
   }, [projectId]);
+
+  useEffect(() => {
+    setCodeBusy(false);
+    setCodeFocus(null);
+    if (!orchestrator) {
+      setCodeManifest({ status: 'none', files: [] });
+      setCodeFiles([]);
+      return undefined;
+    }
+    let alive = true;
+    void fetchCodeState(projectId).then((state) => {
+      if (!alive || !state) return;
+      setCodeManifest(state.manifest);
+      setCodeFiles(state.files);
+      if (state.manifest.status === 'generating') setCodeBusy(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orchestrator, projectId]);
+
+  useEffect(() => {
+    if (!orchestrator) {
+      setModelChoices([]);
+      setModelCurrent(null);
+      setModelPickerOpen(false);
+      return undefined;
+    }
+    let alive = true;
+    void fetchModels(projectId).then((result) => {
+      if (!alive || !result) return;
+      setModelChoices(result.models);
+      setModelCurrent(result.current);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orchestrator, projectId]);
 
   useEffect(() => {
     if (!orchestrator) return undefined;
@@ -1579,6 +2092,79 @@ export default function App() {
       }
       if (isGenerating) return;
 
+      const runLocalBriefCommit = () => {
+        clearGenerateTimer();
+        setIsGenerating(true);
+        setIsTuning(false);
+        setSelectedBlock(null);
+        setProjectModal(null);
+        generateTimer.current = window.setTimeout(() => {
+          const previous = buildSnapshot();
+          const next = runResearch(trimmedIdea, nextProblem, nextAudience, optionCount);
+          const researchDoc = createResearchDoc(next);
+          const baseDocs = withDoc(docs, researchDoc);
+          setResearch(next);
+          setIsGenerating(false);
+          generateTimer.current = null;
+          setBriefCommitted(true);
+
+          const option = next.options[0];
+          const nextOptional = withManualBoosters(autoOptional(option.spec, sliders), option.boosters);
+          const nextDocs = withDoc(baseDocs, createDecisionDoc(option));
+          const inferred = inferSystem(trimmedIdea, nextProblem, nextAudience, option.spec);
+          const nextCustom = inferred?.blocks ?? [];
+          const nextConnections = inferred?.connections ?? [];
+          const nextConstraints = inferred?.constraints ?? [];
+          setSelectedOptionId(option.id);
+          setCompiledIdea(next.idea);
+          setSpec(option.spec);
+          setDesignId('workbench');
+          setDesignDirections([]);
+          setDocs(nextDocs);
+          setOptional(nextOptional);
+          setDismissed(new Set());
+          setRemovedCore([]);
+          setCustomBlocks(nextCustom);
+          setConnections(nextConnections);
+          setConstraints(nextConstraints);
+          setCommittedSliders({ ...sliders });
+          setRevision((value) => value + 1);
+          setCompiledAt(Date.now());
+          setIsTuning(false);
+          setSelectedBlock(null);
+          setTab('preview');
+          commit(
+            `Brief committed · compiled “${option.title}”${inferred ? ' · system inferred' : ''}`,
+            buildSnapshot({
+              idea: trimmedIdea,
+              problem: nextProblem,
+              audience: nextAudience,
+              briefCommitted: true,
+              selectedOptionId: option.id,
+              compiledIdea: next.idea,
+              spec: option.spec,
+              designId: 'workbench',
+              designDirections: [],
+              optional: nextOptional,
+              dismissed: [],
+              removedCore: [],
+              customBlocks: nextCustom,
+              connections: nextConnections,
+              constraints: nextConstraints,
+              sliders,
+              docs: nextDocs,
+              revision: revision + 1,
+            }),
+            previous,
+          );
+          showToast(
+            inferred
+              ? `Brief committed · compiled “${option.title}” · inferred ${inferred.blocks.length}-block system`
+              : `Brief committed · compiled “${option.title}”`,
+          );
+        }, 1100);
+      };
+
       if (orchestrator) {
         clearGenerateTimer();
         setIsGenerating(false);
@@ -1591,6 +2177,8 @@ export default function App() {
         const previous = buildSnapshot();
         const nextDocs = withDoc(docs, createCoopDoc('Brief confirmed', `Brief confirmed — the AI Co-op agent is building ${spec.title}.`));
         setDocs(nextDocs);
+        setDesignDirections([]);
+        setDesignId('workbench');
         commit(
           'Brief committed',
           buildSnapshot({
@@ -1599,19 +2187,39 @@ export default function App() {
             audience: nextAudience,
             briefCommitted: true,
             selectedOptionId: 'coop',
+            designId: 'workbench',
+            designDirections: [],
             docs: nextDocs,
           }),
           previous,
         );
         const command =
-          'The brief is confirmed. Build the first version of this project: fill the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile.';
+          'The brief is confirmed. Build the first version of this project: fill the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Keep app/ code aligned in place — never delete it or rebuild from scratch.';
         coopLastCommandRef.current = command;
         coopBusyRef.current = true;
         setCoopBusy(true);
         pushCoop('input', command);
+        const baseContract = buildContract();
+        const seeded = inferSystem(trimmedIdea, nextProblem, nextAudience, spec);
         const contract = {
-          ...buildContract(),
+          ...baseContract,
           brief: { idea: trimmedIdea, problem: nextProblem, audience: nextAudience, directionCount: optionCount },
+          ...(seeded
+            ? {
+                blocks: {
+                  ...baseContract.blocks,
+                  custom: seeded.blocks,
+                  connections: seeded.connections,
+                  constraints: seeded.constraints,
+                },
+              }
+            : {}),
+          design: {
+            designId: 'workbench',
+            hints,
+            directions: [],
+            references: buildReferenceCues(hints, imageCues, siteReferences),
+          },
         };
         void (async () => {
           const pushed = await pushContract(projectId, contract);
@@ -1623,68 +2231,16 @@ export default function App() {
               `Brief: ${trimmedIdea}${nextProblem ? ` · Problem: ${nextProblem}` : ''}${nextAudience ? ` · Audience: ${nextAudience}` : ''}`,
             ));
           if (!sent) {
-            pushCoop('error', 'Orchestrator unreachable — using the local scripted engine.');
+            pushCoop('error', 'Orchestrator unreachable — compiling locally with the scripted engine.');
             coopBusyRef.current = false;
             setCoopBusy(false);
+            runLocalBriefCommit();
           }
         })();
         return;
       }
 
-      clearGenerateTimer();
-      setIsGenerating(true);
-      setIsTuning(false);
-      setSelectedBlock(null);
-      setProjectModal(null);
-      generateTimer.current = window.setTimeout(() => {
-        const previous = buildSnapshot();
-        const next = runResearch(trimmedIdea, nextProblem, nextAudience, optionCount);
-        const researchDoc = createResearchDoc(next);
-        const baseDocs = withDoc(docs, researchDoc);
-        setResearch(next);
-        setIsGenerating(false);
-        generateTimer.current = null;
-        setBriefCommitted(true);
-
-        const option = next.options[0];
-        const nextOptional = withManualBoosters(autoOptional(option.spec, sliders), option.boosters);
-        const nextDocs = withDoc(baseDocs, createDecisionDoc(option));
-        setSelectedOptionId(option.id);
-        setCompiledIdea(next.idea);
-        setSpec(option.spec);
-        setDesignId('signature');
-        setDocs(nextDocs);
-        setOptional(nextOptional);
-        setDismissed(new Set());
-        setRemovedCore([]);
-        setCommittedSliders({ ...sliders });
-        setRevision((value) => value + 1);
-        setCompiledAt(Date.now());
-        setIsTuning(false);
-        setSelectedBlock(null);
-        setTab('preview');
-        commit(
-          `Brief committed · compiled “${option.title}”`,
-          buildSnapshot({
-            idea: trimmedIdea,
-            problem: nextProblem,
-            audience: nextAudience,
-            briefCommitted: true,
-            selectedOptionId: option.id,
-            compiledIdea: next.idea,
-            spec: option.spec,
-            designId: 'signature',
-            optional: nextOptional,
-            dismissed: [],
-            removedCore: [],
-            sliders,
-            docs: nextDocs,
-            revision: revision + 1,
-          }),
-          previous,
-        );
-        showToast(`Brief committed · compiled “${option.title}”`);
-      }, 1100);
+      runLocalBriefCommit();
     },
     [
       idea,
@@ -1704,7 +2260,42 @@ export default function App() {
       projectId,
       buildContract,
       pushCoop,
+      hints,
+      imageCues,
+      siteReferences,
     ],
+  );
+
+  /** Whole-project code scaffold — triggered by the `/code` Co-op command or a chat request. */
+  const startCodegen = useCallback(
+    (instruction?: string) => {
+      if (!orchestrator) {
+        pushCoop('error', 'Updating app code needs the orchestrator (OpenCode). Start it with: cd orchestrator && npm run dev');
+        coopBusyRef.current = false;
+        setCoopBusy(false);
+        return;
+      }
+      if (codeBusy || codeManifest.status === 'generating') {
+        pushCoop('info', 'App code is already being updated.');
+        coopBusyRef.current = false;
+        setCoopBusy(false);
+        return;
+      }
+      setCodeBusy(true);
+      setCoopOpen(true);
+      const contract = buildContract();
+      void (async () => {
+        const pushed = await pushContract(projectId, contract);
+        const sent = pushed && (await generateAppCode(projectId, contract, instruction));
+        if (!sent) {
+          setCodeBusy(false);
+          coopBusyRef.current = false;
+          setCoopBusy(false);
+          pushCoop('error', 'Could not start app code update — is the orchestrator online?');
+        }
+      })();
+    },
+    [orchestrator, codeBusy, codeManifest, pushCoop, buildContract, projectId],
   );
 
   const runCoopCommand = useCallback(
@@ -1721,6 +2312,52 @@ export default function App() {
         coopBusyRef.current = false;
         setCoopBusy(false);
       };
+
+      // `/code` aligns the existing app with the blueprint IN PLACE (never from scratch).
+      if (verb === 'code' || verb === 'scaffold') {
+        if (!orchestrator) {
+          pushCoop('info', 'Updating app code needs the orchestrator (OpenCode). Start it with: cd orchestrator && npm run dev');
+          finishLocal();
+          return;
+        }
+        const note = (slash?.[2] ?? '').trim();
+        pushCoop('info', 'Updating the app code in place — existing files are kept, only what changed is edited…');
+        startCodegen(note || undefined);
+        return;
+      }
+
+      // Chat request to scaffold/update the app code — same whole-project path, not per block.
+      const wantsCodegen =
+        !slash &&
+        (/\bscaffold\b/i.test(input) ||
+          /\b(generate|build|create|update|rebuild|regenerate)\b.*\b(code|app files|project files)\b/i.test(input));
+      if (wantsCodegen && orchestrator) {
+        pushCoop('info', 'Updating the app code in place — existing files are kept, only what changed is edited…');
+        startCodegen(input);
+        return;
+      }
+
+      // `/models` with no argument opens a searchable model picker instead of dumping the list.
+      if (verb === 'models' && !slash?.[2]?.trim() && orchestrator) {
+        void (async () => {
+          let result = modelChoices.length ? { models: modelChoices, current: modelCurrent } : null;
+          if (!result) {
+            const fetched = await fetchModels(projectId);
+            if (fetched) {
+              setModelChoices(fetched.models);
+              setModelCurrent(fetched.current);
+              result = { models: fetched.models, current: fetched.current };
+            }
+          }
+          if (result?.models.length) {
+            setModelPickerOpen(true);
+          } else {
+            pushCoop('info', 'No models returned by OpenCode — check that the opencode CLI is available.');
+          }
+          finishLocal();
+        })();
+        return;
+      }
 
       if (verb === 'help' || verb === '?') {
         COOP_HELP.forEach((line) => pushCoop('output', line));
@@ -1770,7 +2407,7 @@ export default function App() {
         return;
       }
 
-      const localVerbs = ['add', 'move', 'role', 'port', 'unport', 'remove', 'blocks', 'validate', 'context', 'commit'];
+      const localVerbs = ['add', 'move', 'role', 'port', 'unport', 'remove', 'connect', 'constraint', 'runtime', 'system', 'blocks', 'validate', 'context', 'commit'];
       const isLocalTessera = localVerbs.includes(verb);
       const opencodeOnly = ['models', 'mo', 'agents', 'status', 'new', 'sessions', 'resume', 'continue', 'compact', 'summarize', 'mcps', 'skills', 'init', 'btw'];
       if (orchestrator && !isLocalTessera) {
@@ -1859,6 +2496,13 @@ export default function App() {
               audience: command.audience,
               channel: command.kind === 'interface' ? 'custom' : undefined,
               ports: command.ports,
+              ...(command.runtime ? { runtime: command.runtime } : {}),
+              ...(command.hosting ? { hosting: command.hosting } : {}),
+              ...(command.runtime || command.hosting ? { runtimeSource: 'developer' as const } : {}),
+              ...(command.owns?.length ? { owns: command.owns } : {}),
+              ...(command.rules?.length ? { rules: command.rules } : {}),
+              ...(command.parent ? { parent: command.parent } : {}),
+              ...(command.appliesTo?.length ? { appliesTo: command.appliesTo } : {}),
             };
             await thinkCoop([`placing block in ${command.lane} lane…`, 'recompiling blocks + designs…']);
             const nextCustom = [...customBlocks, custom];
@@ -1878,6 +2522,8 @@ export default function App() {
               Date.now(),
               nextCustom,
               blockOverrides,
+              connections,
+              constraints,
             );
             const created = nextProgram.blocks.find((block) => block.id === id);
             const nextDocs = created ? withDoc(docs, createBlockDoc('Added', created)) : docs;
@@ -1968,6 +2614,8 @@ export default function App() {
               Date.now(),
               nextCustom,
               nextOverrides,
+              connections,
+              constraints,
             );
             const updated = nextProgram.blocks.find((entry) => entry.id === block.id);
             const nextDocs = updated ? withDoc(docs, createBlockDoc(action, updated)) : docs;
@@ -1979,6 +2627,98 @@ export default function App() {
               revision: revision + 1,
             });
             pushCoop('success', label);
+            break;
+          }
+          case 'connect': {
+            await thinkCoop(['reading block connections…', 'validating endpoints…']);
+            const resolveEndpoint = (raw: string): string | null => {
+              const [root, ...rest] = raw.split('.');
+              const block = findBlock(program, root ?? '');
+              if (!block) return null;
+              const port = rest.join('.');
+              return port ? `${block.id}.${port}` : block.id;
+            };
+            const from = resolveEndpoint(command.from);
+            const to = resolveEndpoint(command.to);
+            if (!from || !to) {
+              pushCoop('error', `No block matches “${!from ? command.from : command.to}”. Try /blocks`);
+              break;
+            }
+            const fromRoot = from.split('.')[0];
+            const toRoot = to.split('.')[0];
+            if (fromRoot === toRoot) {
+              pushCoop('error', 'A block cannot connect to itself');
+              break;
+            }
+            const connection: BlockConnection = { from, to, ...(command.protocol ? { protocol: command.protocol } : {}) };
+            const nextConnections = [
+              ...connections.filter((entry) => !(entry.from === connection.from && entry.to === connection.to)),
+              connection,
+            ];
+            setConnections(nextConnections);
+            setRevision((value) => value + 1);
+            setCompiledAt(Date.now());
+            commitBlockChange(`AI Co-op: connect ${from} → ${to}`, {
+              connections: nextConnections,
+              revision: revision + 1,
+            });
+            pushCoop('success', `Connected ${from} → ${to}${command.protocol ? ` (${command.protocol})` : ''}`);
+            break;
+          }
+          case 'constraint': {
+            await thinkCoop(['reading system constraints…', 'updating the contract…']);
+            if (constraints.includes(command.text)) {
+              pushCoop('info', 'That constraint is already in the contract.');
+              break;
+            }
+            const nextConstraints = [...constraints, command.text];
+            setConstraints(nextConstraints);
+            setRevision((value) => value + 1);
+            setCompiledAt(Date.now());
+            commitBlockChange(`AI Co-op: constraint “${command.text.slice(0, 48)}”`, {
+              constraints: nextConstraints,
+              revision: revision + 1,
+            });
+            pushCoop('success', `Added constraint: ${command.text}`);
+            break;
+          }
+          case 'runtime': {
+            const block = findBlock(program, command.target);
+            if (!block) {
+              pushCoop('error', `No block matches “${command.target}”. Try /blocks`);
+              break;
+            }
+            await thinkCoop(['reading runtime + hosting…', 'updating config + strategy…']);
+            updateBlockRuntime(block.id, {
+              ...(command.runtime ? { runtime: command.runtime } : {}),
+              ...(command.hosting ? { hosting: command.hosting } : {}),
+            });
+            pushCoop('success', `Runtime for ${block.name}: ${[command.runtime, command.hosting].filter(Boolean).join(' · ')}`);
+            break;
+          }
+          case 'system': {
+            await thinkCoop(['reading the brief + context…', 'inferring system blocks…']);
+            const inferred = inferSystem(idea, problem, audience, spec);
+            if (!inferred) {
+              pushCoop('info', 'The brief does not describe a multi-part system yet — add backend/frontend/database details to the brief.');
+              break;
+            }
+            const nextCustom = [...customBlocks.filter((entry) => !isSystemBlock(entry)), ...inferred.blocks];
+            const nextConnections = inferred.connections;
+            const nextConstraints = inferred.constraints;
+            setCustomBlocks(nextCustom);
+            setConnections(nextConnections);
+            setConstraints(nextConstraints);
+            setRevision((value) => value + 1);
+            setCompiledAt(Date.now());
+            setSelectedBlock('backend');
+            commitBlockChange('AI Co-op: infer system blocks from brief', {
+              customBlocks: nextCustom,
+              connections: nextConnections,
+              constraints: nextConstraints,
+              revision: revision + 1,
+            });
+            pushCoop('success', `Inferred system · ${inferred.blocks.length} blocks · ${inferred.connections.length} connections`);
             break;
           }
           case 'remove': {
@@ -2065,8 +2805,60 @@ export default function App() {
       audience,
       coopLines,
       spec.title,
+      modelChoices,
+      modelCurrent,
+      startCodegen,
     ],
   );
+
+  const handleCopyMcpConfig = useCallback(() => {
+    void (async () => {
+      if (!orchestrator) {
+        showToast('Start the orchestrator to get the MCP config');
+        return;
+      }
+      const info = await fetchMcpConfig(projectId);
+      if (!info) {
+        showToast('Could not read the MCP config');
+        return;
+      }
+      const snippet = JSON.stringify(info.config, null, 2);
+      try {
+        await navigator.clipboard.writeText(snippet);
+        showToast(`Copied MCP config · workspace ${info.workspaceDir}`);
+      } catch {
+        showToast(`MCP config is in ${info.mcpConfigPath}`);
+      }
+    })();
+  }, [orchestrator, projectId, showToast]);
+
+  const handleSelectModel = useCallback(
+    (model: string) => {
+      setModelPickerOpen(false);
+      setModelCurrent(model);
+      void runCoopCommand(`/models ${model}`);
+    },
+    [runCoopCommand],
+  );
+
+  const handleRegenerateDesigns = useCallback(() => {
+    if (orchestrator) {
+      void runCoopCommand(
+        'Design pass: read the brief, app spec, design hints, inspiration links, reference images and reference cues in the contract. Follow the tessera-designer methodology and generate four completely different design directions — distinct concept, layout, palette, typography, radius and density, no two sharing one look. Every direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this project — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Write them with set_design_directions, then validate.',
+      );
+      return;
+    }
+    const previous = buildSnapshot();
+    const nextId = DESIGN_IDS.includes(designId) ? designId : DESIGN_IDS[0];
+    setDesignDirections([]);
+    setDesignId(nextId);
+    commit(
+      'Regenerate design directions',
+      buildSnapshot({ designDirections: [], designId: nextId }),
+      previous,
+    );
+    showToast('Rebuilt design directions from hints and references');
+  }, [orchestrator, runCoopCommand, buildSnapshot, commit, showToast]);
 
   /* ---------------- Resizable sections ---------------- */
 
@@ -2164,18 +2956,24 @@ export default function App() {
         title={spec.title}
         revision={revision}
         testStatus={testStatus.suite}
+        codeStatus={codeStatus}
         coopOpen={coopOpen}
         projects={projects.map((entry) => ({
           id: entry.id,
           title: entry.title || 'Untitled project',
           active: entry.id === projectId,
+          updatedAt: entry.updatedAt,
         }))}
         onToggleCoop={() => setCoopOpen((open) => !open)}
-        onOpenProjectModal={setProjectModal}
+        onOpenProjectModal={(modal) => {
+          if (modal === 'editor') setCodeFocus(null);
+          setProjectModal(modal);
+        }}
         onOpenProject={openProject}
         onNewProject={newProject}
         onExport={handleExport}
         onReset={handleReset}
+        onCopyMcpConfig={handleCopyMcpConfig}
       />
 
       <main className={`studio${layout.stageCollapsed ? ' is-stage-collapsed' : ''}`} style={studioStyle}>
@@ -2219,9 +3017,19 @@ export default function App() {
               onSelect={setSelectedBlock}
               onAdd={addBlock}
               onRemove={removeBlock}
-              onOpenCode={() => setProjectModal('editor')}
+              onUpdateBlockRuntime={updateBlockRuntime}
+              onOpenCode={(blockId) => {
+                setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'app' } : null);
+                setProjectModal('editor');
+              }}
+              onOpenBlueprint={(blockId) => {
+                setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'blueprint' } : null);
+                setProjectModal('editor');
+              }}
               onOpenBrief={() => setProjectModal('brief')}
               onToggleFullscreen={() => setGraphFullscreen(true)}
+              codeStatus={codeStatus}
+              codeBlockMap={codeManifest.blockMap}
             />
           </div>
 
@@ -2271,6 +3079,9 @@ export default function App() {
           selectedBlock={selectedBlock}
           tab={tab}
           onTabChange={setTab}
+          onTestsRun={(payload) => {
+            void pushTestResults(projectId, payload as WorkspaceTestsPayload);
+          }}
           isGenerating={isGenerating}
           isTuning={isTuning}
           design={activeDesign}
@@ -2300,8 +3111,23 @@ export default function App() {
           onCopied={handleCopied}
           onSelectDesign={handleSelectDesign}
           onHintsChange={handleHintsChange}
+          imageCues={imageCues}
+          siteReferences={siteReferences}
+          onRegenerateDesigns={handleRegenerateDesigns}
+          codeStatus={codeStatus}
+          codeManifest={codeManifest}
+          codeFiles={codeFiles}
+          focusCodeBlock={codeFocus}
           onOpenFullPage={openFullPage}
           onOpenPreviewFullPage={openPreviewFullPage}
+          projectList={projects.map((entry) => ({
+            id: entry.id,
+            title: entry.title || 'Untitled project',
+            active: entry.id === projectId,
+            updatedAt: entry.updatedAt,
+          }))}
+          onOpenProject={openProject}
+          onRemoveProject={(id) => void removeProject(id)}
           brief={{
             idea,
             problem,
@@ -2351,8 +3177,14 @@ export default function App() {
           onSelect={setSelectedBlock}
           onAdd={addBlock}
           onRemove={removeBlock}
+          onUpdateBlockRuntime={updateBlockRuntime}
           onOpenCode={() => {
             setGraphFullscreen(false);
+            setProjectModal('editor');
+          }}
+          onOpenBlueprint={() => {
+            setGraphFullscreen(false);
+            setCodeFocus(null);
             setProjectModal('editor');
           }}
           onOpenBrief={() => {
@@ -2366,12 +3198,15 @@ export default function App() {
       {fullPage && (
         <DesignFullPage
           spec={spec}
-          design={activeDesign}
+          design={designById(designs, fullPage.designId ?? designId)}
           designs={designs}
+          selectedDesignId={designId}
           sliders={committedSliders}
           present={present}
+          model={program.model}
           device={fullPage.device}
-          onDeviceChange={(device) => setFullPage({ device })}
+          onDeviceChange={(device) => setFullPage((previous) => (previous ? { ...previous, device } : previous))}
+          onViewDesign={(id) => setFullPage((previous) => (previous ? { ...previous, designId: id } : previous))}
           onSelectDesign={handleSelectDesign}
           onClose={() => setFullPage(null)}
         />
@@ -2387,6 +3222,11 @@ export default function App() {
         lines={coopLines}
         attachments={attachments}
         links={links}
+        models={modelChoices}
+        modelPickerOpen={modelPickerOpen}
+        currentModel={modelCurrent}
+        onSelectModel={handleSelectModel}
+        onCloseModelPicker={() => setModelPickerOpen(false)}
         onToggleExpanded={() => setCoopExpanded((expanded) => !expanded)}
         onClose={() => {
           setCoopOpen(false);

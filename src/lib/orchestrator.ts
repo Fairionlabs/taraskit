@@ -1,5 +1,8 @@
 /** Client for the local Tessera orchestrator (http://127.0.0.1:4317). */
 
+import type { SiteReference } from '../types';
+import type { CodeFile, CodeManifest } from './code';
+
 export const ORCHESTRATOR_URL = 'http://127.0.0.1:4317';
 
 export interface OrchestratorHealth {
@@ -23,13 +26,137 @@ export interface CoopMetrics {
   contextLimit: number | null;
 }
 
+export interface WorkspaceTestResult {
+  id: string;
+  label?: string;
+  status: 'pass' | 'fail' | 'skipped' | 'idle' | 'running';
+  detail?: string;
+}
+
+export interface WorkspaceTestsPayload {
+  ranAt: number;
+  passed: number;
+  failed: number;
+  results: WorkspaceTestResult[];
+}
+
 export interface OrchestratorEvent {
   id: string;
-  kind: 'input' | 'thinking' | 'output' | 'success' | 'error' | 'info' | 'contract' | 'metrics';
+  kind: 'input' | 'thinking' | 'output' | 'success' | 'error' | 'info' | 'contract' | 'metrics' | 'code' | 'history' | 'tests';
   text: string;
   time: number;
   contract?: unknown;
   metrics?: CoopMetrics;
+  code?: CodeManifest;
+  history?: unknown[];
+  tests?: WorkspaceTestsPayload;
+}
+
+export interface WorkspaceProjectSummary {
+  projectId: string;
+  title: string;
+  updatedAt: number;
+  contract: unknown;
+}
+
+export async function fetchWorkspaceProjects(): Promise<WorkspaceProjectSummary[]> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects`);
+    if (!response.ok) return [];
+    const data = (await response.json()) as { projects?: WorkspaceProjectSummary[] };
+    return Array.isArray(data?.projects) ? data.projects : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteWorkspaceProject(projectId: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}`, {
+      method: 'DELETE',
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWorkspaceHistory(projectId: string): Promise<unknown[]> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/history`);
+    if (!response.ok) return [];
+    const data = (await response.json()) as { entries?: unknown[] };
+    return Array.isArray(data?.entries) ? data.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function pushHistoryEntry(projectId: string, entry: unknown): Promise<boolean> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/history`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entry }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchWorkspaceTests(projectId: string): Promise<WorkspaceTestsPayload | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/tests`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { tests?: WorkspaceTestsPayload | null };
+    return data?.tests ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function pushTestResults(projectId: string, payload: WorkspaceTestsPayload): Promise<boolean> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/tests`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface CodeState {
+  manifest: CodeManifest;
+  contractHash: string | null;
+  files: CodeFile[];
+}
+
+export async function fetchCodeState(projectId: string): Promise<CodeState | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/code`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as CodeState;
+    return data?.manifest ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function generateAppCode(projectId: string, contract: unknown, instruction?: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contract, ...(instruction ? { instruction } : {}) }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchOrchestratorHealth(): Promise<OrchestratorHealth | null> {
@@ -41,6 +168,39 @@ export async function fetchOrchestratorHealth(): Promise<OrchestratorHealth | nu
     if (!response.ok) return null;
     const data = (await response.json()) as OrchestratorHealth;
     return data?.ok ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchContract(projectId: string): Promise<unknown | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/contract`);
+    if (!response.ok) return null;
+    return (await response.json()) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export interface McpConnectInfo {
+  projectId: string;
+  workspaceDir: string;
+  contractFile: string;
+  mcpServer: string;
+  mcpConfigPath: string;
+  opencodeConfigPath: string;
+  config: {
+    mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+  };
+}
+
+export async function fetchMcpConfig(projectId: string): Promise<McpConnectInfo | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/mcp`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as McpConnectInfo;
+    return data?.config ? data : null;
   } catch {
     return null;
   }
@@ -69,6 +229,47 @@ export async function sendCoopCommand(projectId: string, command: string, contex
     return response.ok;
   } catch {
     return false;
+  }
+}
+
+/** Ask the orchestrator to fetch a shared reference page and extract its palette/type cues. */
+export async function fetchReferenceSite(url: string): Promise<SiteReference | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 9000);
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/design/reference`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!response.ok) return null;
+    const data = (await response.json()) as SiteReference & { ok?: boolean };
+    return data?.ok && Array.isArray(data.colors) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface ModelList {
+  models: string[];
+  current: string | null;
+}
+
+export async function fetchModels(projectId: string): Promise<ModelList | null> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/models`, {
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!response.ok) return null;
+    const data = (await response.json()) as ModelList;
+    return Array.isArray(data?.models) ? data : null;
+  } catch {
+    return null;
   }
 }
 

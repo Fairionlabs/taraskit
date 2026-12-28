@@ -5,7 +5,9 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import {
+  AppModelSchema,
   AppSpecSchema,
+  DesignDirectionSchema,
   TesseraProjectSchema,
   type BlockPort,
   type CustomBlock,
@@ -13,6 +15,8 @@ import {
 } from '../../packages/tessera-schema/src/index.ts';
 import { compileProgram } from '../../src/lib/compile.ts';
 import { buildTests } from '../../src/lib/tests.ts';
+import { validateSystem } from '../../src/lib/system.ts';
+import { summarizeContractChanges } from '../../src/lib/code.ts';
 
 /**
  * Tessera MCP server (Phase 1).
@@ -28,6 +32,8 @@ const projectFile =
     ? resolve(process.env.TESSERA_PROJECT_FILE)
     : resolve(process.cwd(), '.tessera', 'project.json');
 const historyFile = join(dirname(projectFile), 'history.jsonl');
+const alignedContractFile = join(dirname(projectFile), 'aligned-contract.json');
+const testsFile = join(dirname(projectFile), 'tests.json');
 
 const MODIFIER_KEYS = ['cache', 'queue', 'realtime', 'auth', 'search', 'ratelimit', 'telemetry'] as const;
 const OPTIONAL_KEYS = ['api', 'mcp', ...MODIFIER_KEYS] as const;
@@ -85,6 +91,9 @@ function compile(project: TesseraProject) {
     Date.now(),
     project.blocks.custom ?? [],
     project.blocks.overrides ?? {},
+    project.blocks.connections ?? [],
+    project.blocks.constraints ?? [],
+    project.blocks.model,
   );
 }
 
@@ -103,6 +112,14 @@ const PortInput = z.object({
   boundary: z.enum(['internal', 'external']).optional(),
   audience: z.enum(['human', 'program', 'agent', 'message']).optional(),
   channel: z.string().optional(),
+  protocol: z.string().optional(),
+});
+
+const ContractInput = z.object({
+  name: z.string().min(1),
+  input: z.string().optional(),
+  output: z.string().optional(),
+  behavior: z.string().optional(),
 });
 
 const server = new McpServer({ name: 'tessera', version: '0.1.0' });
@@ -138,6 +155,60 @@ server.registerTool(
 );
 
 server.registerTool(
+  'get_changes',
+  {
+    title: 'Get changes since aligned code',
+    description:
+      'Summarize which blueprint areas (app copy/fields, blocks, connections, design, tuning, config, tests) changed since the last time app code was aligned. Use this before /code or code edits to focus only on what changed.',
+  },
+  async () => {
+    try {
+      const project = readRaw();
+      if (!existsSync(alignedContractFile)) {
+        return ok({ ok: true, changed: true, lines: ['No previously aligned code — first scaffold.'], areas: ['all'] });
+      }
+      const aligned = JSON.parse(readFileSync(alignedContractFile, 'utf8'));
+      return ok({ ok: true, ...summarizeContractChanges(aligned, project) });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'set_model',
+  {
+    title: 'Set app model',
+    description:
+      'Write the App Model (entities + relations, flows with steps, views, roles, jobs, integrations) attached to blocks: Store.entities, Logic.flows, UI.views, Auth.roles, Queue.jobs. Validated against AppModelSchema; enables auth/queue when roles/jobs exist.',
+    inputSchema: { model: z.record(z.string(), z.unknown()) },
+  },
+  async ({ model }) => {
+    const parsed = AppModelSchema.safeParse(model);
+    if (!parsed.success) return fail('AppModel validation failed', parsed.error.issues);
+    try {
+      const project = readRaw();
+      project.blocks.model = parsed.data;
+      const enabled = { ...(project.blocks.enabled ?? {}) };
+      if (parsed.data.roles.length && !enabled.auth) enabled.auth = { source: 'manual' };
+      if (parsed.data.jobs.length && !enabled.queue) enabled.queue = { source: 'manual' };
+      project.blocks.enabled = enabled;
+      writeRaw(project);
+      return ok({
+        ok: true,
+        entities: parsed.data.entities.map((entity) => entity.id),
+        flows: parsed.data.flows.map((flow) => flow.id),
+        views: parsed.data.views.map((view) => view.id),
+        roles: parsed.data.roles.map((role) => role.id),
+        jobs: parsed.data.jobs.map((job) => job.id),
+      });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
   'update_app',
   {
     title: 'Update app spec',
@@ -160,6 +231,49 @@ server.registerTool(
 );
 
 server.registerTool(
+  'set_design_directions',
+  {
+    title: 'Set design directions',
+    description:
+      'Write the project design directions (2–6 distinct concepts, each with layout, palette, typography, radius, density and a project-specific prototype blueprint) and optionally select one. Replaces design.directions. Validated against DesignDirectionSchema.',
+    inputSchema: {
+      directions: z.array(z.record(z.string(), z.unknown())).min(1).max(6),
+      designId: z.string().min(1).max(48).optional(),
+    },
+  },
+  async ({ directions, designId }) => {
+    const parsed: unknown[] = [];
+    for (let index = 0; index < directions.length; index += 1) {
+      const result = DesignDirectionSchema.safeParse(directions[index]);
+      if (!result.success) return fail(`Design direction ${index + 1} validation failed`, result.error.issues);
+      parsed.push(result.data);
+    }
+    try {
+      const project = readRaw();
+      const ids = new Set((parsed as { id: string }[]).map((direction) => direction.id));
+      if (ids.size !== parsed.length) return fail('Design direction ids must be unique');
+      project.design.directions = parsed as NonNullable<TesseraProject['design']['directions']>;
+      if (designId && ids.has(designId)) project.design.designId = designId;
+      else if (!ids.has(project.design.designId)) project.design.designId = (parsed[0] as { id: string }).id;
+      writeRaw(project);
+      return ok({
+        ok: true,
+        designId: project.design.designId,
+        directions: (parsed as { id: string; name: string; layout: string; accent: string; prototype?: { primaryKind?: string } }[]).map((direction) => ({
+          id: direction.id,
+          name: direction.name,
+          layout: direction.layout,
+          accent: direction.accent,
+          prototype: direction.prototype?.primaryKind ?? null,
+        })),
+      });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
   'list_blocks',
   {
     title: 'List blocks',
@@ -168,8 +282,8 @@ server.registerTool(
   async () => {
     try {
       const program = compile(readRaw());
-      return ok(
-        program.blocks.map((block) => ({
+      return ok({
+        blocks: program.blocks.map((block) => ({
           id: block.id,
           name: block.name,
           kind: block.kind,
@@ -179,8 +293,18 @@ server.registerTool(
           audience: block.audience ?? null,
           ports: block.ports,
           custom: Boolean(block.custom),
+          ...(block.runtime ? { runtime: block.runtime } : {}),
+          ...(block.hosting ? { hosting: block.hosting } : {}),
+          ...(block.runtimeSource ? { runtimeSource: block.runtimeSource } : {}),
+          ...(block.owns?.length ? { owns: block.owns } : {}),
+          ...(block.rules?.length ? { rules: block.rules } : {}),
+          ...(block.parent ? { parent: block.parent } : {}),
+          ...(block.appliesTo?.length ? { appliesTo: block.appliesTo } : {}),
+          ...(block.contracts?.length ? { contracts: block.contracts } : {}),
         })),
-      );
+        connections: program.connections,
+        constraints: program.constraints,
+      });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -192,15 +316,23 @@ server.registerTool(
   {
     title: 'Add custom block',
     description:
-      'Create a developer-authored custom block (kind: interface | processor | store | modifier) with label, role/functionality, optional lane, audience and ports. Written to blocks.custom.',
+      'Create a developer-authored custom or system block (kind: interface | processor | store | modifier | dependency) with label, role, optional lane/audience/ports, runtime/hosting, owns/rules, parent (decomposition), appliesTo (modifier targets) and contracts. Written to blocks.custom.',
     inputSchema: {
-      kind: z.enum(['interface', 'processor', 'store', 'modifier']),
+      kind: z.enum(['interface', 'processor', 'store', 'modifier', 'dependency']),
       label: z.string().min(1),
       role: z.string().min(1),
       lane: z.enum(['interfaces', 'loop', 'modifiers']).optional(),
       audience: z.enum(['human', 'program', 'agent', 'message']).optional(),
       channel: z.string().optional(),
       ports: z.array(PortInput).optional(),
+      runtime: z.string().optional(),
+      hosting: z.string().optional(),
+      runtimeSource: z.enum(['developer', 'recommended']).optional(),
+      owns: z.array(z.string()).optional(),
+      rules: z.array(z.string()).optional(),
+      parent: z.string().optional(),
+      appliesTo: z.array(z.string()).optional(),
+      contracts: z.array(ContractInput).optional(),
     },
   },
   async (args) => {
@@ -226,11 +358,135 @@ server.registerTool(
         ...(audience ? { audience } : {}),
         ...(kind === 'interface' ? { channel: args.channel ?? 'custom' } : {}),
         ports,
+        ...(args.runtime ? { runtime: args.runtime } : {}),
+        ...(args.hosting ? { hosting: args.hosting } : {}),
+        ...(args.runtimeSource ? { runtimeSource: args.runtimeSource } : {}),
+        ...(args.owns?.length ? { owns: args.owns } : {}),
+        ...(args.rules?.length ? { rules: args.rules } : {}),
+        ...(args.parent ? { parent: args.parent } : {}),
+        ...(args.appliesTo?.length ? { appliesTo: args.appliesTo } : {}),
+        ...(args.contracts?.length ? { contracts: args.contracts } : {}),
       };
       project.blocks.custom = [...custom, block];
       project.blocks.removed = (project.blocks.removed ?? []).filter((key) => key !== id);
       writeRaw(project);
       return ok({ ok: true, block });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'connect_blocks',
+  {
+    title: 'Connect blocks',
+    description:
+      'Add an explicit connection between two blocks or ports (from/to: "block" or "block.port"), with optional protocol (REST, SQL, import, event, MCP). Written to blocks.connections.',
+    inputSchema: {
+      from: z.string().min(1),
+      to: z.string().min(1),
+      protocol: z.string().optional(),
+      note: z.string().optional(),
+    },
+  },
+  async (args) => {
+    try {
+      const project = readRaw();
+      const known = new Set<string>([
+        'ui',
+        'io',
+        'storage',
+        'processing',
+        'api',
+        'mcp',
+        ...MODIFIER_KEYS,
+        ...(project.blocks.custom ?? []).map((block) => block.id),
+      ]);
+      const fromRoot = args.from.split('.')[0] ?? args.from;
+      const toRoot = args.to.split('.')[0] ?? args.to;
+      if (!known.has(fromRoot)) return fail(`Unknown source block: ${fromRoot}`);
+      if (!known.has(toRoot)) return fail(`Unknown target block: ${toRoot}`);
+      if (fromRoot === toRoot) return fail('A block cannot connect to itself');
+      const connections = [...(project.blocks.connections ?? [])];
+      if (!connections.some((entry) => entry.from === args.from && entry.to === args.to)) {
+        connections.push({
+          from: args.from,
+          to: args.to,
+          ...(args.protocol ? { protocol: args.protocol } : {}),
+          ...(args.note ? { note: args.note } : {}),
+        });
+      }
+      project.blocks.connections = connections;
+      writeRaw(project);
+      return ok({ ok: true, connections });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'add_constraint',
+  {
+    title: 'Add system constraint',
+    description: 'Add a system-level constraint (e.g. "Database access only through backend"). Written to blocks.constraints.',
+    inputSchema: { text: z.string().min(1) },
+  },
+  async ({ text }) => {
+    try {
+      const project = readRaw();
+      const constraints = [...(project.blocks.constraints ?? [])];
+      if (!constraints.includes(text)) constraints.push(text);
+      project.blocks.constraints = constraints;
+      writeRaw(project);
+      return ok({ ok: true, constraints });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'set_runtime',
+  {
+    title: 'Set block runtime',
+    description:
+      'Set the runtime and/or hosting for a block (developer override). Changing runtime updates strategy, config keys and makes generated code not aligned.',
+    inputSchema: {
+      id: z.string().min(1),
+      runtime: z.string().optional(),
+      hosting: z.string().optional(),
+    },
+  },
+  async ({ id, runtime, hosting }) => {
+    try {
+      const project = readRaw();
+      const custom = (project.blocks.custom ?? []).find((block) => block.id === id);
+      if (custom) {
+        project.blocks.custom = (project.blocks.custom ?? []).map((block) =>
+          block.id === id
+            ? {
+                ...block,
+                ...(runtime ? { runtime } : {}),
+                ...(hosting ? { hosting } : {}),
+                runtimeSource: 'developer' as const,
+              }
+            : block,
+        );
+      } else {
+        project.blocks.overrides = {
+          ...(project.blocks.overrides ?? {}),
+          [id]: {
+            ...project.blocks.overrides?.[id],
+            ...(runtime ? { runtime } : {}),
+            ...(hosting ? { hosting } : {}),
+            runtimeSource: 'developer' as const,
+          },
+        };
+      }
+      writeRaw(project);
+      return ok({ ok: true, id, runtime, hosting });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -313,9 +569,17 @@ server.registerTool(
   async ({ id }) => {
     try {
       const project = readRaw();
+      const rootOf = (endpoint: string): string => endpoint.split('.')[0] ?? endpoint;
+      if (project.blocks.connections?.length) {
+        project.blocks.connections = project.blocks.connections.filter(
+          (entry) => rootOf(entry.from) !== id && rootOf(entry.to) !== id,
+        );
+      }
       const custom = (project.blocks.custom ?? []).find((block) => block.id === id);
       if (custom) {
-        project.blocks.custom = (project.blocks.custom ?? []).filter((block) => block.id !== id);
+        project.blocks.custom = (project.blocks.custom ?? []).filter(
+          (block) => block.id !== id && block.parent !== id,
+        );
         if (project.blocks.overrides) delete project.blocks.overrides[id];
       } else if (project.blocks.enabled && id in project.blocks.enabled) {
         const next = { ...project.blocks.enabled };
@@ -343,8 +607,11 @@ server.registerTool(
   async () => {
     try {
       const parsed = checkProject(readRaw());
-      if (parsed.success) return ok({ ok: true, schemaVersion: parsed.data.schemaVersion });
-      return ok({ ok: false, issues: parsed.error.issues });
+      if (!parsed.success) return ok({ ok: false, issues: parsed.error.issues });
+      const program = compile(parsed.data);
+      const systemIssues = validateSystem(program);
+      if (systemIssues.length) return ok({ ok: false, schemaVersion: parsed.data.schemaVersion, issues: systemIssues });
+      return ok({ ok: true, schemaVersion: parsed.data.schemaVersion });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -368,7 +635,17 @@ server.registerTool(
         ok: true,
         target: program.target,
         revision: program.revision,
-        blocks: program.blocks.map((block) => ({ id: block.id, name: block.name, kind: block.kind, signature: block.signature })),
+        blocks: program.blocks.map((block) => ({
+          id: block.id,
+          name: block.name,
+          kind: block.kind,
+          signature: block.signature,
+          ...(block.runtime ? { runtime: block.runtime } : {}),
+          ...(block.hosting ? { hosting: block.hosting } : {}),
+          ...(block.parent ? { parent: block.parent } : {}),
+        })),
+        connections: program.connections,
+        constraints: program.constraints,
         ...(includeCode === false ? {} : { code: program.code }),
       });
     } catch (error) {
@@ -399,7 +676,19 @@ server.registerTool(
         }
       });
       const failed = results.filter((result) => result.status === 'fail').length;
-      return ok({ ok: failed === 0, passed: results.length - failed, failed, results });
+      const payload = {
+        ranAt: Date.now(),
+        passed: results.length - failed,
+        failed,
+        results,
+      };
+      try {
+        mkdirSync(dirname(testsFile), { recursive: true });
+        writeFileSync(testsFile, `${JSON.stringify(payload, null, 2)}\n`);
+      } catch {
+        // test results sync is best-effort
+      }
+      return ok({ ok: failed === 0, passed: payload.passed, failed, results });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -417,10 +706,20 @@ server.registerTool(
     try {
       const project = readRaw();
       const id = randomUUID().slice(0, 7);
-      const entry = { id, message, time: Date.now(), title: project.app?.title ?? 'Untitled' };
+      const entry = {
+        id,
+        message,
+        time: Date.now(),
+        author: 'Agent',
+        changes: ['snapshot saved'],
+        title: project.app?.title ?? 'Untitled',
+        branch: 'main',
+        parent: null,
+        contract: project,
+      };
       mkdirSync(dirname(historyFile), { recursive: true });
       appendFileSync(historyFile, `${JSON.stringify(entry)}\n`);
-      return ok({ ok: true, commit: entry });
+      return ok({ ok: true, commit: { id: entry.id, message: entry.message, time: entry.time, title: entry.title } });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }

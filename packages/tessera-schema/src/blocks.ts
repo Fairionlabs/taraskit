@@ -6,10 +6,19 @@ import {
   BlockPortSchema,
   LaneIdSchema,
 } from './primitives.ts';
+import { AppModelSchema } from './model.ts';
 
 /* --------------------------------------------------------------------------
    Developer-authored block edits (AI Co-op)
    -------------------------------------------------------------------------- */
+
+/** A contract a block exposes or consumes (schema, inputs/outputs, behaviour). */
+export const BlockContractSchema = z.object({
+  name: z.string().min(1).max(60),
+  input: z.string().max(200).optional(),
+  output: z.string().max(200).optional(),
+  behavior: z.string().max(300).optional(),
+});
 
 /** A block the developer added: kind, label, functionality, placement, ports. */
 export const CustomBlockSchema = z
@@ -22,6 +31,20 @@ export const CustomBlockSchema = z
     audience: AudienceSchema.optional(),
     channel: z.string().min(1).max(24).optional(),
     ports: z.array(BlockPortSchema).max(12),
+    /** Framework / runtime for system blocks (e.g. "React", "Node.js", "PostgreSQL"). */
+    runtime: z.string().min(1).max(80).optional(),
+    /** Where the block runs or is published (e.g. "Cloudflare Pages", "external provider", "npm"). */
+    hosting: z.string().min(1).max(80).optional(),
+    runtimeSource: z.enum(['developer', 'recommended']).optional(),
+    /** What this block owns — its boundary. */
+    owns: z.array(z.string().min(1).max(80)).max(8).optional(),
+    /** Rules/constraints this block must respect. */
+    rules: z.array(z.string().min(1).max(160)).max(8).optional(),
+    /** Parent block id when this block is a decomposition of another block. */
+    parent: BlockKeySchema.optional(),
+    /** Modifier targets: block ids this modifier applies to. */
+    appliesTo: z.array(BlockKeySchema).max(8).optional(),
+    contracts: z.array(BlockContractSchema).max(8).optional(),
   })
   .superRefine((block, ctx) => {
     if (block.kind === 'interface' && !block.audience) {
@@ -38,7 +61,23 @@ export const BlockOverrideSchema = z.object({
   label: z.string().min(1).max(48).optional(),
   lane: LaneIdSchema.optional(),
   ports: z.array(BlockPortSchema).max(12).optional(),
+  runtime: z.string().min(1).max(80).optional(),
+  hosting: z.string().min(1).max(80).optional(),
+  runtimeSource: z.enum(['developer', 'recommended']).optional(),
+  owns: z.array(z.string().min(1).max(80)).max(8).optional(),
+  rules: z.array(z.string().min(1).max(160)).max(8).optional(),
 });
+
+/** An explicit connection between two blocks (optionally a specific port: "block.port"). */
+export const BlockConnectionSchema = z.object({
+  from: z.string().min(1).max(80),
+  to: z.string().min(1).max(80),
+  protocol: z.string().min(1).max(24).optional(),
+  note: z.string().max(160).optional(),
+});
+
+/** System-level constraints (e.g. "Database access only through backend"). */
+export const ConstraintSchema = z.string().min(1).max(200);
 
 /** Interface toggles + modifiers the project has enabled beyond the closure. */
 export const OptionalKeySchema = z.enum([
@@ -57,12 +96,16 @@ export const OptionalEntrySchema = z.object({
   source: z.enum(['auto', 'manual']),
 });
 
-/** The developer's block state: custom blocks, overrides, toggles, removals. */
+/** The developer's block state: custom blocks, overrides, toggles, removals, connections, constraints. */
 export const BlockStateSchema = z.object({
   custom: z.array(CustomBlockSchema).max(32),
   overrides: z.record(BlockKeySchema, BlockOverrideSchema),
   enabled: z.partialRecord(OptionalKeySchema, OptionalEntrySchema),
   removed: z.array(BlockKeySchema).max(64),
+  connections: z.array(BlockConnectionSchema).max(64).optional(),
+  constraints: z.array(ConstraintSchema).max(16).optional(),
+  /** App Model detail attached to blocks (Store.entities, Logic.flows, UI.views, Auth.roles, Queue.jobs). */
+  model: AppModelSchema.optional(),
 });
 
 export type CustomBlock = z.infer<typeof CustomBlockSchema>;

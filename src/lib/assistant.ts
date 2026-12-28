@@ -68,10 +68,10 @@ const SLIDER_WORDS: { match: RegExp; key: SliderKey; value: number; label: strin
 ];
 
 const DESIGN_WORDS: { match: RegExp; designId: DesignId; label: string }[] = [
-  { match: /dark|midnight|after.?hours/, designId: 'midnight', label: 'Midnight Studio' },
-  { match: /swiss|grid|signal/, designId: 'swiss', label: 'Swiss Signal' },
-  { match: /gallery|museum|poster/, designId: 'gallery', label: 'Gallery Paper' },
-  { match: /warm|signature|clay/, designId: 'signature', label: 'the brief signature' },
+  { match: /dark|night|spotlight|after.?hours/, designId: 'spotlight', label: 'Spotlight' },
+  { match: /market|grid|loud|tiles/, designId: 'market', label: 'Night Market' },
+  { match: /story|paper|editorial|serif/, designId: 'story', label: 'Story Paper' },
+  { match: /workbench|tool|clean|neutral/, designId: 'workbench', label: 'Workbench' },
 ];
 
 function blockFromText(text: string): BlockKey | null {

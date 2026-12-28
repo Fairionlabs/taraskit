@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 /** Version of the contract. Bump on any breaking change; see README. */
-export const SCHEMA_VERSION = '0.1.0' as const;
+export const SCHEMA_VERSION = '0.2.0' as const;
+/** Contracts written before the App Model (0.2.0) still load. */
+export const LEGACY_SCHEMA_VERSIONS = ['0.1.0'] as const;
 
 /** Known built-in ids plus developer-authored custom block ids (lowercase slug). */
 export const BlockKeySchema = z
@@ -10,7 +12,7 @@ export const BlockKeySchema = z
   .max(48)
   .regex(/^[a-z][a-z0-9-]*$/, 'block ids are lowercase slugs (a-z, 0-9, -)');
 
-export const BlockKindSchema = z.enum(['interface', 'processor', 'store', 'modifier']);
+export const BlockKindSchema = z.enum(['interface', 'processor', 'store', 'modifier', 'dependency']);
 
 /** Who is on the far side of an external port. */
 export const AudienceSchema = z.enum(['human', 'program', 'agent', 'message']);
@@ -33,6 +35,8 @@ export const BlockPortSchema = z
     boundary: PortBoundarySchema,
     audience: AudienceSchema.optional(),
     channel: z.string().min(1).max(24).optional(),
+    /** Wire/protocol on this port (REST, SQL, import, event, MCP…). */
+    protocol: z.string().min(1).max(24).optional(),
   })
   .superRefine((port, ctx) => {
     if (port.boundary === 'external' && !port.audience) {

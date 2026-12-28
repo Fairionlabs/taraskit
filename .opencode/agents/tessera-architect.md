@@ -21,7 +21,16 @@ Given a brief or chosen direction:
    `storage`. Never add a UI block to an API-only or agent-only app.
 3. Add modifiers only when the tuning bars or brief justify them; modifiers are never
    core.
-4. Honour developer-authored intent: existing `blocks.custom` and `blocks.overrides`
+4. When the brief describes a multi-part system (frontend, backend, database, shared
+   package, multi-tenant, jobs…), author system blocks with `runtime`, `hosting`, `owns`,
+   `rules`, `contracts`, optional `parent` children and `appliesTo` modifiers, connect
+   them with `connect_blocks` (REST / SQL / import / event) and record constraints with
+   `add_constraint`. Keep the top-level system small; split only complex blocks.
+5. Honour developer-authored intent: existing `blocks.custom` and `blocks.overrides`
    are the developer's decisions — keep them unless explicitly asked to change them.
-5. Call `validate` before finishing; fix every reported issue. Call `compile` to confirm
+6. When the app needs more than one simple form (multiple entities/relations, multi-step
+   flows, several views, roles/permissions, jobs), author the App Model with `set_model`
+   (entities, flows, views, roles, jobs, integrations). Simple apps can rely on the
+   AppSpec adapter — do not invent a model when the simple shape is enough.
+7. Call `validate` before finishing; fix every reported issue. Call `compile` to confirm
    the program builds. Return a short summary of what changed.

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import {
+  AppModelSchema,
   AppSpecSchema,
   AttachmentSchema,
   BlockOverrideSchema,
@@ -43,6 +44,7 @@ write('block-override', BlockOverrideSchema);
 write('block-state', BlockStateSchema);
 write('port', BlockPortSchema);
 write('block-registry', z.array(BuiltinBlockSchema));
+write('app-model', AppModelSchema);
 
 writeFileSync(
   join(outDir, 'registry.json'),

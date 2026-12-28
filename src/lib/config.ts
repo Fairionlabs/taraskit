@@ -1,4 +1,5 @@
 import type { AppSpec, BlockKey, CompiledProgram, ConfigItem, Sliders } from '../types';
+import { runtimeConfigKeys } from './strategy';
 
 interface GeneratedConfigInput {
   spec: AppSpec;
@@ -74,6 +75,25 @@ export function buildGeneratedConfig({ spec, program, sliders }: GeneratedConfig
   if (spec.processing.priceFromItem && spec.items.some((entry) => (entry.price ?? 0) > 0)) {
     items.push(item('config-stripe', 'STRIPE_SECRET_KEY', 'Stripe', `Optional: take payment for ${spec.storage.collection}`));
   }
+
+  // System blocks: config keys follow each block's resolved runtime/hosting, so
+  // changing a runtime (developer override or Tuning bench recommendation) updates config.
+  const seenKeys = new Set(items.map((entry) => entry.key));
+  program.blocks.forEach((block) => {
+    if (!block.custom || !block.runtime) return;
+    runtimeConfigKeys(block).forEach((key) => {
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      items.push(
+        item(
+          `config-${block.id}-${key.toLowerCase().replace(/_/g, '-')}`,
+          key,
+          [block.runtime, block.hosting].filter(Boolean).join(' · ') || block.name,
+          `${block.name}: ${block.role}`,
+        ),
+      );
+    });
+  });
 
   return items;
 }

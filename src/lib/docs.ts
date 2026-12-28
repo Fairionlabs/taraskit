@@ -96,9 +96,19 @@ export function createStrategyDoc(program: CompiledProgram): AppDoc {
 }
 
 export function createDesignDoc(design: DesignTheme, hints: DesignHints): AppDoc {
-  const summary = `Theme: ${design.name} — ${design.essence}`;
+  const summary = `${design.name} — ${design.essence}`;
   const content = [
-    `## Palette`,
+    '## Concept',
+    design.essence,
+    '',
+    '## Visual system',
+    bullet([
+      `Layout ${design.layout} · density ${design.density ?? 'airy'} · radius ${design.radius} · display ${design.display}`,
+      ...(design.cueFrom ? [`Reference cue ${design.cueFrom}`] : []),
+      ...(design.references?.length ? design.references.map((note) => `Reference ${note}`) : []),
+    ]),
+    '',
+    '## Palette',
     bullet([
       `Background ${design.bg}`,
       `Surface ${design.card}`,
@@ -106,7 +116,7 @@ export function createDesignDoc(design: DesignTheme, hints: DesignHints): AppDoc
       `Accent ${design.accent}`,
     ]),
     '',
-    '## Hints applied',
+    '## Hints',
     bullet([
       `Accent ${hints.accent ?? 'auto'}`,
       `Background ${hints.background ?? 'auto'}`,

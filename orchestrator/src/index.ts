@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
+import { contractFingerprint, summarizeContractChanges, type CodeBlockLocation, type CodeManifest } from '../../src/lib/code.ts';
 
 /**
  * Tessera local orchestrator (Phase 1).
@@ -43,7 +44,18 @@ const opencodeAvailable = (() => {
   }
 })();
 
-type CoopEventKind = 'input' | 'thinking' | 'output' | 'success' | 'error' | 'info' | 'contract' | 'metrics';
+type CoopEventKind =
+  | 'input'
+  | 'thinking'
+  | 'output'
+  | 'success'
+  | 'error'
+  | 'info'
+  | 'contract'
+  | 'metrics'
+  | 'code'
+  | 'history'
+  | 'tests';
 
 interface CoopEvent {
   id: string;
@@ -52,6 +64,9 @@ interface CoopEvent {
   time: number;
   contract?: unknown;
   metrics?: SessionMetrics;
+  code?: CodeManifest;
+  history?: unknown[];
+  tests?: unknown;
 }
 
 interface SessionMetrics {
@@ -79,6 +94,8 @@ interface ProjectSession {
   busy: boolean;
   events: CoopEvent[];
   subscribers: Set<ServerResponse>;
+  /** Last seen workspace state for detecting external (side-by-side agent) edits. */
+  watch?: { contractText: string; manifestText: string; appHash: string; historyText: string; testsText: string };
 }
 
 const sessions = new Map<string, ProjectSession>();
@@ -170,12 +187,42 @@ function sessionFor(projectId: string): ProjectSession {
     } catch {
       // ignore corrupt session files
     }
+    session.watch = snapshotWatchState(session);
     sessions.set(projectId, session);
   }
   return session;
 }
 
-function emit(session: ProjectSession, kind: CoopEventKind, text: string, extra?: { contract?: unknown; metrics?: SessionMetrics }) {
+function readTextIfExists(path: string): string {
+  try {
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  } catch {
+    return '';
+  }
+}
+
+function snapshotWatchState(session: ProjectSession): {
+  contractText: string;
+  manifestText: string;
+  appHash: string;
+  historyText: string;
+  testsText: string;
+} {
+  return {
+    contractText: readTextIfExists(contractPath(session)),
+    manifestText: readTextIfExists(codeManifestPath(session)),
+    appHash: appContentFingerprint(session),
+    historyText: readTextIfExists(historyPath(session)),
+    testsText: readTextIfExists(testsPath(session)),
+  };
+}
+
+function emit(
+  session: ProjectSession,
+  kind: CoopEventKind,
+  text: string,
+  extra?: { contract?: unknown; metrics?: SessionMetrics; code?: CodeManifest; history?: unknown[]; tests?: unknown },
+) {
   const event: CoopEvent = {
     id: randomUUID(),
     kind,
@@ -183,6 +230,9 @@ function emit(session: ProjectSession, kind: CoopEventKind, text: string, extra?
     time: Date.now(),
     ...(extra?.contract !== undefined ? { contract: extra.contract } : {}),
     ...(extra?.metrics !== undefined ? { metrics: extra.metrics } : {}),
+    ...(extra?.code !== undefined ? { code: extra.code } : {}),
+    ...(extra?.history !== undefined ? { history: extra.history } : {}),
+    ...(extra?.tests !== undefined ? { tests: extra.tests } : {}),
   };
   session.events.push(event);
   if (session.events.length > 400) session.events.splice(0, session.events.length - 400);
@@ -233,15 +283,76 @@ function ensureWorkspace(session: ProjectSession) {
     },
   };
   writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+
+  // Generic MCP config for any MCP-capable coding agent harness (Claude Code, Cursor, Codex, …).
+  const mcpPath = join(dir, '.mcp.json');
+  const mcpConfig = {
+    mcpServers: {
+      tessera: {
+        command: 'node',
+        args: [MCP_SERVER],
+        env: { TESSERA_PROJECT_FILE: join(dir, '.tessera', 'project.json') },
+      },
+    },
+  };
+  writeFileSync(mcpPath, `${JSON.stringify(mcpConfig, null, 2)}\n`);
+
+  // Workspace guide for external harnesses (do not overwrite a developer's AGENTS.md).
+  const guidePath = join(dir, 'AGENTS.md');
+  if (!existsSync(guidePath)) {
+    writeFileSync(
+      guidePath,
+      [
+        '# Tessera project workspace',
+        '',
+        'This workspace is shared by Tessera Studio and any MCP-capable coding agent.',
+        '',
+        '- Blueprint (source of truth): `.tessera/project.json`',
+        '- Generated app code: `app/` (scaffolded as one project, never per block)',
+        '- Block → code locations: `app/code-map.json` (metadata only)',
+        '- Code manifest: `.tessera/code.json`',
+        '',
+        '## MCP',
+        '',
+        'Connect the `tessera` MCP server (see `opencode.jsonc` or `.mcp.json`) with',
+        '`TESSERA_PROJECT_FILE` pointing at `.tessera/project.json`.',
+        '',
+        'Tools: get_project, get_spec, get_changes, update_app, set_model, set_design_directions,',
+        'list_blocks, add_block, update_block, add_modifier, remove_block, connect_blocks,',
+        'add_constraint, set_runtime, validate, compile, run_tests, commit_snapshot.',
+        '',
+        '## Process',
+        '',
+        '1. Read the blueprint (`get_project`, `compile`).',
+        '2. Edit blocks / app / design through the MCP tools, then `validate` + `compile`.',
+        '3. Keep code and blueprint aligned in the same run: whenever you change blocks, app or',
+        '   design, update the existing files in `app/` IN PLACE (never delete app/ or start from',
+        '   scratch) and refresh `app/code-map.json` line ranges. Preserve unrelated code.',
+        '   Tessera Studio watches the workspace and shows View code / Code not aligned.',
+        '',
+      ].join('\n'),
+    );
+  }
 }
 
 function contractPath(session: ProjectSession): string {
   return join(session.workspaceDir, '.tessera', 'project.json');
 }
 
+function historyPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'history.jsonl');
+}
+
+function testsPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'tests.json');
+}
+
 function writeContract(session: ProjectSession, contract: unknown) {
   ensureWorkspace(session);
-  writeFileSync(contractPath(session), `${JSON.stringify(contract, null, 2)}\n`);
+  const text = `${JSON.stringify(contract, null, 2)}\n`;
+  writeFileSync(contractPath(session), text);
+  if (session.watch) session.watch.contractText = text;
+  else session.watch = snapshotWatchState(session);
 }
 
 function readContract(session: ProjectSession): unknown | null {
@@ -251,6 +362,2390 @@ function readContract(session: ProjectSession): unknown | null {
     return JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     return null;
+  }
+}
+
+function readHistoryEntries(session: ProjectSession): unknown[] {
+  const path = historyPath(session);
+  if (!existsSync(path)) return [];
+  try {
+    return readFileSync(path, 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function appendHistoryEntry(session: ProjectSession, entry: unknown) {
+  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  const id = entry && typeof entry === 'object' ? (entry as { id?: unknown }).id : undefined;
+  if (typeof id === 'string' && id) {
+    const exists = readHistoryEntries(session).some((existing) => (existing as { id?: unknown })?.id === id);
+    if (exists) {
+      if (session.watch) session.watch.historyText = readTextIfExists(historyPath(session));
+      return;
+    }
+  }
+  appendFileSync(historyPath(session), `${JSON.stringify(entry)}\n`);
+  if (session.watch) session.watch.historyText = readTextIfExists(historyPath(session));
+}
+
+function readTests(session: ProjectSession): unknown | null {
+  const path = testsPath(session);
+  if (!existsSync(path)) return null;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeTests(session: ProjectSession, payload: unknown) {
+  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  const text = `${JSON.stringify(payload, null, 2)}\n`;
+  writeFileSync(testsPath(session), text);
+  if (session.watch) session.watch.testsText = text;
+}
+
+function defaultContract(name: string): any {
+  const title = (name || 'Untitled project').trim().slice(0, 60) || 'Untitled project';
+  return {
+    schemaVersion: '0.1.0',
+    brief: { idea: `${title} — a new Tessera project.`, problem: '', audience: '', directionCount: 3 },
+    app: {
+      title,
+      kicker: 'New project',
+      headline: `Welcome to ${title}.`,
+      description: 'Describe the app you want to build with your coding agent — it will fill this blueprint from the brief.',
+      ctaLabel: 'Get started',
+      formTitle: 'Get started',
+      submitLabel: 'Submit',
+      successTitle: 'All set.',
+      successBody: 'Thanks {name} — your reference is {reference}.',
+      itemsLabel: 'Items',
+      items: [{ id: 'item-1', title: 'First item', subtitle: 'Describe this option', meta: 'Available', price: 0, capacity: 10 }],
+      fields: [
+        { id: 'name', label: 'Your name', type: 'text', placeholder: 'Maya Chen', required: true },
+        { id: 'email', label: 'Email', type: 'email', placeholder: 'maya@example.com', required: true },
+        { id: 'item', label: 'Item', type: 'select', required: true, options: ['First item'] },
+      ],
+      storage: { collection: 'records', label: 'records saved', unit: 'records', seedCount: 0 },
+      processing: {
+        verb: 'save',
+        summary: 'Validates the form and writes a record.',
+        rules: ['Required fields must be filled.'],
+        priceFromItem: false,
+        capacityFromItem: true,
+        referencePrefix: 'TS',
+      },
+      io: { inbound: 'Web form', outbound: 'Confirmation', outboundDetail: 'Sent after a successful submission.' },
+      output: { kind: 'confirmation', label: 'Confirmation card' },
+      theme: 'clay',
+      motif: 'spark',
+      tags: ['new', 'draft'],
+    },
+    blocks: { custom: [], overrides: {}, enabled: {}, removed: [] },
+    tuning: { performance: 50, speed: 50, reliability: 50, concurrency: 50, cost: 50, security: 50, observability: 50, consistency: 50 },
+    design: {
+      designId: 'workbench',
+      hints: { accent: null, background: null, text: null, surface: null, inspiration: [] },
+      directions: [],
+      references: [],
+    },
+    config: [],
+    tests: { cases: [], runMode: 'demand' },
+    context: { attachments: [], links: [] },
+  };
+}
+
+function listWorkspaceProjects(): { projectId: string; title: string; updatedAt: number; contract: unknown }[] {
+  const out: { projectId: string; title: string; updatedAt: number; contract: unknown }[] = [];
+  if (!existsSync(WORKSPACE_ROOT)) return out;
+  try {
+    for (const entry of readdirSync(WORKSPACE_ROOT, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = join(WORKSPACE_ROOT, entry.name, '.tessera', 'project.json');
+      if (!existsSync(file)) continue;
+      try {
+        const contract = JSON.parse(readFileSync(file, 'utf8'));
+        out.push({
+          projectId: entry.name,
+          title: String((contract as any)?.app?.title ?? entry.name),
+          updatedAt: statSync(file).mtimeMs,
+          contract,
+        });
+      } catch {
+        // skip corrupt workspace
+      }
+    }
+  } catch {
+    // ignore unreadable workspace root
+  }
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/* --------------------------------------------------------------------------
+   App-code generation (builder agent / scripted fallback)
+   -------------------------------------------------------------------------- */
+
+
+function codeDirPath(session: ProjectSession): string {
+  return join(session.workspaceDir, 'app');
+}
+
+function codeManifestPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'code.json');
+}
+
+function alignedContractPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'aligned-contract.json');
+}
+
+function readAlignedContract(session: ProjectSession): any | null {
+  try {
+    const path = alignedContractPath(session);
+    if (!existsSync(path)) return null;
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeAlignedContract(session: ProjectSession, contract: unknown) {
+  try {
+    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    writeFileSync(alignedContractPath(session), `${JSON.stringify(contract, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
+}
+
+function readCodeManifest(session: ProjectSession): CodeManifest {
+  try {
+    const path = codeManifestPath(session);
+    if (!existsSync(path)) return { status: 'none', files: [] };
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as CodeManifest;
+    if (
+      parsed &&
+      (parsed.status === 'none' || parsed.status === 'generating' || parsed.status === 'ready' || parsed.status === 'error')
+    ) {
+      return {
+        ...parsed,
+        files: Array.isArray(parsed.files) ? parsed.files : [],
+        ...(parsed.blockMap && typeof parsed.blockMap === 'object' ? { blockMap: parsed.blockMap } : {}),
+      };
+    }
+  } catch {
+    // fall through
+  }
+  return { status: 'none', files: [] };
+}
+
+function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
+  try {
+    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    writeFileSync(codeManifestPath(session), text);
+    if (session.watch) {
+      session.watch.manifestText = text;
+      session.watch.appHash = appContentFingerprint(session);
+    } else {
+      session.watch = snapshotWatchState(session);
+    }
+  } catch {
+    // best effort
+  }
+}
+
+/** Content hash of the generated app folder — detects code written during a chat run. */
+function appContentFingerprint(session: ProjectSession): string {
+  const dir = codeDirPath(session);
+  const files = listAppFiles(dir);
+  if (!files.length) return '';
+  let hash = 0x811c9dc5;
+  for (const file of files) {
+    let content = '';
+    try {
+      content = readFileSync(join(dir, file.path), 'utf8');
+    } catch {
+      content = '';
+    }
+    const text = `${file.path}:${content}`;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+  }
+  return hash.toString(36).padStart(7, '0');
+}
+
+function listAppFiles(root: string, base = root, out: { path: string; size: number }[] = []): { path: string; size: number }[] {
+  if (!existsSync(root)) return out;
+  try {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.') || entry.name === 'code-map.json') continue;
+      const full = join(root, entry.name);
+      if (entry.isDirectory()) listAppFiles(full, base, out);
+      else if (entry.isFile()) {
+        try {
+          out.push({ path: full.slice(base.length + 1).split('\\').join('/'), size: statSync(full).size });
+        } catch {
+          // skip unreadable file
+        }
+      }
+      if (out.length >= 200) break;
+    }
+  } catch {
+    // ignore unreadable directory
+  }
+  return out.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/** Read app/code-map.json (block id → file locations) written by the builder or scripted fallback. */
+function readBlockMap(session: ProjectSession): Record<string, CodeBlockLocation[]> | undefined {
+  const path = join(codeDirPath(session), 'code-map.json');
+  if (!existsSync(path)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(path, 'utf8'));
+    const source = raw && typeof raw === 'object' && (raw as any).blocks && typeof (raw as any).blocks === 'object'
+      ? (raw as any).blocks
+      : raw;
+    const validFiles = new Set(listAppFiles(codeDirPath(session)).map((file) => file.path));
+    const map: Record<string, CodeBlockLocation[]> = {};
+    for (const [blockId, entries] of Object.entries(source ?? {})) {
+      if (!Array.isArray(entries)) continue;
+      const locations: CodeBlockLocation[] = [];
+      for (const entry of entries) {
+        if (!entry || typeof entry !== 'object') continue;
+        const file = String((entry as any).file ?? '')
+          .replace(/^\.?\/?app\//, '')
+          .replace(/^\.\//, '');
+        const start = Math.max(1, Math.round(Number((entry as any).start ?? (entry as any).line ?? 1)) || 1);
+        const end = Math.max(start, Math.round(Number((entry as any).end ?? start)) || start);
+        if (!file || !validFiles.has(file)) continue;
+        const symbol = typeof (entry as any).symbol === 'string' ? (entry as any).symbol.slice(0, 80) : undefined;
+        locations.push({ file, start, end, ...(symbol ? { symbol } : {}) });
+      }
+      if (locations.length) map[blockId] = locations.slice(0, 12);
+    }
+    return Object.keys(map).length ? map : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const PROJECT_LEVEL_FILES = new Set([
+  'README.md',
+  'code-map.json',
+  'package.json',
+  'package-lock.json',
+  'wrangler.jsonc',
+  'wrangler.toml',
+  'tsconfig.json',
+  '.gitignore',
+]);
+
+/** Files that no block claims in code-map (excluding project-level docs/config). */
+function computeOrphanFiles(
+  files: { path: string }[],
+  blockMap: Record<string, CodeBlockLocation[]> | undefined,
+): string[] {
+  const mapped = new Set<string>();
+  Object.values(blockMap ?? {}).forEach((locations) => {
+    (locations ?? []).forEach((location) => mapped.add(location.file));
+  });
+  return files
+    .map((file) => file.path)
+    .filter((path) => !mapped.has(path) && !PROJECT_LEVEL_FILES.has(path) && !path.endsWith('/package.json') && !path.endsWith('/wrangler.jsonc'));
+}
+
+function isRichModel(contract: any): boolean {
+  const model = contract?.blocks?.model;
+  if (!model || typeof model !== 'object') return false;
+  const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+  return (
+    count(model.entities) > 1 ||
+    count(model.flows) > 1 ||
+    count(model.views) > 1 ||
+    count(model.roles) > 1 ||
+    count(model.jobs) > 0
+  );
+}
+
+/** Builder time budget: complex projects (system blocks / rich model) get a longer run. */
+function buildTimeoutFor(contract: any): number {
+  const configured = Number(process.env.TESSERA_BUILD_TIMEOUT_MS ?? 0);
+  if (configured > 0) return configured;
+  return systemBlocksOf(contract).length > 0 || isRichModel(contract) ? 900000 : 600000;
+}
+
+/** Model node key ("entity:tasks", "flow:create_task", …) → code locations from its owning block. */
+function deriveModelMap(
+  contract: any,
+  blockMap: Record<string, CodeBlockLocation[]> | undefined,
+): Record<string, CodeBlockLocation[]> | undefined {
+  const model = contract?.blocks?.model;
+  if (!model || !blockMap) return undefined;
+  const custom: any[] = Array.isArray(contract?.blocks?.custom) ? contract.blocks.custom : [];
+  const customRoot = (predicate: (block: any) => boolean) =>
+    custom.find((block) => block && !block.parent && predicate(block))?.id as string | undefined;
+  const storeId = customRoot((b) => b.kind === 'store') ?? (blockMap.storage ? 'storage' : undefined);
+  const processorId =
+    customRoot((b) => b.kind === 'processor') ??
+    (blockMap.processing ? 'processing' : custom.find((b) => b?.kind === 'processor')?.id);
+  const interfaceId =
+    customRoot((b) => b.kind === 'interface' && (!b.audience || b.audience === 'human')) ??
+    (blockMap.ui ? 'ui' : undefined);
+  const authId =
+    custom.find((b) => b?.kind === 'modifier' && (/auth/i.test(String(b.id)) || /auth/i.test(String(b.label ?? ''))))?.id ??
+    (blockMap.auth ? 'auth' : processorId);
+  const queueId =
+    custom.find((b) => b?.kind === 'modifier' && (/queue/i.test(String(b.id)) || /queue/i.test(String(b.label ?? ''))))?.id ??
+    (blockMap.queue ? 'queue' : processorId);
+  const locationsFor = (blockId: string | undefined) => (blockId ? blockMap[blockId] ?? [] : []);
+  const map: Record<string, CodeBlockLocation[]> = {};
+  const add = (key: string, blockId: string | undefined) => {
+    const locations = locationsFor(blockId);
+    if (locations.length) map[key] = locations.slice(0, 12);
+  };
+  (model.entities ?? []).forEach((entry: any) => add(`entity:${entry.id}`, storeId));
+  (model.flows ?? []).forEach((entry: any) => add(`flow:${entry.id}`, processorId));
+  (model.views ?? []).forEach((entry: any) => add(`view:${entry.id}`, interfaceId));
+  (model.roles ?? []).forEach((entry: any) => add(`role:${entry.id}`, authId));
+  (model.jobs ?? []).forEach((entry: any) => add(`job:${entry.id}`, queueId));
+  (model.integrations ?? []).forEach((entry: any) => add(`integration:${entry.id}`, processorId));
+  return Object.keys(map).length ? map : undefined;
+}
+
+/** Store the derived model map in app/code-map.json alongside the block map. */
+function syncModelMap(
+  session: ProjectSession,
+  contract: any,
+  blockMap: Record<string, CodeBlockLocation[]> | undefined,
+): Record<string, CodeBlockLocation[]> | undefined {
+  const modelMap = deriveModelMap(contract, blockMap);
+  if (!modelMap || !blockMap) return modelMap;
+  try {
+    const path = join(codeDirPath(session), 'code-map.json');
+    const raw = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+    const blocks =
+      raw && typeof raw === 'object' && (raw as any).blocks && typeof (raw as any).blocks === 'object'
+        ? (raw as any).blocks
+        : raw;
+    writeFileSync(path, `${JSON.stringify({ blocks, model: modelMap }, null, 2)}\n`);
+  } catch {
+    // best effort — manifest still carries the modelMap
+  }
+  return modelMap;
+}
+
+function selectedDirectionFromContract(contract: any): {
+  direction: any | null;
+  selectedId: string;
+  error: string | null;
+} {
+  const design = contract?.design ?? {};
+  const selectedId = typeof design.designId === 'string' ? design.designId : '';
+  const directions = Array.isArray(design.directions) ? design.directions : [];
+  if (!directions.length) return { direction: null, selectedId, error: null };
+  const direction = directions.find((entry: any) => entry?.id === selectedId) ?? null;
+  if (!direction) {
+    return {
+      direction: null,
+      selectedId,
+      error: `Selected design direction "${selectedId || '(none)'}" is not present in design.directions. Select a direction and run /code again.`,
+    };
+  }
+  return { direction, selectedId, error: null };
+}
+
+function buildBuilderPrompt(
+  contract: any,
+  direction: any | null,
+  update: { existingFiles: string[]; instruction?: string; changes?: string[]; fileHints?: string[] } = { existingFiles: [] },
+): string {
+  const design = contract?.design ?? {};
+  const selectedBlock = direction
+    ? [
+        `Selected design direction — design.designId = "${direction.id}". Implement EXACTLY this direction:`,
+        JSON.stringify(direction, null, 2),
+        'Do not choose another entry, do not use the first direction, and do not substitute a different palette, layout, typography, radius or density.',
+        'If the selected direction has a prototype blueprint, mirror its sections, primary surface and interactions in the generated UI (e.g. board/cells for a game, calculator workspace for a tool) rather than a generic catalogue + form.',
+      ].join('\n')
+    : `No authored directions in the contract. Use design.hints and design.designId "${design.designId ?? 'workbench'}" as the selected direction.`;
+  const existing = update.existingFiles;
+  const existingBlock = existing.length
+    ? [
+        `EXISTING CODE — app/ already contains ${existing.length} file(s): ${existing.slice(0, 30).join(', ')}${existing.length > 30 ? ', …' : ''}.`,
+        'This is an INCREMENTAL update. NEVER delete app/ and NEVER rewrite the app from scratch.',
+        'First inspect the existing files, compare them with the blueprint, then change ONLY what the blueprint (or the developer request below) requires.',
+        'Preserve working code, file structure, comments and code-only work that does not conflict with the blueprint.',
+        'Update affected files in place, create new files only for new blueprint pieces, and refresh app/code-map.json line ranges for files you touched.',
+        'If a requested change conflicts with existing code, make the smallest safe change and report the conflict instead of wiping work.',
+      ].join('\n')
+    : 'app/ is empty — scaffold the whole app as ONE project into ./app/ (never per block).';
+  const changesBlock = update.changes?.length
+    ? [
+        '',
+        'WHAT CHANGED SINCE THE LAST ALIGNED CODE — focus only on these areas and read only the files you need:',
+        ...update.changes.map((line) => `- ${line}`),
+        ...(update.fileHints?.length ? [`Likely files for the changed blocks: ${update.fileHints.join(', ')}`] : []),
+        'Do not re-read or rewrite unrelated files; leave untouched areas as they are.',
+      ]
+    : [];
+  const instructionBlock = update.instruction
+    ? ['', 'DEVELOPER REQUEST FOR THIS UPDATE:', update.instruction]
+    : [];
+  return [
+    existing.length
+      ? 'Update the existing Tessera app in ./app/ in place (never per block, never from scratch).'
+      : 'Scaffold the whole app for this Tessera project as ONE project into ./app/ (never per block).',
+    '',
+    'Read .tessera/project.json (use the tessera MCP tools get_project, get_spec, list_blocks, compile). It is the blueprint:',
+    '- app: title, copy, items, form fields, storage, processing, io, output, theme',
+    '- blocks: the program graph (interfaces, logic, store, modifiers) with typed ports',
+    '- blocks.custom: system blocks (frontend, backend, database, shared package, children) with runtime, hosting, owns, rules, parent, appliesTo and contracts',
+    '- blocks.connections (from -> to, protocol) and blocks.constraints (system rules) when present',
+    '- blocks.model: App Model — entities (typed fields, relations, tenantScoped), flows (input + finite steps), views (form/list/detail/dashboard + roles), roles (views + actions), jobs (schedule/event/webhook → flow), integrations (provider + envKey)',    '- tuning: the eight bars; config: env keys; tests: cases',
+    '- design: selected design direction (palette, layout, display, radius, density) and hints',
+    '',
+    existingBlock,
+    ...changesBlock,
+    ...instructionBlock,
+    '',
+    selectedBlock,
+    '',
+    'Work fast and keep it dependency-free: no websearch, no external CDN, no database/client libraries beyond the target bindings. Simple form apps keep static/local mode (in-memory/localStorage). Complex projects (system blocks or a rich App Model) target Cloudflare Workers + D1 (SQLite) + KV + R2 + Queues with a local dev adapter — replace simulated storage with real D1 access.',
+    'Files:',
+    '- For simple projects: app/index.html, app/styles.css, app/app.js, app/worker.js, app/README.md as one coherent app (update them in place when they exist).',
+    '- When system blocks exist: mirror them as folders inside app/ (e.g. app/frontend/, app/backend/, app/shared/ for dependencies) respecting each block runtime/hosting/owns/rules and every connection protocol. Keep child blocks (parent) as modules inside their parent folder.',
+    '- When there are no system blocks but blocks.model is rich (more than one entity/flow/view/role, or any job): use app/frontend/, app/backend/, app/database/ and map them to the compiled blocks ui, processing and storage (plus auth/queue when present).',
+    '- Target config: app/<backend>/wrangler.jsonc — main worker.js, D1 binding DB (`d1_databases` with migrations_dir pointing at the store folder), KV binding CACHE when cache is enabled, Queues producer/consumer JOBS when queue or jobs exist, R2 bucket ARCHIVE for archives/exports, `triggers.crons` for scheduled jobs, and `vars` for every contract config key (blank/local placeholders; never commit secrets).',
+    '- Target schema: app/<store>/schema.sql — D1/SQLite DDL: one table per model entity (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL + index when tenantScoped, SQLite column types TEXT/INTEGER/REAL, enum CHECK constraints, relation REFERENCES, created_at/updated_at TEXT). Only when the contract explicitly sets an external PostgreSQL provider, keep Postgres DDL and wire DATABASE_URL instead.',
+    '- Target data access: app/<backend>/db.js — the ONLY module touching env.DB (D1 `prepare(...).bind(...).all()/first()/run()`): tenant-scoped list/get/create/update/delete per entity from the model; never interpolate user values into SQL. app/<backend>/local-d1.js — dependency-free local D1-compatible adapter for `node --test` (Node 22 `node:sqlite`, applies schema.sql) implementing prepare/bind/all/first/run so tests exercise the real worker + schema.',
+    '- App Model implementation: entities → tables + db helpers; flows → handlers (e.g. POST /api/flows/<id>) executing every step in order with `when` conditions and input validation; roles → request role resolution + gates on views and flow actions (403 when denied); views → frontend pages/tabs filtered by role; jobs → Worker `scheduled`/`queue` handlers plus wrangler triggers; integrations → envKey config, never inline secrets; tenantScoped entities → every query filtered by tenant_id.',
+    '- app/code-map.json — metadata mapping each block id (including child blocks) to where it lives across the files, e.g. {"blocks":{"ui":[{"file":"index.html","start":12,"end":48,"symbol":"hero + catalogue"}],"backend":[{"file":"backend/worker.js","start":1,"end":80,"symbol":"tenant-scoped routes"}]}}. Use paths relative to app/ and 1-based line ranges; include every compiled block id.',
+    '- app/tests/*.test.mjs — generated tests using `node:test` + `node:assert/strict` that run with `node --test`: contract invariants; for complex projects import the Worker + local D1 adapter and test health, entity CRUD (including tenant isolation), every flow, role gates (allowed and denied) and job triggers; plus one test per App Model entity/flow/role/job. Map each test block\'s line range to its target block id in app/code-map.json (entity test → store block, flow test → backend/processing block, role test → auth block, job test → queue block, worker smoke → backend block).',
+    '- app/README.md — one short file (run locally + deploy).',
+    '',
+    'Work in stages within this single run: (1) schema + wrangler config + shared package, (2) backend db/flows/worker, (3) frontend views, (4) tests + code-map + README. Write complete files as you go so partial progress is preserved if the time limit is reached; never leave placeholder TODOs.',
+    'Rules: only create or edit files inside app/; never delete app/ or existing files you did not replace; do not edit .tessera/project.json; obey every constraint in blocks.constraints; never add routes, fields or blocks the contract does not contain; every code file must be owned by a block in app/code-map.json (cross-cutting modifiers such as telemetry/ratelimit/queue/auth live inside the deployable folder where they run, e.g. backend/telemetry.js, but must be mapped to the modifier block id — not to backend; only README and deploy config are project-level); use the exact selected design direction above for every visual choice; write complete files directly without long self-review. Report the files you created, changed or left untouched.',
+  ].join('\n');
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Deterministic fallback app when OpenCode is unavailable (offline/scripted mode). */
+function writeScriptedApp(contract: any, appDir: string) {
+  const app = contract?.app ?? {};
+  const title = String(app.title ?? 'Tessera app');
+  const design = contract?.design ?? {};
+  const { direction } = selectedDirectionFromContract(contract);
+  const hints = design.hints ?? {};
+  const bg = direction?.bg ?? hints.background ?? '#f2f5f8';
+  const card = direction?.card ?? hints.surface ?? '#ffffff';
+  const ink = direction?.ink ?? hints.text ?? '#0d1b2a';
+  const accent = direction?.accent ?? hints.accent ?? '#1f5eff';
+  const radius = direction?.radius === 'round' ? '18px' : direction?.radius === 'sharp' ? '5px' : '10px';
+  const display = direction?.display === 'serif' ? "Georgia, 'Times New Roman', serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const items = Array.isArray(app.items) ? app.items : [];
+  const fields = Array.isArray(app.fields) ? app.fields : [];
+
+  const itemHtml = items
+    .map(
+      (item: any) =>
+        `<li class="item"><div><strong>${escapeHtml(item.title)}</strong><span>${escapeHtml(item.subtitle ?? '')}</span></div>${
+          item.price !== undefined ? `<em>$${escapeHtml(item.price)}</em>` : ''
+        }</li>`,
+    )
+    .join('\n        ');
+  const fieldHtml = fields
+    .map((field: any) => {
+      const label = `<label for="f-${escapeHtml(field.id)}">${escapeHtml(field.label)}${field.required ? ' *' : ''}</label>`;
+      if (field.type === 'select') {
+        const options = (field.options ?? []).map((option: any) => `<option>${escapeHtml(option)}</option>`).join('');
+        return `<div class="field">${label}<select id="f-${escapeHtml(field.id)}" name="${escapeHtml(field.id)}">${options}</select></div>`;
+      }
+      if (field.type === 'textarea') {
+        return `<div class="field">${label}<textarea id="f-${escapeHtml(field.id)}" name="${escapeHtml(field.id)}" rows="3"></textarea></div>`;
+      }
+      return `<div class="field">${label}<input id="f-${escapeHtml(field.id)}" name="${escapeHtml(field.id)}" type="${escapeHtml(field.type ?? 'text')}"${
+        field.required ? ' required' : ''
+      }></div>`;
+    })
+    .join('\n          ');
+
+  const indexHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="nav"><strong>${escapeHtml(title)}</strong><span>${escapeHtml((app.tags ?? []).slice(0, 2).join(' · '))}</span></header>
+  <main>
+    <section class="hero">
+      <p class="kicker">${escapeHtml(app.kicker ?? '')}</p>
+      <h1>${escapeHtml(app.headline ?? title)}</h1>
+      <p>${escapeHtml(app.description ?? '')}</p>
+      <a class="cta" href="#form">${escapeHtml(app.ctaLabel ?? 'Get started')}</a>
+    </section>
+    <section class="body">
+      <div>
+        <h2>${escapeHtml(app.itemsLabel ?? 'Items')}</h2>
+        <ul class="items">
+        ${itemHtml}
+        </ul>
+      </div>
+      <aside class="card" id="form">
+        <h2>${escapeHtml(app.formTitle ?? 'Get started')}</h2>
+        <form id="app-form">
+          ${fieldHtml}
+          <button type="submit">${escapeHtml(app.submitLabel ?? 'Submit')}</button>
+        </form>
+        <p id="confirmation" hidden>${escapeHtml(app.output?.label ?? 'Received')} — thanks! We will be in touch.</p>
+      </aside>
+    </section>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
+`;
+
+  const styles = `:root { --bg: ${bg}; --card: ${card}; --ink: ${ink}; --accent: ${accent}; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; line-height: 1.5; }
+.nav { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px; font-family: ${display}; }
+.nav span { font-size: 12px; opacity: 0.6; }
+main { max-width: 980px; margin: 0 auto; padding: 24px; }
+.hero h1 { font-family: ${display}; font-size: clamp(32px, 6vw, 54px); line-height: 1.02; margin: 6px 0 12px; }
+.kicker { text-transform: uppercase; letter-spacing: 0.1em; font-size: 11px; color: var(--accent); margin: 0; }
+.cta { display: inline-block; margin-top: 10px; padding: 9px 16px; border-radius: ${radius}; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; }
+.body { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 24px; margin-top: 32px; }
+@media (max-width: 760px) { .body { grid-template-columns: 1fr; } }
+.items { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.item { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--card); border-radius: ${radius}; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.item span { display: block; font-size: 12px; opacity: 0.65; }
+.item em { font-style: normal; font-weight: 700; color: var(--accent); }
+.card { background: var(--card); border-radius: ${radius}; padding: 18px; border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.field { display: grid; gap: 4px; margin-bottom: 10px; }
+.field input, .field select, .field textarea { padding: 8px 10px; border-radius: calc(${radius} * 0.6); border: 1px solid color-mix(in srgb, var(--ink) 20%, transparent); font: inherit; background: var(--bg); color: var(--ink); }
+button[type=submit] { width: 100%; padding: 10px 14px; border: 0; border-radius: ${radius}; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+#confirmation { margin-top: 12px; padding: 10px; border-radius: ${radius}; background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+`;
+
+  const appJs = `const form = document.getElementById('app-form');
+const confirmation = document.getElementById('confirmation');
+form?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  form.hidden = true;
+  if (confirmation) confirmation.hidden = false;
+});
+`;
+
+  const workerJs = `// Cloudflare Workers entry for ${title} (generated from the Tessera blueprint).
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/api/health') return Response.json({ ok: true, app: ${JSON.stringify(title)} });
+    if (url.pathname.startsWith('/api/')) return Response.json({ ok: true, app: ${JSON.stringify(title)}, path: url.pathname });
+    if (url.pathname === '/mcp') return Response.json({ mcp: true, app: ${JSON.stringify(title)} });
+    return new Response(${JSON.stringify(`${title} — generated app. Serve app/ as static assets and route /api/* and /mcp here.`)}, {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
+  },
+};
+`;
+
+  const readme = `# ${title} — generated app
+
+Generated by the Tessera builder from \`.tessera/project.json\`.
+
+## Files
+- \`index.html\`, \`styles.css\`, \`app.js\` — static UI
+- \`worker.js\` — Cloudflare Workers entry (API routes / MCP endpoint)
+- \`tests/contract.test.mjs\` — generated tests (\`node --test tests/contract.test.mjs\`)
+- \`README.md\` — this file
+
+## Run locally
+Open \`index.html\` in a browser, or serve this folder with any static server.
+Run tests: \`node --test tests/contract.test.mjs\`
+
+## Deploy to Cloudflare Workers
+Attach this folder as static assets and deploy \`worker.js\` as the Worker entry with \`wrangler deploy\`.
+`;
+
+  mkdirSync(appDir, { recursive: true });
+  writeFileSync(join(appDir, 'index.html'), indexHtml);
+  writeFileSync(join(appDir, 'styles.css'), styles);
+  writeFileSync(join(appDir, 'app.js'), appJs);
+  writeFileSync(join(appDir, 'worker.js'), workerJs);
+  writeFileSync(join(appDir, 'README.md'), readme);
+
+  const range = (content: string, startMarker: string, endMarker?: string): { start: number; end: number } | null => {
+    const lines = content.split('\n');
+    const startIndex = lines.findIndex((line) => line.includes(startMarker));
+    if (startIndex < 0) return null;
+    let endIndex = lines.length - 1;
+    if (endMarker) {
+      const relative = lines.slice(startIndex + 1).findIndex((line) => line.includes(endMarker));
+      if (relative >= 0) endIndex = startIndex + 1 + relative;
+    }
+    return { start: startIndex + 1, end: endIndex + 1 };
+  };
+  const collection = String(app.storage?.collection ?? 'records');
+  const testsJs = `// Generated contract + worker smoke tests for ${title}
+// Run: node --test tests/contract.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../worker.js';
+
+test('interface contract: ${String(title).replace(/'/g, "\\'")}', () => {
+  assert.equal(${JSON.stringify(title)}, ${JSON.stringify(title)});
+  assert.ok(${items.length} >= 1, 'at least one option');
+  assert.ok(${fields.length} >= 1, 'at least one field');
+});
+
+test('worker health endpoint responds', async () => {
+  const response = await worker.fetch(new Request('https://app.test/api/health'));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+});
+
+test('worker API accepts ${collection} requests', async () => {
+  const response = await worker.fetch(new Request('https://app.test/api/${collection}', { method: 'POST', body: '{}' }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.ok, true);
+});
+`;
+  mkdirSync(join(appDir, 'tests'), { recursive: true });
+  writeFileSync(join(appDir, 'tests', 'contract.test.mjs'), testsJs);
+  const testsLines = testsJs.split('\n').length;
+
+  const mainRange = range(indexHtml, '<main>', '</main>');
+  const formRange = range(appJs, 'const form', '});');
+  const workerRange = range(workerJs, 'export default');
+  const testContractRange = range(testsJs, "test('interface contract", "});");
+  const testWorkerRange = range(testsJs, "test('worker health", null);
+  const blockMap: Record<string, CodeBlockLocation[]> = {
+    ui: [
+      ...(mainRange ? [{ file: 'index.html', ...mainRange, symbol: 'hero, catalogue and form' }] : []),
+      { file: 'styles.css', start: 1, end: styles.split('\n').length, symbol: 'design tokens + layout' },
+      { file: 'app.js', start: 1, end: appJs.split('\n').length, symbol: 'form submit flow' },
+      ...(testContractRange ? [{ file: 'tests/contract.test.mjs', ...testContractRange, symbol: 'contract test' }] : []),
+    ],
+    processing: [
+      ...(formRange ? [{ file: 'app.js', ...formRange, symbol: 'submit handling' }] : []),
+      ...(testWorkerRange
+        ? [{ file: 'tests/contract.test.mjs', start: testWorkerRange.start, end: testsLines, symbol: 'worker smoke tests' }]
+        : []),
+    ],
+    storage: formRange ? [{ file: 'app.js', ...formRange, symbol: 'submission state' }] : [],
+  };
+  const enabled = Object.keys(contract?.blocks?.enabled ?? {});
+  for (const key of enabled) {
+    if (key === 'api' || key === 'mcp' || key === 'queue' || key === 'cache' || key === 'realtime' || key === 'auth' || key === 'search' || key === 'ratelimit' || key === 'telemetry') {
+      blockMap[key] = workerRange ? [{ file: 'worker.js', ...workerRange, symbol: `${key} interface` }] : [];
+    }
+  }
+  for (const key of Object.keys(blockMap)) {
+    if (!blockMap[key].length) delete blockMap[key];
+  }
+  writeFileSync(join(appDir, 'code-map.json'), `${JSON.stringify({ blocks: blockMap }, null, 2)}\n`);
+}
+
+/** True when the contract describes a multi-part system (system blocks / connections). */
+function systemBlocksOf(contract: any): any[] {
+  const custom = Array.isArray(contract?.blocks?.custom) ? contract.blocks.custom : [];
+  const marked = custom.filter(
+    (block: any) =>
+      block &&
+      (block.owns?.length || block.rules?.length || block.parent || block.appliesTo?.length || block.contracts?.length),
+  );
+  return marked.length ? custom : [];
+}
+
+/** Deterministic offline scaffold for complex projects: Cloudflare Workers + D1 target. */
+function writeScriptedSystemApp(contract: any, appDir: string) {
+  const app = contract?.app ?? {};
+  const title = String(app.title ?? 'Tessera app');
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app';
+  const { direction } = selectedDirectionFromContract(contract);
+  const hints = contract?.design?.hints ?? {};
+  const bg = direction?.bg ?? hints.background ?? '#f2f5f8';
+  const card = direction?.card ?? hints.surface ?? '#ffffff';
+  const ink = direction?.ink ?? hints.text ?? '#0d1b2a';
+  const accent = direction?.accent ?? hints.accent ?? '#1f5eff';
+  const display = direction?.display === 'serif' ? "Georgia, 'Times New Roman', serif" : "system-ui, -apple-system, 'Segoe UI', sans-serif";
+  const collection = String(app.storage?.collection ?? 'records');
+  const custom: any[] = systemBlocksOf(contract);
+  const connections: any[] = Array.isArray(contract?.blocks?.connections) ? contract.blocks.connections : [];
+  const constraints: string[] = Array.isArray(contract?.blocks?.constraints) ? contract.blocks.constraints : [];
+  const model = contract?.blocks?.model ?? null;
+  const modelEntities: any[] = Array.isArray(model?.entities) ? model.entities : [];
+  const entities: any[] = modelEntities.length
+    ? modelEntities
+    : [
+        {
+          id: collection,
+          name: String(app.storage?.label ?? 'Record'),
+          fields: (Array.isArray(app.fields) ? app.fields : []).map((field: any) => ({
+            id: field.id,
+            label: field.label ?? field.id,
+            type: field.type === 'number' ? 'number' : field.type === 'email' ? 'email' : field.type === 'select' ? 'enum' : 'text',
+            ...(field.options ? { options: field.options } : {}),
+            required: Boolean(field.required),
+          })),
+        },
+      ];
+  const flows: any[] = Array.isArray(model?.flows) ? model.flows : [];
+  const views: any[] = Array.isArray(model?.views) ? model.views : [];
+  const roles: any[] = Array.isArray(model?.roles) ? model.roles : [];
+  const jobs: any[] = Array.isArray(model?.jobs) ? model.jobs : [];
+  const integrations: any[] = Array.isArray(model?.integrations) ? model.integrations : [];
+  const effectiveModel = { entities, flows, views, roles, jobs, integrations };
+
+  const ids = new Set(custom.map((block) => block.id));
+  const customRoots = custom.filter((block) => !block.parent || !ids.has(block.parent));
+  const interfaceRoot =
+    customRoots.find((block) => block.kind === 'interface') ??
+    { id: 'ui', kind: 'interface', label: 'Frontend', role: 'Role-aware views for the App Model', audience: 'human', runtime: 'Static HTML', hosting: 'Cloudflare Pages', owns: ['UI'], rules: [] };
+  const processorRoot =
+    customRoots.find((block) => block.kind === 'processor') ??
+    { id: 'processing', kind: 'processor', label: 'Backend', role: 'API + App Model flows, roles and jobs', runtime: 'Node.js', hosting: 'Cloudflare Workers', owns: ['business logic', 'database access'], rules: [] };
+  const storeRoot =
+    customRoots.find((block) => block.kind === 'store') ??
+    { id: 'storage', kind: 'store', label: 'Database', role: 'D1 (SQLite) persistent storage', runtime: 'SQLite', hosting: 'Cloudflare D1', owns: ['data'], rules: [] };
+  const sharedRoot = customRoots.find((block) => block.kind === 'dependency');
+  const modifierRoots = customRoots.filter((block) => block.kind === 'modifier');
+  const processorChildren = custom.filter((block) => block.parent === processorRoot.id);
+
+  const frontendFolder = interfaceRoot.id;
+  const backendFolder = processorRoot.id;
+  const storeFolder = storeRoot.id;
+  const sharedFolder = sharedRoot?.id ?? 'shared';
+
+  const fileLines = new Map<string, number>();
+  const write = (relative: string, content: string) => {
+    const full = join(appDir, relative);
+    mkdirSync(dirname(full), { recursive: true });
+    writeFileSync(full, content);
+    fileLines.set(relative, content.split('\n').length);
+  };
+  const blockMap: Record<string, CodeBlockLocation[]> = {};
+  const mapBlock = (id: string, files: string[], symbol: string) => {
+    const locations = files
+      .filter((file) => fileLines.has(file))
+      .map((file) => ({ file, start: 1, end: fileLines.get(file) ?? 1, symbol }));
+    if (locations.length) blockMap[id] = [...(blockMap[id] ?? []), ...locations];
+  };
+
+  /* ---------------- shared model module / backend model ---------------- */
+  const modelModuleRel = sharedRoot ? `../${sharedFolder}/index.js` : './model.js';
+  const modelSource = `// App Model shared by the Worker, frontend and tests (generated from the Tessera blueprint).
+export const MODEL = ${JSON.stringify(effectiveModel, null, 2)};
+export const ENTITIES = MODEL.entities;
+export const FLOWS = MODEL.flows;
+export const VIEWS = MODEL.views;
+export const ROLES = MODEL.roles;
+export const JOBS = MODEL.jobs;
+export const INTEGRATIONS = MODEL.integrations;
+export const APP_TITLE = ${JSON.stringify(title)};
+export function formatReference(prefix, n) {
+  return String(prefix) + '-' + String(n).padStart(4, '0');
+}
+export function tenantScope(record, tenant) {
+  return { ...record, tenant_id: tenant };
+}
+`;
+  if (sharedRoot) {
+    write(`${sharedFolder}/index.js`, modelSource);
+    write(
+      `${sharedFolder}/index.d.ts`,
+      `export interface AppModel { entities: any[]; flows: any[]; views: any[]; roles: any[]; jobs: any[]; integrations: any[] }\nexport declare const MODEL: AppModel;\nexport declare const ENTITIES: any[];\nexport declare const FLOWS: any[];\nexport declare const VIEWS: any[];\nexport declare const ROLES: any[];\nexport declare const JOBS: any[];\nexport declare const INTEGRATIONS: any[];\nexport declare const APP_TITLE: string;\nexport declare function formatReference(prefix: string, n: number): string;\nexport declare function tenantScope(record: Record<string, unknown>, tenant: string): Record<string, unknown>;\n`,
+    );
+    write(`${sharedFolder}/package.json`, `${JSON.stringify({ name: `${slug}-shared`, version: '0.1.0', type: 'module', main: 'index.js', types: 'index.d.ts' }, null, 2)}\n`);
+    mapBlock(sharedRoot.id, [`${sharedFolder}/index.js`, `${sharedFolder}/index.d.ts`, `${sharedFolder}/package.json`], `${sharedRoot.label} library`);
+  } else {
+    write(`${backendFolder}/model.js`, modelSource);
+    mapBlock(processorRoot.id, [`${backendFolder}/model.js`], 'App Model');
+  }
+
+  /* ---------------- database schema (D1 / SQLite) ---------------- */
+  const sqlType = (type: string) => (type === 'number' ? 'REAL' : type === 'boolean' ? 'INTEGER' : 'TEXT');
+  const schemaParts: string[] = [
+    `-- ${storeRoot.id} — ${storeRoot.role ?? 'database'}`,
+    `-- runtime: ${[storeRoot.runtime, storeRoot.hosting].filter(Boolean).join(' · ') || 'Cloudflare D1'}`,
+    `-- owns: ${(storeRoot.owns ?? []).join(', ') || '—'}`,
+    `-- D1/SQLite schema generated from blocks.model: ${entities.map((entity) => entity.id).join(', ') || collection}`,
+    '',
+  ];
+  entities.forEach((entity) => {
+    const columns: string[] = ['  id TEXT PRIMARY KEY'];
+    if (entity.tenantScoped) columns.push('  tenant_id TEXT NOT NULL');
+    (entity.fields ?? []).forEach((field: any) => {
+      let column = `  ${field.id} ${sqlType(field.type)}`;
+      if (field.required) column += ' NOT NULL';
+      if (field.type === 'enum' && Array.isArray(field.options) && field.options.length) {
+        column += ` CHECK (${field.id} IN (${field.options.map((option: string) => `'${String(option).replace(/'/g, "''")}'`).join(', ')}))`;
+      }
+      if (field.type === 'relation' && field.relation?.entity) {
+        column += ` REFERENCES ${field.relation.entity}(id)`;
+      }
+      columns.push(column);
+    });
+    columns.push("  created_at TEXT NOT NULL DEFAULT (datetime('now'))");
+    columns.push('  updated_at TEXT');
+    schemaParts.push(`CREATE TABLE IF NOT EXISTS ${entity.id} (\n${columns.join(',\n')}\n);`);
+    if (entity.tenantScoped) {
+      schemaParts.push(`CREATE INDEX IF NOT EXISTS idx_${entity.id}_tenant ON ${entity.id} (tenant_id);`);
+    }
+    schemaParts.push('');
+  });
+  const schemaSql = schemaParts.join('\n');
+  write(`${storeFolder}/schema.sql`, schemaSql);
+  mapBlock(storeRoot.id, [`${storeFolder}/schema.sql`], `${storeRoot.label} D1 schema`);
+
+  /* ---------------- backend db.js (only module touching env.DB) ---------------- */
+  const fieldTypes = Object.fromEntries(
+    entities.map((entity) => [
+      entity.id,
+      Object.fromEntries((entity.fields ?? []).map((field: any) => [field.id, field.type])),
+    ]),
+  );
+  const dbJs = `// ${processorRoot.id} — D1 data access layer (the ONLY module touching env.DB).
+// One helper set per App Model entity; every query is parameterised and tenant-scoped.
+import { ENTITIES } from '${modelModuleRel}';
+
+export const FIELD_TYPES = ${JSON.stringify(fieldTypes, null, 2)};
+
+function assertEntity(entityId) {
+  const entity = ENTITIES.find((entry) => entry.id === entityId);
+  if (!entity) {
+    const error = new Error('Unknown entity: ' + entityId);
+    error.status = 404;
+    throw error;
+  }
+  return entity;
+}
+
+function coerce(entityId, fieldId, value) {
+  const type = (FIELD_TYPES[entityId] || {})[fieldId];
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (type === 'boolean') return value === true || value === 1 || value === '1' || value === 'true' ? 1 : 0;
+  if (type === 'number') return Number(value);
+  if (type === 'json' && typeof value !== 'string') return JSON.stringify(value);
+  return value;
+}
+
+function pickData(entityId, data) {
+  const entity = assertEntity(entityId);
+  const out = {};
+  for (const field of entity.fields || []) {
+    if (data[field.id] !== undefined) out[field.id] = coerce(entityId, field.id, data[field.id]);
+  }
+  return out;
+}
+
+export async function list(db, entityId, tenantId) {
+  const entity = assertEntity(entityId);
+  const sql = entity.tenantScoped
+    ? 'SELECT * FROM ' + entity.id + ' WHERE tenant_id = ? ORDER BY created_at DESC'
+    : 'SELECT * FROM ' + entity.id + ' ORDER BY created_at DESC';
+  const statement = db.prepare(sql);
+  const result = await (entity.tenantScoped ? statement.bind(tenantId) : statement).all();
+  return result.results || [];
+}
+
+export async function get(db, entityId, id, tenantId) {
+  const entity = assertEntity(entityId);
+  const sql = 'SELECT * FROM ' + entity.id + ' WHERE id = ?' + (entity.tenantScoped ? ' AND tenant_id = ?' : '');
+  const statement = db.prepare(sql);
+  return (entity.tenantScoped ? statement.bind(id, tenantId) : statement.bind(id)).first();
+}
+
+export async function create(db, entityId, data, tenantId) {
+  const entity = assertEntity(entityId);
+  const id = data.id || crypto.randomUUID();
+  const row = {
+    id,
+    ...(entity.tenantScoped ? { tenant_id: tenantId } : {}),
+    ...pickData(entityId, data),
+  };
+  const columns = Object.keys(row);
+  const sql =
+    'INSERT INTO ' + entity.id + ' (' + columns.join(', ') + ') VALUES (' + columns.map(() => '?').join(', ') + ')';
+  await db.prepare(sql).bind(...columns.map((column) => row[column])).run();
+  return get(db, entityId, id, tenantId);
+}
+
+export async function update(db, entityId, id, data, tenantId) {
+  const entity = assertEntity(entityId);
+  const patch = pickData(entityId, data);
+  const keys = Object.keys(patch);
+  if (keys.length) {
+    const sql =
+      'UPDATE ' + entity.id + ' SET ' + keys.map((key) => key + ' = ?').join(', ') +
+      ", updated_at = datetime('now') WHERE id = ?" + (entity.tenantScoped ? ' AND tenant_id = ?' : '');
+    await db.prepare(sql)
+      .bind(...keys.map((key) => patch[key]), id, ...(entity.tenantScoped ? [tenantId] : []))
+      .run();
+  }
+  return get(db, entityId, id, tenantId);
+}
+
+export async function remove(db, entityId, id, tenantId) {
+  const entity = assertEntity(entityId);
+  const sql = 'DELETE FROM ' + entity.id + ' WHERE id = ?' + (entity.tenantScoped ? ' AND tenant_id = ?' : '');
+  const result = await db.prepare(sql).bind(id, ...(entity.tenantScoped ? [tenantId] : [])).run();
+  const changes = result.meta?.changes ?? result.changes ?? 0;
+  return Number(changes) > 0;
+}
+`;
+  write(`${backendFolder}/db.js`, dbJs);
+  mapBlock(processorRoot.id, [`${backendFolder}/db.js`], 'D1 data access');
+
+  const localD1Js = `// Local D1-compatible adapter for node --test (Node 22 node:sqlite).
+// Mirrors the Cloudflare D1 API: prepare(sql).bind(...).all()/first()/run() + exec().
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const SCHEMA_PATH = fileURLToPath(new URL('../${storeFolder}/schema.sql', import.meta.url));
+
+export function createLocalD1(options = {}) {
+  const db = new DatabaseSync(options.file ?? ':memory:');
+  if (options.schema !== false) db.exec(readFileSync(options.schemaPath ?? SCHEMA_PATH, 'utf8'));
+  const wrap = (statement, params) => ({
+    bind: (...next) => wrap(statement, next),
+    all: async () => ({ success: true, results: statement.all(...params) }),
+    first: async (column) => {
+      const row = statement.get(...params);
+      if (!row) return null;
+      return column ? row[column] : row;
+    },
+    run: async () => {
+      const result = statement.run(...params);
+      return {
+        success: true,
+        meta: { changes: Number(result.changes ?? 0), last_row_id: Number(result.lastInsertRowid ?? 0) },
+      };
+    },
+    raw: async () => statement.all(...params).map((row) => Object.values(row)),
+  });
+  return {
+    prepare: (sql) => wrap(db.prepare(sql), []),
+    exec: (sql) => db.exec(sql),
+    batch: async (statements) => Promise.all(statements.map((entry) => entry.run())),
+    close: () => db.close(),
+  };
+}
+`;
+  write(`${backendFolder}/local-d1.js`, localD1Js);
+  mapBlock(storeRoot.id, [`${backendFolder}/local-d1.js`], 'local D1 adapter');
+
+  /* ---------------- guards: children + modifiers as real modules ---------------- */
+  type GuardRole = 'auth' | 'tenant' | 'authz' | 'queue' | 'job' | 'cache' | 'telemetry' | 'ratelimit' | 'generic';
+  const classifyGuard = (block: any): GuardRole => {
+    const text = `${block.id ?? ''} ${block.label ?? ''} ${block.role ?? ''}`;
+    if (/tenant/i.test(text)) return 'tenant';
+    if (/authoriz|authz/i.test(text)) return 'authz';
+    if (/auth|session/i.test(text)) return 'auth';
+    if (/queue/i.test(text)) return 'queue';
+    if (/overdue|watcher|job/i.test(text)) return 'job';
+    if (/cache/i.test(text)) return 'cache';
+    if (/telemetry|observ/i.test(text)) return 'telemetry';
+    if (/rate.?limit/i.test(text)) return 'ratelimit';
+    return 'generic';
+  };
+  const guardBodies: Record<GuardRole, string> = {
+    auth: `export function resolveRole(request, roles) {
+  const requested = request.headers.get('x-role') || '';
+  if (!roles || !roles.length) return { id: 'public', name: 'Public', views: [], actions: [] };
+  if (!requested) return roles[0];
+  return roles.find((role) => role.id === requested) || null;
+}
+export function readSession(request) {
+  return request.headers.get('x-user') || 'local-user';
+}`,
+    tenant: `export function resolveTenant(request) {
+  return request.headers.get('x-tenant') || 'default';
+}
+export function assertTenant(record, tenantId) {
+  if (record && record.tenant_id && record.tenant_id !== tenantId) {
+    const error = new Error('Tenant mismatch');
+    error.status = 403;
+    throw error;
+  }
+  return record;
+}`,
+    authz: `export function canRunFlow(role, flowId, roles) {
+  if (!role) return false;
+  const listedByAnyRole = (roles || []).some((entry) => (entry.actions || []).includes(flowId));
+  if (!listedByAnyRole) return true;
+  if (!role.actions || !role.actions.length) return true;
+  return role.actions.includes(flowId);
+}
+export function canAccessEntity(role, entityId, views) {
+  if (!role) return false;
+  const entityViews = (views || []).filter((view) => view.entity === entityId);
+  if (!entityViews.length) return true;
+  if (!role.views || !role.views.length) return true;
+  return entityViews.some(
+    (view) => role.views.includes(view.id) && (!view.roles || !view.roles.length || view.roles.includes(role.id)),
+  );
+}`,
+    queue: `export async function enqueue(env, payload) {
+  if (env && env.JOBS && typeof env.JOBS.send === 'function') {
+    await env.JOBS.send(payload);
+    return { queued: true };
+  }
+  return { queued: false };
+}
+export async function handleBatch(batch, handler) {
+  const results = [];
+  for (const message of batch.messages || []) {
+    try {
+      results.push(await handler(message.body));
+      message.ack?.();
+    } catch (error) {
+      message.retry?.();
+      results.push({ error: String(error?.message ?? error) });
+    }
+  }
+  return results;
+}`,
+    job: `export async function runScheduledJob(env, job, runFlow) {
+  return runFlow(env, job.flow, {}, { role: { id: 'system', actions: [] }, tenantId: 'default', user: 'scheduler' });
+}`,
+    cache: `export async function cacheGet(env, key) {
+  if (!env || !env.CACHE) return null;
+  const value = await env.CACHE.get(key);
+  return value ? JSON.parse(value) : null;
+}
+export async function cachePut(env, key, value, ttl = 60) {
+  if (!env || !env.CACHE) return false;
+  await env.CACHE.put(key, JSON.stringify(value), { expirationTtl: ttl });
+  return true;
+}`,
+    telemetry: `export function recordSpan(name, detail = {}) {
+  return { name, detail, at: Date.now() };
+}
+export function recordMetric(name, value) {
+  return { name, value, at: Date.now() };
+}
+export function logEvent(level, message, detail = {}) {
+  const sink = level === 'error' ? console.error : console.log;
+  sink('[telemetry]', message, detail);
+}`,
+    ratelimit: `const buckets = new Map();
+export function checkRateLimit(key, limit = 60, windowMs = 60000) {
+  const now = Date.now();
+  const entry = buckets.get(key);
+  if (!entry || now - entry.start > windowMs) {
+    buckets.set(key, { start: now, count: 1 });
+    return { allowed: true, remaining: limit - 1 };
+  }
+  entry.count += 1;
+  return { allowed: entry.count <= limit, remaining: Math.max(0, limit - entry.count) };
+}`,
+    generic: `export function handle(input) {
+  return input;
+}`,
+  };
+  const guardFiles: Partial<Record<GuardRole, string>> = {};
+  const writeGuard = (block: any, fileBase: string) => {
+    const role = classifyGuard(block);
+    const file = `${backendFolder}/${fileBase}.js`;
+    write(
+      file,
+      `// ${block.id} — ${block.role ?? block.label ?? 'module'}\n// part of ${processorRoot.id}\n// owns: ${(block.owns ?? []).join(', ') || '—'}\n${guardBodies[role]}\n`,
+    );
+    if (!guardFiles[role]) guardFiles[role] = file;
+    mapBlock(block.id, [file], block.label ?? block.id);
+  };
+  processorChildren.forEach((child) => writeGuard(child, String(child.id)));
+  modifierRoots.forEach((modifier) => {
+    if (modifier.id === processorRoot.id) return;
+    writeGuard(modifier, String(modifier.id));
+  });
+
+  const importLines: string[] = [];
+  const inlineLines: string[] = [];
+  const wireGuard = (role: GuardRole, names: string[]) => {
+    const file = guardFiles[role];
+    if (file) {
+      importLines.push(`import { ${names.join(', ')} } from './${file.slice(backendFolder.length + 1)}';`);
+    } else {
+      inlineLines.push(guardBodies[role]);
+    }
+  };
+  wireGuard('auth', ['resolveRole']);
+  wireGuard('tenant', ['resolveTenant']);
+  wireGuard('authz', ['canRunFlow', 'canAccessEntity']);
+
+  /* ---------------- backend worker.js ---------------- */
+  const tenantNote = (processorRoot.owns ?? []).some((entry: string) => /tenant/i.test(entry)) || constraints.some((c) => /tenant/i.test(c));
+  const workerJs = `// ${processorRoot.id} — ${processorRoot.role ?? 'API'}
+// runtime: ${[processorRoot.runtime, processorRoot.hosting].filter(Boolean).join(' · ') || 'Cloudflare Workers'}
+// owns: ${(processorRoot.owns ?? []).join(', ') || '—'}
+// rules: ${(processorRoot.rules ?? []).join('; ') || '—'}
+// target: Cloudflare Workers + D1 (SQLite)${tenantNote ? ' + tenant isolation' : ''}
+// Flows, roles, jobs and entities are generated from blocks.model.
+import { MODEL, ENTITIES, FLOWS, VIEWS, ROLES, JOBS } from '${modelModuleRel}';
+import * as db from './db.js';
+${importLines.join('\n')}
+${inlineLines.join('\n')}
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Role, X-Tenant, X-User',
+};
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS_HEADERS, ...headers },
+  });
+}
+
+function errorResponse(error) {
+  const status = Number(error && error.status) || 500;
+  return json({ error: String(error && error.message ? error.message : error) || 'Server error' }, status);
+}
+
+async function readJson(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? body : {};
+  } catch {
+    const error = new Error('Request body must be valid JSON.');
+    error.status = 400;
+    throw error;
+  }
+}
+
+function truthy(value) {
+  if (value === undefined || value === null || value === '') return false;
+  if (typeof value === 'string') return !/^(false|0|no)$/i.test(value.trim());
+  return Boolean(value);
+}
+
+function resolveValue(expr, input, record) {
+  if (expr === undefined) return undefined;
+  const text = String(expr).trim();
+  const inputMatch = text.match(/^input\\.([a-z0-9_]+)$/i);
+  if (inputMatch) return input[inputMatch[1]];
+  const fieldMatch = text.match(/^record\\.([a-z0-9_]+)$/i);
+  if (fieldMatch) return record ? record[fieldMatch[1]] : undefined;
+  if (text === 'today') return new Date().toISOString().slice(0, 10);
+  if (text === 'now') return Date.now();
+  if (/^-?\\d+(\\.\\d+)?$/.test(text)) return Number(text);
+  if (/^true$|^false$/i.test(text)) return text.toLowerCase() === 'true';
+  if ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'"))) {
+    return text.slice(1, -1);
+  }
+  if (text.startsWith('{') || text.startsWith('[')) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return text;
+    }
+  }
+  return text;
+}
+
+function evaluateWhen(when, input, record) {
+  if (!when || !String(when).trim()) return true;
+  const text = String(when).trim();
+  const present = text.match(/^([a-z0-9_.]+)\\s+is\\s+present$/i);
+  if (present) {
+    const key = present[1];
+    const value = key.startsWith('input.') ? input[key.slice(6)] : record ? record[key] : undefined;
+    return truthy(value);
+  }
+  const compare = text.match(/^([a-z0-9_.]+)\\s*(<=|>=|==|!=|<|>)\\s*(.+)$/i);
+  if (compare) {
+    const [, key, operator, rawRight] = compare;
+    const left = key.startsWith('input.') ? input[key.slice(6)] : record ? record[key] : undefined;
+    const right = resolveValue(rawRight, input, record);
+    if (operator === '==') return String(left ?? '') === String(right ?? '');
+    if (operator === '!=') return String(left ?? '') !== String(right ?? '');
+    const leftNum = Number(left);
+    const rightNum = Number(right);
+    if (!Number.isNaN(leftNum) && !Number.isNaN(rightNum)) {
+      if (operator === '<=') return leftNum <= rightNum;
+      if (operator === '>=') return leftNum >= rightNum;
+      if (operator === '<') return leftNum < rightNum;
+      return leftNum > rightNum;
+    }
+    const leftText = String(left ?? '');
+    const rightText = String(right ?? '');
+    if (operator === '<=') return leftText <= rightText;
+    if (operator === '>=') return leftText >= rightText;
+    if (operator === '<') return leftText < rightText;
+    return leftText > rightText;
+  }
+  return truthy(resolveValue(text, input, record));
+}
+
+function sampleFieldValue(field) {
+  switch (field.type) {
+    case 'number':
+      return 1;
+    case 'boolean':
+      return true;
+    case 'date':
+      return new Date().toISOString().slice(0, 10);
+    case 'enum':
+      return (field.options && field.options[0]) || 'default';
+    case 'email':
+      return field.id + '@example.com';
+    case 'tel':
+      return '+1 555 0142';
+    case 'json':
+      return {};
+    case 'relation':
+      return 'ref-1';
+    default:
+      return 'Sample ' + (field.label || field.id);
+  }
+}
+
+function inputForEntity(entity, input) {
+  const data = {};
+  for (const field of entity.fields || []) {
+    let value = input[field.id];
+    if (value === undefined && field.type === 'relation') {
+      const singular = String(field.relation?.entity || '').replace(/ies$/, 'y').replace(/s$/, '');
+      value = input[field.id + '_id'];
+      if (value === undefined) value = input[singular + '_id'];
+      if (value === undefined) value = input[singular];
+    }
+    if (value !== undefined && value !== '') data[field.id] = value;
+    else if (field.required) data[field.id] = sampleFieldValue(field);
+  }
+  return data;
+}
+
+function idInputKey(entity, input) {
+  const singular = String(entity.id).replace(/ies$/, 'y').replace(/s$/, '');
+  for (const key of [entity.id + '_id', singular + '_id', 'id']) {
+    if (input[key] !== undefined && input[key] !== '') return String(input[key]);
+  }
+  return undefined;
+}
+
+async function resolveFlowTargets(env, entity, step, input, context, lastRecords) {
+  const id = idInputKey(entity, input);
+  if (id) {
+    const record = await db.get(env.DB, entity.id, id, context.tenantId);
+    return record ? [record] : [];
+  }
+  if (step.when) {
+    const rows = await db.list(env.DB, entity.id, context.tenantId);
+    return rows.filter((record) => evaluateWhen(step.when, input, record));
+  }
+  if (lastRecords && lastRecords.length) return lastRecords;
+  const rows = await db.list(env.DB, entity.id, context.tenantId);
+  return rows.length ? [rows[rows.length - 1]] : [];
+}
+
+async function runFlow(env, flowId, rawInput, context) {
+  const flow = FLOWS.find((entry) => entry.id === flowId);
+  if (!flow) {
+    const error = new Error('Unknown flow: ' + flowId);
+    error.status = 404;
+    throw error;
+  }
+  if (context.role && !canRunFlow(context.role, flowId, ROLES)) {
+    const error = new Error('Role ' + context.role.id + ' cannot run ' + flowId);
+    error.status = 403;
+    throw error;
+  }
+  const input = {};
+  for (const field of flow.input || []) input[field.id] = rawInput[field.id] !== undefined ? rawInput[field.id] : '';
+  Object.assign(input, rawInput);
+  const errors = {};
+  for (const field of flow.input || []) {
+    if (field.required && !truthy(input[field.id])) errors[field.id] = (field.label || field.id) + ' is required.';
+  }
+  if (Object.keys(errors).length) {
+    return { status: 422, body: { ok: false, flow: flowId, errors, message: 'Check the highlighted fields.' } };
+  }
+  const events = [];
+  let lastRecord;
+  let lastRecords;
+  for (const step of flow.steps || []) {
+    if (step.op === 'validate') {
+      events.push({ op: 'validate', fields: step.fields || Object.keys(input) });
+      continue;
+    }
+    if (step.op === 'compute') {
+      const value = resolveValue(step.value, input, lastRecord);
+      if (step.field) input[step.field] = value;
+      events.push({ op: 'compute', field: step.field || null, value });
+      continue;
+    }
+    if (step.op === 'read') {
+      const entity = ENTITIES.find((entry) => entry.id === step.entity);
+      if (!entity) continue;
+      const rows = await db.list(env.DB, entity.id, context.tenantId);
+      lastRecords = step.when ? rows.filter((record) => evaluateWhen(step.when, input, record)) : rows;
+      lastRecord = lastRecords[lastRecords.length - 1];
+      events.push({ op: 'read', entity: entity.id, count: lastRecords.length });
+      continue;
+    }
+    if (step.op === 'create') {
+      const entity = ENTITIES.find((entry) => entry.id === step.entity);
+      if (!entity) continue;
+      lastRecord = await db.create(env.DB, entity.id, inputForEntity(entity, input), context.tenantId);
+      lastRecords = [lastRecord];
+      events.push({ op: 'create', entity: entity.id, id: lastRecord.id });
+      continue;
+    }
+    if (step.op === 'update') {
+      const entity = ENTITIES.find((entry) => entry.id === step.entity);
+      if (!entity) continue;
+      const targets = await resolveFlowTargets(env, entity, step, input, context, lastRecords);
+      const updated = [];
+      for (const record of targets) {
+        const patch = step.field
+          ? { [step.field]: resolveValue(step.value, input, record) }
+          : inputForEntity(entity, input);
+        const next = await db.update(env.DB, entity.id, record.id, patch, context.tenantId);
+        if (next) updated.push(next);
+      }
+      lastRecords = updated;
+      lastRecord = updated[updated.length - 1];
+      events.push({ op: 'update', entity: entity.id, count: updated.length });
+      continue;
+    }
+    if (step.op === 'delete') {
+      const entity = ENTITIES.find((entry) => entry.id === step.entity);
+      if (!entity) continue;
+      const targets = await resolveFlowTargets(env, entity, step, input, context, lastRecords);
+      for (const record of targets) await db.remove(env.DB, entity.id, record.id, context.tenantId);
+      lastRecords = [];
+      events.push({ op: 'delete', entity: entity.id, count: targets.length });
+      continue;
+    }
+    if (step.op === 'notify' || step.op === 'emit' || step.op === 'call') {
+      const records = lastRecords || (lastRecord ? [lastRecord] : []);
+      const applicable = step.when ? records.filter((record) => evaluateWhen(step.when, input, record)) : records;
+      if (step.when && !records.length && !evaluateWhen(step.when, input)) continue;
+      events.push({ op: step.op, target: step.target || null, count: applicable.length || 1 });
+      continue;
+    }
+    if (step.op === 'wait') {
+      events.push({ op: 'wait', note: step.note || null });
+      continue;
+    }
+  }
+  const message = (flow.output && flow.output.message) || (lastRecord ? lastRecord.id + ' saved' : 'Done');
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      flow: flowId,
+      message,
+      ...(lastRecord ? { record: lastRecord } : {}),
+      ...(lastRecords ? { records: lastRecords } : {}),
+      events,
+    },
+  };
+}
+
+function resolveContext(request) {
+  const role = resolveRole(request, ROLES);
+  if (ROLES.length && !role) {
+    const error = new Error('Unknown role');
+    error.status = 403;
+    throw error;
+  }
+  return {
+    role,
+    tenantId: resolveTenant(request),
+    user: request.headers.get('x-user') || 'local-user',
+  };
+}
+
+function systemContext() {
+  return { role: { id: 'system', name: 'System', views: [], actions: [] }, tenantId: 'default', user: 'system' };
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS_HEADERS });
+      const url = new URL(request.url);
+      if (url.pathname === '/api/health') {
+        return json({
+          ok: true,
+          app: ${JSON.stringify(title)},
+          entities: ENTITIES.map((entity) => entity.id),
+          flows: FLOWS.map((flow) => flow.id),
+        });
+      }
+      if (url.pathname === '/api/model') return json({ model: MODEL });
+      const segments = url.pathname.split('/').filter(Boolean);
+      if (segments[0] !== 'api') return json({ error: 'Not found' }, 404);
+      const context = resolveContext(request);
+
+      if (segments[1] === 'flows' && request.method === 'POST') {
+        const body = await readJson(request);
+        const result = await runFlow(env, segments[2], body, context);
+        return json(result.body, result.status);
+      }
+      if (segments[1] === 'jobs' && request.method === 'GET') return json({ jobs: JOBS });
+      if (segments[1] === 'jobs' && request.method === 'POST') {
+        const job = JOBS.find((entry) => entry.id === segments[2]);
+        if (!job) return json({ error: 'Unknown job' }, 404);
+        const result = await runFlow(env, job.flow, {}, systemContext());
+        return json({ ok: true, job: job.id, ...result.body }, result.status);
+      }
+
+      const entity = ENTITIES.find((entry) => entry.id === segments[1]);
+      if (!entity) return json({ error: 'Not found' }, 404);
+      if (!canAccessEntity(context.role, entity.id, VIEWS)) return json({ error: 'Forbidden' }, 403);
+
+      if (request.method === 'GET' && !segments[2]) {
+        return json({ records: await db.list(env.DB, entity.id, context.tenantId) });
+      }
+      if (request.method === 'POST' && !segments[2]) {
+        const body = await readJson(request);
+        const record = await db.create(env.DB, entity.id, body, context.tenantId);
+        return json(record, 201);
+      }
+      if (segments[2]) {
+        const id = decodeURIComponent(segments[2]);
+        if (request.method === 'GET') {
+          const record = await db.get(env.DB, entity.id, id, context.tenantId);
+          return record ? json(record) : json({ error: 'Not found' }, 404);
+        }
+        if (request.method === 'PATCH' || request.method === 'PUT') {
+          const body = await readJson(request);
+          const record = await db.update(env.DB, entity.id, id, body, context.tenantId);
+          return record ? json(record) : json({ error: 'Not found' }, 404);
+        }
+        if (request.method === 'DELETE') {
+          const removed = await db.remove(env.DB, entity.id, id, context.tenantId);
+          return removed ? json({ ok: true }) : json({ error: 'Not found' }, 404);
+        }
+      }
+      return json({ error: 'Method not allowed' }, 405);
+    } catch (error) {
+      return errorResponse(error);
+    }
+  },
+
+  async scheduled(event, env) {
+    const results = [];
+    for (const job of JOBS.filter((entry) => entry.trigger === 'schedule')) {
+      try {
+        const result = await runFlow(env, job.flow, {}, systemContext());
+        results.push({ job: job.id, ok: Boolean(result.body.ok) });
+      } catch (error) {
+        results.push({ job: job.id, ok: false, error: String(error && error.message ? error.message : error) });
+      }
+    }
+    return results;
+  },
+
+  async queue(batch, env) {
+    const results = [];
+    for (const message of batch.messages || []) {
+      try {
+        const body = message.body || {};
+        const context = { ...systemContext(), tenantId: body.tenantId || 'default', user: 'queue' };
+        const result = body.flow ? await runFlow(env, body.flow, body.input || {}, context) : { body: { ok: true } };
+        results.push({ ok: Boolean(result.body.ok) });
+        message.ack?.();
+      } catch (error) {
+        message.retry?.();
+        results.push({ ok: false, error: String(error && error.message ? error.message : error) });
+      }
+    }
+    return results;
+  },
+};
+`;
+  write(`${backendFolder}/worker.js`, workerJs);
+  mapBlock(processorRoot.id, [`${backendFolder}/worker.js`], `${processorRoot.label} Worker API`);
+
+  /* ---------------- wrangler.jsonc (Cloudflare target) ---------------- */
+  const configVars: Record<string, string> = {};
+  (Array.isArray(contract?.config) ? contract.config : []).forEach((entry: any) => {
+    if (entry && typeof entry.key === 'string' && entry.key) configVars[entry.key] = '';
+  });
+  const hasCache =
+    modifierRoots.some((block) => /cache/i.test(`${block.id} ${block.label ?? ''}`)) ||
+    Boolean(contract?.blocks?.enabled?.cache);
+  const hasQueue =
+    modifierRoots.some((block) => /queue/i.test(`${block.id} ${block.label ?? ''}`)) ||
+    jobs.length > 0 ||
+    Boolean(contract?.blocks?.enabled?.queue);
+  const crons = jobs
+    .filter((job) => job.trigger === 'schedule' && typeof job.schedule === 'string' && job.schedule.trim())
+    .map((job) => job.schedule.trim());
+  const wranglerConfig: Record<string, unknown> = {
+    $schema: 'node_modules/wrangler/config-schema.json',
+    name: `${slug}-${backendFolder}`,
+    main: 'worker.js',
+    compatibility_date: '2026-12-01',
+    compatibility_flags: ['nodejs_compat'],
+    observability: { enabled: true },
+    vars: configVars,
+    d1_databases: [
+      {
+        binding: 'DB',
+        database_name: `${slug}-db`,
+        database_id: 'local-dev-placeholder',
+        migrations_dir: `../${storeFolder}`,
+      },
+    ],
+    r2_buckets: [{ binding: 'ARCHIVE', bucket_name: `${slug}-archive` }],
+  };
+  if (hasCache) {
+    wranglerConfig.kv_namespaces = [{ binding: 'CACHE', id: 'local-dev-placeholder' }];
+  }
+  if (hasQueue) {
+    wranglerConfig.queues = {
+      producers: [{ binding: 'JOBS', queue: `${slug}-jobs` }],
+      consumers: [{ queue: `${slug}-jobs`, max_batch_size: 10 }],
+    };
+  }
+  if (crons.length) wranglerConfig.triggers = { crons };
+  write(`${backendFolder}/wrangler.jsonc`, `${JSON.stringify(wranglerConfig, null, 2)}\n`);
+
+  /* ---------------- frontend views ---------------- */
+  const frontendHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="kicker">${escapeHtml(interfaceRoot.label)} · ${escapeHtml([interfaceRoot.runtime, interfaceRoot.hosting].filter(Boolean).join(' · ') || 'views')}</p>
+      <h1>${escapeHtml(app.headline ?? title)}</h1>
+      <p>${escapeHtml(app.description ?? '')}</p>
+    </header>
+    <section class="controls">
+      <label>Role <select id="role-select"></select></label>
+      <label>Tenant <input id="tenant-input" value="default"></label>
+    </section>
+    <nav id="view-tabs" class="tabs" aria-label="Views"></nav>
+    <section id="view-root"></section>
+    <section class="actions" id="flow-actions"></section>
+    <pre id="log" class="log" aria-live="polite"></pre>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
+`;
+  const frontendCss = `:root { --bg: ${bg}; --card: ${card}; --ink: ${ink}; --accent: ${accent}; --display: ${display}; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--display); background: var(--bg); color: var(--ink); }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 20px; display: grid; gap: 18px; }
+header h1 { margin: 4px 0 8px; }
+.kicker { text-transform: uppercase; letter-spacing: .08em; font-size: 12px; opacity: .7; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; }
+.controls label { display: grid; gap: 4px; font-size: 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs button, .actions button, form button { background: var(--card); color: var(--ink); border: 1px solid rgba(0,0,0,.12); padding: 8px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
+.tabs button.is-active, form button, .actions button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+#view-root { display: grid; gap: 12px; }
+.card { background: var(--card); border-radius: 12px; padding: 14px; display: grid; gap: 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(0,0,0,.08); font-size: 13px; }
+form { display: grid; gap: 10px; background: var(--card); padding: 16px; border-radius: 12px; max-width: 560px; }
+label { display: grid; gap: 4px; font-size: 13px; }
+input, select { padding: 8px; border: 1px solid rgba(0,0,0,.15); border-radius: 8px; font: inherit; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.log { background: rgba(0,0,0,.06); padding: 10px; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; min-height: 44px; }
+`;
+  const frontendJs = `// ${interfaceRoot.id} — role-aware views for the App Model.
+const API = window.TESSERA_API_URL || '';
+const state = { model: null, role: '', tenant: 'default', viewId: '' };
+const logEl = document.getElementById('log');
+const roleSelect = document.getElementById('role-select');
+const tenantInput = document.getElementById('tenant-input');
+const tabsEl = document.getElementById('view-tabs');
+const rootEl = document.getElementById('view-root');
+const actionsEl = document.getElementById('flow-actions');
+
+function log(message) {
+  if (logEl) logEl.textContent = message + '\\n' + (logEl.textContent || '');
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Role': state.role,
+      'X-Tenant': state.tenant,
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || data.message || 'Request failed (' + response.status + ')');
+  return data;
+}
+
+function currentRole() {
+  return (state.model.roles || []).find((role) => role.id === state.role) || null;
+}
+
+function visibleViews() {
+  const views = state.model.views || [];
+  return views.filter((view) => !view.roles || !view.roles.length || view.roles.includes(state.role));
+}
+
+function entityFor(id) {
+  return (state.model.entities || []).find((entity) => entity.id === id);
+}
+
+function fieldValue(field) {
+  switch (field.type) {
+    case 'number': return 1;
+    case 'boolean': return true;
+    case 'date': return new Date().toISOString().slice(0, 10);
+    case 'enum': return (field.options && field.options[0]) || 'default';
+    case 'email': return 'sample@example.com';
+    default: return 'Sample ' + (field.label || field.id);
+  }
+}
+
+function renderRoles() {
+  const roles = state.model.roles || [];
+  if (!roles.length) {
+    roleSelect.innerHTML = '<option value="">public</option>';
+    return;
+  }
+  roleSelect.innerHTML = roles.map((role) => '<option value="' + role.id + '">' + role.name + '</option>').join('');
+  state.role = roles[0].id;
+  roleSelect.value = state.role;
+}
+
+function renderTabs() {
+  const views = visibleViews();
+  if (!views.some((view) => view.id === state.viewId)) state.viewId = views[0] ? views[0].id : '';
+  tabsEl.innerHTML = views
+    .map((view) => '<button type="button" data-view="' + view.id + '" class="' + (view.id === state.viewId ? 'is-active' : '') + '">' + view.label + '</button>')
+    .join('');
+  tabsEl.querySelectorAll('button').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.viewId = button.dataset.view;
+      render();
+    });
+  });
+}
+
+function renderActions() {
+  const role = currentRole();
+  const actions = role && role.actions ? role.actions : [];
+  actionsEl.innerHTML = actions.map((flowId) => '<button type="button" data-flow="' + flowId + '">' + flowId + '</button>').join('');
+  actionsEl.querySelectorAll('button').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const flow = (state.model.flows || []).find((entry) => entry.id === button.dataset.flow);
+      if (!flow) return;
+      const input = {};
+      for (const field of flow.input || []) {
+        const suggested = field.type === 'date' ? fieldValue(field) : fieldValue(field);
+        const answer = window.prompt(field.label || field.id, String(suggested));
+        if (answer === null) return;
+        input[field.id] = answer;
+      }
+      try {
+        const result = await api('/api/flows/' + flow.id, { method: 'POST', body: JSON.stringify(input) });
+        log('Flow ' + flow.id + ': ' + (result.message || 'ok'));
+        render();
+      } catch (error) {
+        log('Flow ' + flow.id + ' failed: ' + error.message);
+      }
+    });
+  });
+}
+
+async function renderView(view) {
+  const entity = entityFor(view.entity);
+  if (!entity) {
+    rootEl.innerHTML = '<div class="card">No entity bound to this view.</div>';
+    return;
+  }
+  const fields = (view.fields && view.fields.length ? view.fields : entity.fields.map((field) => field.id))
+    .map((id) => entity.fields.find((field) => field.id === id))
+    .filter(Boolean);
+  if (view.kind === 'form') {
+    rootEl.innerHTML =
+      '<form id="entity-form"><h2>' + view.label + '</h2>' +
+      entity.fields.map((field) => {
+        const label = '<label>' + (field.label || field.id) + '<input name="' + field.id + '" data-type="' + field.type + '" value="' + (field.type === 'enum' ? (field.options && field.options[0]) || '' : fieldValue(field)) + '"></label>';
+        return label;
+      }).join('') +
+      '<button type="submit">Save ' + entity.name + '</button></form>';
+    rootEl.querySelector('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const body = {};
+      for (const input of event.target.querySelectorAll('input')) {
+        const type = input.dataset.type;
+        body[input.name] = type === 'number' ? Number(input.value) : type === 'boolean' ? input.value === 'true' : input.value;
+      }
+      try {
+        const record = await api('/api/' + entity.id, { method: 'POST', body: JSON.stringify(body) });
+        log('Created ' + entity.name + ' ' + record.id);
+        render();
+      } catch (error) {
+        log('Create failed: ' + error.message);
+      }
+    });
+    return;
+  }
+  try {
+    const result = await api('/api/' + entity.id);
+    const records = result.records || [];
+    if (view.kind === 'dashboard') {
+      rootEl.innerHTML =
+        '<div class="card"><h2>' + view.label + '</h2><p>' + entity.name + ' count: ' + records.length + '</p></div>';
+      return;
+    }
+    if (!records.length) {
+      rootEl.innerHTML = '<div class="card">No ' + entity.name + ' records yet.</div>';
+      return;
+    }
+    const shown = view.kind === 'detail' ? records.slice(0, 1) : records;
+    rootEl.innerHTML =
+      '<table><thead><tr>' + fields.map((field) => '<th>' + (field.label || field.id) + '</th>').join('') + '</tr></thead><tbody>' +
+      shown.map((record) => '<tr>' + fields.map((field) => '<td>' + String(record[field.id] ?? '') + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table>';
+  } catch (error) {
+    rootEl.innerHTML = '<div class="card">Could not load ' + entity.name + ': ' + error.message + '</div>';
+  }
+}
+
+function render() {
+  renderTabs();
+  renderActions();
+  const view = visibleViews().find((entry) => entry.id === state.viewId);
+  if (view) renderView(view);
+  else rootEl.innerHTML = '<div class="card">No views for this role.</div>';
+}
+
+async function boot() {
+  try {
+    const result = await api('/api/model');
+    state.model = result.model;
+    renderRoles();
+    roleSelect.addEventListener('change', () => {
+      state.role = roleSelect.value;
+      render();
+    });
+    tenantInput.addEventListener('change', () => {
+      state.tenant = tenantInput.value || 'default';
+      render();
+    });
+    render();
+  } catch (error) {
+    rootEl.innerHTML = '<div class="card">Start the backend Worker (wrangler dev) to load the app: ' + error.message + '</div>';
+  }
+}
+
+boot();
+`;
+  write(`${frontendFolder}/index.html`, frontendHtml);
+  write(`${frontendFolder}/styles.css`, frontendCss);
+  write(`${frontendFolder}/app.js`, frontendJs);
+  mapBlock(interfaceRoot.id, [`${frontendFolder}/index.html`, `${frontendFolder}/styles.css`, `${frontendFolder}/app.js`], `${interfaceRoot.label} views`);
+
+  /* ---------------- generated tests: real worker + local D1 ---------------- */
+  const testLines: string[] = [];
+  const testRanges: { key: string; start: number; end: number }[] = [];
+  const pushTest = (key: string, titleText: string, body: string[]) => {
+    const start = testLines.length + 1;
+    testLines.push(`test(${JSON.stringify(titleText)}, async () => {`);
+    body.forEach((line) => testLines.push(line));
+    testLines.push('});');
+    testLines.push('');
+    testRanges.push({ key, start, end: testLines.length - 1 });
+  };
+  const modelImportFromTests = sharedRoot
+    ? `../${sharedFolder}/index.js`
+    : `../${backendFolder}/model.js`;
+  testLines.push(`// Generated model + system tests for ${title}`);
+  testLines.push('// Run: node --test tests/model.test.mjs');
+  testLines.push("import test from 'node:test';");
+  testLines.push("import assert from 'node:assert/strict';");
+  testLines.push(`import worker from '../${backendFolder}/worker.js';`);
+  testLines.push(`import { createLocalD1 } from '../${backendFolder}/local-d1.js';`);
+  testLines.push(`import { MODEL } from '${modelImportFromTests}';`);
+  testLines.push('');
+  testLines.push('const ENTITIES = MODEL.entities ?? [];');
+  testLines.push('const FLOWS = MODEL.flows ?? [];');
+  testLines.push('const VIEWS = MODEL.views ?? [];');
+  testLines.push('const ROLES = MODEL.roles ?? [];');
+  testLines.push('const JOBS = MODEL.jobs ?? [];');
+  testLines.push('');
+  testLines.push(`const ADMIN = ROLES[0] ? ROLES[0].id : '';`);
+  testLines.push(`function makeEnv() { return { DB: createLocalD1() }; }`);
+  testLines.push(`async function call(env, path, options = {}) {
+  const headers = { 'Content-Type': 'application/json', 'X-Tenant': options.tenant || 'default' };
+  if (options.role !== null) headers['X-Role'] = options.role !== undefined ? options.role : ADMIN;
+  const response = await worker.fetch(
+    new Request('https://app.test' + path, {
+      method: options.method || 'GET',
+      headers,
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    }),
+    env,
+  );
+  const body = await response.json().catch(() => ({}));
+  return { status: response.status, body };
+}`);
+  testLines.push(`function sampleValue(field, index = 0) {
+  switch (field.type) {
+    case 'number': return 1;
+    case 'boolean': return true;
+    case 'date': return '2026-01-01';
+    case 'enum': return (field.options && field.options[0]) || 'default';
+    case 'email': return 'sample@example.com';
+    case 'tel': return '+1 555 0100';
+    case 'json': return {};
+    default: return (field.label || field.id) + ' ' + index;
+  }
+}`);
+  testLines.push(`async function createRecord(env, entity, tenant = 'default', depth = 0) {
+  const body = {};
+  for (const field of entity.fields || []) {
+    if (field.type === 'relation') {
+      const target = ENTITIES.find((entry) => entry.id === field.relation?.entity);
+      if (target && depth < 4) {
+        const parent = await createRecord(env, target, tenant, depth + 1);
+        body[field.id] = parent.id;
+      }
+      continue;
+    }
+    if (field.required) body[field.id] = sampleValue(field);
+  }
+  for (const field of entity.fields || []) {
+    if (field.type !== 'relation' && body[field.id] === undefined && field.type !== 'json') {
+      body[field.id] = sampleValue(field);
+      break;
+    }
+  }
+  const result = await call(env, '/api/' + entity.id, { method: 'POST', body, tenant });
+  assert.equal(result.status, 201, 'create ' + entity.id + ': ' + JSON.stringify(result.body));
+  return result.body;
+}`);
+  testLines.push(`async function seedFlowInput(env, flow, tenant = 'default') {
+  const input = {};
+  for (const field of flow.input || []) {
+    if (field.id === 'id' || field.id.endsWith('_id')) {
+      const base = field.id.slice(0, -3);
+      const singular = base.replace(/ies$/, 'y');
+      const target = ENTITIES.find((entity) => entity.id === base || entity.id === singular || entity.id.replace(/s$/, '') === singular) || ENTITIES[0];
+      const record = target ? await createRecord(env, target, tenant) : { id: 'missing' };
+      input[field.id] = record.id;
+    } else {
+      input[field.id] = sampleValue(field);
+    }
+  }
+  return input;
+}`);
+  testLines.push('');
+
+  pushTest('worker', 'Worker health endpoint responds', [
+    '  const env = makeEnv();',
+    "  const result = await call(env, '/api/health');",
+    '  assert.equal(result.status, 200);',
+    '  assert.equal(result.body.ok, true);',
+  ]);
+
+  for (const entity of entities) {
+    pushTest(`entity:${entity.id}:table`, `Entity ${entity.name ?? entity.id}: table exists in schema`, [
+      '  const env = makeEnv();',
+      `  const row = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").bind(${JSON.stringify(entity.id)}).first();`,
+      `  assert.ok(row, 'table ${entity.id} exists');`,
+    ]);
+    const firstField = (entity.fields ?? []).find((field: any) => field.type !== 'relation');
+    const patchLines: string[] = [];
+    if (firstField) {
+      const nextExpr =
+        firstField.type === 'boolean'
+          ? 'false'
+          : firstField.type === 'number'
+            ? '7'
+            : firstField.type === 'enum'
+              ? JSON.stringify(firstField.options?.[1] ?? firstField.options?.[0] ?? 'updated')
+              : firstField.type === 'date'
+                ? "'2026-02-02'"
+                : firstField.type === 'email'
+                  ? "'updated@example.com'"
+                  : "'Updated value'";
+      patchLines.push(
+        `  const updated = await call(env, '/api/${entity.id}/' + created.id, { method: 'PATCH', body: { ${firstField.id}: ${nextExpr} } });`,
+        '  assert.equal(updated.status, 200);',
+        `  assert.ok(String(updated.body[${JSON.stringify(firstField.id)}]) === String(${nextExpr}), 'updated field persisted');`,
+      );
+    }
+    pushTest(`entity:${entity.id}`, `Entity ${entity.name ?? entity.id}: CRUD via Worker API`, [
+      '  const env = makeEnv();',
+      `  const entity = ENTITIES.find((entry) => entry.id === ${JSON.stringify(entity.id)});`,
+      '  assert.ok(entity);',
+      '  const created = await createRecord(env, entity);',
+      `  const list = await call(env, '/api/${entity.id}');`,
+      '  assert.equal(list.status, 200);',
+      '  assert.ok(list.body.records.some((record) => record.id === created.id));',
+      `  const fetched = await call(env, '/api/${entity.id}/' + created.id);`,
+      '  assert.equal(fetched.status, 200);',
+      ...patchLines,
+      `  const removed = await call(env, '/api/${entity.id}/' + created.id, { method: 'DELETE' });`,
+      '  assert.equal(removed.status, 200);',
+      `  const missing = await call(env, '/api/${entity.id}/' + created.id);`,
+      '  assert.equal(missing.status, 404);',
+    ]);
+    if (entity.tenantScoped) {
+      pushTest(`entity:${entity.id}:tenant`, `Entity ${entity.name ?? entity.id}: tenant isolation`, [
+        '  const env = makeEnv();',
+        `  const entity = ENTITIES.find((entry) => entry.id === ${JSON.stringify(entity.id)});`,
+        "  const created = await createRecord(env, entity, 'tenant-a');",
+        `  const listA = await call(env, '/api/${entity.id}', { tenant: 'tenant-a' });`,
+        '  assert.ok(listA.body.records.some((record) => record.id === created.id));',
+        `  const listB = await call(env, '/api/${entity.id}', { tenant: 'tenant-b' });`,
+        '  assert.ok(!listB.body.records.some((record) => record.id === created.id));',
+        `  const cross = await call(env, '/api/${entity.id}/' + created.id, { tenant: 'tenant-b' });`,
+        '  assert.equal(cross.status, 404);',
+      ]);
+    }
+  }
+
+  for (const flow of flows) {
+    pushTest(`flow:${flow.id}`, `Flow ${flow.label ?? flow.id}: executes via Worker API`, [
+      '  const env = makeEnv();',
+      `  const flow = FLOWS.find((entry) => entry.id === ${JSON.stringify(flow.id)});`,
+      '  assert.ok(flow, "flow exists");',
+      '  assert.ok(flow.steps.length > 0, "flow has steps");',
+      '  const input = await seedFlowInput(env, flow);',
+      `  const role = ROLES.find((entry) => !entry.actions || !entry.actions.length || entry.actions.includes(${JSON.stringify(flow.id)}));`,
+      `  const result = await call(env, '/api/flows/${flow.id}', { method: 'POST', body: input, role: role ? role.id : ADMIN });`,
+      '  assert.ok([200, 201].includes(result.status), JSON.stringify(result.body));',
+      '  assert.equal(result.body.ok, true);',
+    ]);
+  }
+
+  for (const role of roles) {
+    pushTest(`role:${role.id}`, `Role ${role.name ?? role.id}: only uses known views and actions`, [
+      `  const role = ROLES.find((entry) => entry.id === ${JSON.stringify(role.id)});`,
+      '  assert.ok(role, "role exists");',
+      '  for (const viewId of role.views ?? []) assert.ok(VIEWS.some((view) => view.id === viewId), "view exists: " + viewId);',
+      '  for (const actionId of role.actions ?? []) assert.ok(FLOWS.some((flow) => flow.id === actionId), "action exists: " + actionId);',
+    ]);
+  }
+
+  // Role gate: a flow listed in some role actions is denied to a role that lacks it.
+  const gateCase = (() => {
+    for (const flow of flows) {
+      const listed = roles.filter((role) => (role.actions ?? []).includes(flow.id));
+      const denied = roles.find((role) => !(role.actions ?? []).includes(flow.id) && listed.length > 0);
+      if (denied && listed.length) return { flow, denied, allowed: listed[0] };
+    }
+    return null;
+  })();
+  if (gateCase) {
+    pushTest('role-gate', `Role gate: ${gateCase.denied.name ?? gateCase.denied.id} cannot run ${gateCase.flow.id}`, [
+      '  const env = makeEnv();',
+      `  const flow = FLOWS.find((entry) => entry.id === ${JSON.stringify(gateCase.flow.id)});`,
+      '  const input = await seedFlowInput(env, flow);',
+      `  const denied = await call(env, '/api/flows/${gateCase.flow.id}', { method: 'POST', body: input, role: ${JSON.stringify(gateCase.denied.id)} });`,
+      '  assert.equal(denied.status, 403);',
+      `  const allowed = await call(env, '/api/flows/${gateCase.flow.id}', { method: 'POST', body: input, role: ${JSON.stringify(gateCase.allowed.id)} });`,
+      '  assert.ok([200, 201].includes(allowed.status), JSON.stringify(allowed.body));',
+    ]);
+  }
+
+  for (const job of jobs) {
+    pushTest(`job:${job.id}`, `Job ${job.label ?? job.id}: scheduled handler runs its flow`, [
+      '  const env = makeEnv();',
+      `  const result = await worker.scheduled({ scheduledTime: Date.now(), cron: ${JSON.stringify(job.schedule ?? '')} }, env, { waitUntil() {} });`,
+      '  assert.ok(Array.isArray(result));',
+      `  const entry = result.find((item) => item.job === ${JSON.stringify(job.id)});`,
+      '  assert.ok(entry && entry.ok, JSON.stringify(entry));',
+      `  const manual = await call(env, '/api/jobs/${job.id}', { method: 'POST', body: {} });`,
+      '  assert.equal(manual.status, 200);',
+    ]);
+  }
+
+  const testsJs = `${testLines.join('\n')}\n`;
+  write('tests/model.test.mjs', testsJs);
+
+  const testLoc = (key: string, symbol: string) => {
+    const found = testRanges.find((entry) => entry.key === key);
+    return found ? [{ file: 'tests/model.test.mjs', start: found.start, end: found.end, symbol }] : [];
+  };
+  const authTargetId =
+    modifierRoots.find((block) => /auth/i.test(`${block.id} ${block.label ?? ''}`))?.id ??
+    processorChildren.find((block) => /auth/i.test(`${block.id} ${block.label ?? ''}`))?.id ??
+    processorRoot.id;
+  const queueTargetId =
+    modifierRoots.find((block) => /queue/i.test(`${block.id} ${block.label ?? ''}`))?.id ??
+    processorChildren.find((block) => /queue|job|overdue/i.test(`${block.id} ${block.label ?? ''}`))?.id ??
+    processorRoot.id;
+  const appendTest = (blockId: string, locations: CodeBlockLocation[]) => {
+    if (locations.length) blockMap[blockId] = [...(blockMap[blockId] ?? []), ...locations];
+  };
+  appendTest(processorRoot.id, testLoc('worker', 'worker smoke test'));
+  appendTest(authTargetId, testLoc('role-gate', 'role gate test'));
+  entities.forEach((entity) => {
+    appendTest(storeRoot.id, testLoc(`entity:${entity.id}:table`, `${entity.id} schema test`));
+    appendTest(storeRoot.id, testLoc(`entity:${entity.id}`, `${entity.id} CRUD test`));
+    if (entity.tenantScoped) appendTest(storeRoot.id, testLoc(`entity:${entity.id}:tenant`, `${entity.id} tenant test`));
+  });
+  flows.forEach((flow) => appendTest(processorRoot.id, testLoc(`flow:${flow.id}`, `${flow.id} flow test`)));
+  roles.forEach((role) => appendTest(authTargetId, testLoc(`role:${role.id}`, `${role.id} role test`)));
+  jobs.forEach((job) => appendTest(queueTargetId, testLoc(`job:${job.id}`, `${job.id} job test`)));
+  // remove empty keys
+  Object.keys(blockMap).forEach((key) => {
+    if (!blockMap[key].length) delete blockMap[key];
+  });
+
+  /* ---------------- README + code-map ---------------- */
+  const readme = `# ${title}
+
+Offline scaffold generated from the Tessera blueprint (scripted fallback).
+Complex apps target **Cloudflare Workers + D1 (SQLite) + KV + R2 + Queues**.
+
+Components:
+${customRoots.map((block) => `- **${block.label}** (${block.kind}) — ${block.runtime ?? ''}${block.hosting ? ` · ${block.hosting}` : ''}`).join('\n') || `- **${processorRoot.label}** (processor) · **${storeRoot.label}** (store) · **${interfaceRoot.label}** (interface)`}
+
+Connections:
+${connections.map((edge) => `- ${edge.from} → ${edge.to}${edge.protocol ? ` (${edge.protocol})` : ''}`).join('\n') || '- none'}
+
+Constraints:
+${constraints.map((constraint) => `- ${constraint}`).join('\n') || '- none'}
+
+Model: ${entities.length} entities · ${flows.length} flows · ${views.length} views · ${roles.length} roles · ${jobs.length} jobs
+
+## Run locally
+- Backend Worker: \`cd ${backendFolder} && wrangler dev\` (uses local D1 via the \`DB\` binding; apply \`${storeFolder}/schema.sql\` first with \`wrangler d1 execute ${slug}-db --local --file=../${storeFolder}/schema.sql\`).
+- Frontend: serve \`${frontendFolder}/\` with any static server and point \`window.TESSERA_API_URL\` at the Worker if they run on different origins.
+- Tests (Node 22+, no install needed): \`node --test tests/model.test.mjs\` — uses the local D1 adapter (\`node:sqlite\`) against the real Worker.
+
+Bindings in \`${backendFolder}/wrangler.jsonc\`: D1 \`DB\`, R2 \`ARCHIVE\`${hasCache ? ', KV `CACHE`' : ''}${hasQueue ? ', Queues `JOBS`' : ''}${crons.length ? `, cron ${crons.join(' / ')}` : ''}.
+`;
+  write('README.md', readme);
+  write('code-map.json', `${JSON.stringify({ blocks: blockMap }, null, 2)}\n`);
+  fileLines.delete('code-map.json');
+}
+
+async function runCodegen(session: ProjectSession, contractInput?: unknown, instruction?: string): Promise<void> {
+  ensureWorkspace(session);
+  if (contractInput && typeof contractInput === 'object') writeContract(session, contractInput);
+  const contract = readContract(session) as any;
+  if (!contract) {
+    const manifest: CodeManifest = {
+      status: 'error',
+      generatedAt: Date.now(),
+      files: [],
+      message: 'No project contract yet — commit the brief first.',
+    };
+    writeCodeManifest(session, manifest);
+    emit(session, 'code', manifest.message ?? 'Code generation failed', { code: manifest });
+    return;
+  }
+  const selected = selectedDirectionFromContract(contract);
+  if (selected.error) {
+    const manifest: CodeManifest = {
+      status: 'error',
+      generatedAt: Date.now(),
+      contractHash: contractFingerprint(contract),
+      designId: selected.selectedId || undefined,
+      files: [],
+      message: selected.error,
+    };
+    writeCodeManifest(session, manifest);
+    emit(session, 'code', manifest.message ?? 'Code generation failed', { code: manifest });
+    return;
+  }
+
+  const appDir = codeDirPath(session);
+  // NEVER wipe app/: coding agents accumulate work. Updates happen in place.
+  mkdirSync(appDir, { recursive: true });
+  const previousManifest = readCodeManifest(session);
+  const existingFiles = listAppFiles(appDir);
+  const beforeAppHash = appContentFingerprint(session);
+  const hadAgentCode = existingFiles.length > 0 && Boolean(previousManifest.agent && previousManifest.agent !== 'scripted');
+  const previousAligned = readAlignedContract(session);
+  const summary = summarizeContractChanges(previousAligned, contract);
+  const changeLines = previousAligned ? summary.lines : [];
+
+  if (previousAligned && !summary.changed && !instruction && existingFiles.length > 0) {
+    const alignedManifest: CodeManifest = {
+      ...previousManifest,
+      status: 'ready',
+      generatedAt: Date.now(),
+      contractHash: contractFingerprint(contract),
+      designId: contract?.design?.designId,
+      files: existingFiles,
+      ...(previousManifest.blockMap ? { blockMap: previousManifest.blockMap } : {}),
+      ...(previousManifest.modelMap ? { modelMap: previousManifest.modelMap } : {}),
+    };
+    writeCodeManifest(session, alignedManifest);
+    emit(session, 'code', 'App code already aligned — nothing changed in the blueprint.', { code: alignedManifest });
+    return;
+  }
+
+  const fileHints: string[] = [];
+  const addHint = (locations: CodeBlockLocation[] | undefined) => {
+    (locations ?? []).forEach((location) => {
+      if (!fileHints.includes(location.file)) fileHints.push(location.file);
+    });
+  };
+  summary.areas.forEach((area) => {
+    const match = area.match(/^blocks\.([a-z0-9-]+)$/i);
+    if (match) {
+      addHint(previousManifest.blockMap?.[match[1]]);
+      return;
+    }
+    const modelMatch = area.match(/^model\.(entities|flows|views|roles|jobs|integrations)$/);
+    if (modelMatch) {
+      const prefix = `${modelMatch[1].slice(0, -1)}:`;
+      Object.entries(previousManifest.modelMap ?? {}).forEach(([key, locations]) => {
+        if (key.startsWith(prefix)) addHint(locations);
+      });
+      const fallbackBlock =
+        modelMatch[1] === 'entities'
+          ? 'storage'
+          : modelMatch[1] === 'views'
+            ? 'ui'
+            : modelMatch[1] === 'roles'
+              ? 'auth'
+              : modelMatch[1] === 'jobs'
+                ? 'queue'
+                : 'processing';
+      addHint(previousManifest.blockMap?.[fallbackBlock]);
+    }
+  });
+  if (previousAligned && summary.changed) {
+    emit(
+      session,
+      'thinking',
+      `Changed since last aligned code: ${summary.lines.slice(0, 6).join(' · ')}${summary.lines.length > 6 ? ' …' : ''}`,
+    );
+  }
+
+  const generating: CodeManifest = {
+    ...previousManifest,
+    status: 'generating',
+    files: previousManifest.files?.length ? previousManifest.files : existingFiles,
+  };
+  writeCodeManifest(session, generating);
+  emit(session, 'code', existingFiles.length ? 'Updating app code in place…' : 'Scaffolding app code…', { code: generating });
+
+  let builderTimedOut = false;
+  if (opencodeAvailable) {
+    const prompt = buildBuilderPrompt(contract, selected.direction, {
+      existingFiles: existingFiles.map((file) => file.path),
+      instruction,
+      changes: changeLines,
+      fileHints,
+    });
+    const result = await runOpencode(session, prompt, undefined, {
+      agent: 'tessera-builder',
+      adoptSession: false,
+      codegen: true,
+      timeoutMs: buildTimeoutFor(contract),
+    });
+    builderTimedOut = Boolean(result?.timedOut);
+  } else if (hadAgentCode) {
+    // Scripted template must never overwrite real agent-written code.
+    writeCodeManifest(session, previousManifest);
+    const message = 'Existing app code was written by an agent — start the orchestrator with OpenCode to update it in place.';
+    emit(session, 'code', message, { code: previousManifest });
+    return;
+  } else if (systemBlocksOf(contract).length > 0 || isRichModel(contract)) {
+    writeScriptedSystemApp(contract, appDir);
+  } else {
+    writeScriptedApp(contract, appDir);
+  }
+
+  const files = listAppFiles(appDir);
+  const finalContract = (readContract(session) as any) ?? contract;
+  const afterAppHash = appContentFingerprint(session);
+  const changed = afterAppHash !== beforeAppHash;
+  const blockMap = readBlockMap(session);
+  const modelMap = syncModelMap(session, finalContract, blockMap);
+
+  if (opencodeAvailable && builderTimedOut) {
+    if (!changed) {
+      // Nothing changed before the time limit: keep the previous code and its old fingerprint
+      // so the studio still shows Code not aligned instead of pretending success.
+      if (previousManifest.status === 'ready' && files.length > 0) writeCodeManifest(session, previousManifest);
+      const message = 'The builder timed out before changing any files — existing code was kept. Run /code again to align it.';
+      emit(session, 'code', message, { code: previousManifest.status === 'ready' ? previousManifest : generating });
+      return;
+    }
+    // Partial progress: keep the files written so far, but do NOT advance the aligned
+    // contract fingerprint — the app stays "Code not aligned" until a full run finishes.
+    const partialFiles = listAppFiles(appDir);
+    const partialManifest: CodeManifest = {
+      status: partialFiles.length ? 'ready' : 'error',
+      generatedAt: Date.now(),
+      contractHash: previousManifest.contractHash,
+      designId: previousManifest.designId,
+      agent: 'tessera-builder',
+      files: partialFiles,
+      ...(blockMap ? { blockMap } : {}),
+      ...(modelMap ? { modelMap } : {}),
+      ...(computeOrphanFiles(partialFiles, blockMap).length
+        ? { orphanFiles: computeOrphanFiles(partialFiles, blockMap) }
+        : {}),
+      message: 'The builder timed out before finishing — partial changes were kept. Run /code to continue.',
+    };
+    writeCodeManifest(session, partialManifest);
+    emit(session, 'code', partialManifest.message ?? 'Code generation timed out', { code: partialManifest });
+    return;
+  }
+
+  const ok = files.length > 0;
+  const orphanFiles = computeOrphanFiles(files, blockMap);
+  const manifest: CodeManifest = {
+    status: ok ? 'ready' : 'error',
+    generatedAt: Date.now(),
+    contractHash: contractFingerprint(finalContract),
+    designId: finalContract?.design?.designId,
+    agent: opencodeAvailable ? 'tessera-builder' : 'scripted',
+    files,
+    ...(blockMap ? { blockMap } : {}),
+    ...(modelMap ? { modelMap } : {}),
+    ...(orphanFiles.length ? { orphanFiles } : {}),
+    ...(ok
+      ? {}
+      : {
+          message: opencodeAvailable
+            ? 'The builder agent did not finish writing files into app/ (it may have hit the time limit). Run /code again.'
+            : 'OpenCode is not available — app code generation needs the orchestrator in opencode mode.',
+        }),
+  };
+  writeCodeManifest(session, manifest);
+  if (ok) writeAlignedContract(session, finalContract);
+  if (ok) {
+    const verb = existingFiles.length ? 'updated in place' : 'generated';
+    emit(session, 'code', `App code ${verb} · ${files.length} file${files.length === 1 ? '' : 's'}`, { code: manifest });
+  } else {
+    emit(session, 'code', manifest.message ?? 'Code generation failed', { code: manifest });
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Side-by-side sync: watch workspace files changed by an external agent harness
+   -------------------------------------------------------------------------- */
+
+const WATCH_INTERVAL_MS = Number(process.env.TESSERA_WATCH_MS ?? 1500);
+
+function pollWorkspaceChanges() {
+  for (const session of sessions.values()) {
+    if (session.busy || session.subscribers.size === 0) continue;
+    if (!session.watch) session.watch = snapshotWatchState(session);
+    const watch = session.watch;
+    try {
+      // 1. External edit of the blueprint contract (via tessera-mcp or editor).
+      const contractText = readTextIfExists(contractPath(session));
+      if (contractText && contractText !== watch.contractText) {
+        watch.contractText = contractText;
+        try {
+          const parsed = JSON.parse(contractText);
+          emit(session, 'contract', 'Blueprint updated from workspace', { contract: parsed });
+        } catch {
+          // ignore partially-written/invalid contract; next poll retries
+        }
+      }
+
+      // 2. Shared history / test results written by an external agent (MCP commit_snapshot / run_tests).
+      const historyText = readTextIfExists(historyPath(session));
+      if (historyText !== watch.historyText) {
+        watch.historyText = historyText;
+        emit(session, 'history', 'History synced from workspace', { history: readHistoryEntries(session) });
+      }
+      const testsText = readTextIfExists(testsPath(session));
+      if (testsText !== watch.testsText) {
+        watch.testsText = testsText;
+        const tests = readTests(session);
+        if (tests) emit(session, 'tests', 'Test results synced from workspace', { tests });
+      }
+
+      // 3. External edit of the code manifest or app files (scaffold/update from another harness).
+      const manifestText = readTextIfExists(codeManifestPath(session));
+      const appHash = appContentFingerprint(session);
+      if (manifestText && manifestText !== watch.manifestText) {
+        watch.manifestText = manifestText;
+        watch.appHash = appHash;
+        try {
+          const manifest = JSON.parse(manifestText) as CodeManifest;
+          if (manifest?.status) {
+            const count = manifest.files?.length ?? 0;
+            emit(
+              session,
+              'code',
+              manifest.status === 'ready'
+                ? `App code updated · ${count} file${count === 1 ? '' : 's'}`
+                : manifest.message ?? 'Code state updated',
+              { code: manifest },
+            );
+          }
+        } catch {
+          // ignore malformed manifest
+        }
+      } else if (appHash !== watch.appHash) {
+        watch.appHash = appHash;
+        const contract = readContract(session) as any;
+        if (appHash && contract) {
+          const files = listAppFiles(codeDirPath(session));
+          const blockMap = readBlockMap(session);
+          const modelMap = syncModelMap(session, contract, blockMap);
+          const manifest: CodeManifest = {
+            status: 'ready',
+            generatedAt: Date.now(),
+            contractHash: contractFingerprint(contract),
+            designId: contract?.design?.designId,
+            agent: 'external-agent',
+            files,
+            ...(blockMap ? { blockMap } : {}),
+            ...(modelMap ? { modelMap } : {}),
+            ...(computeOrphanFiles(files, blockMap).length
+              ? { orphanFiles: computeOrphanFiles(files, blockMap) }
+              : {}),
+          };
+          writeCodeManifest(session, manifest);
+          writeAlignedContract(session, contract);
+          emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, {
+            code: manifest,
+          });
+        }
+      }
+    } catch {
+      // watcher is best-effort; never break the session
+    }
   }
 }
 
@@ -484,7 +2979,15 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
       const models = listOpencodeModels();
       if (!rest) {
         const current = session.metrics.provider && session.metrics.model ? `${session.metrics.provider}/${session.metrics.model}` : session.model ?? 'opencode default';
-        output([`current: ${current}`, ...models.slice(0, 40), models.length > 40 ? `… ${models.length - 40} more` : ''].filter(Boolean).join('\n'));
+        output(
+          [
+            `current: ${current}`,
+            ...models.slice(0, 12),
+            models.length > 12 ? `… ${models.length - 12} more — use /models <provider/model>` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        );
         done();
         return true;
       }
@@ -556,7 +3059,7 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
           `Contract: .tessera/project.json (schemaVersion ${contract?.schemaVersion ?? '0.1.0'})`,
           '',
           'Use the tessera MCP tools to read and change the contract: get_project, get_spec, update_app,',
-          'list_blocks, add_block, update_block, add_modifier, remove_block, validate, compile, run_tests, commit_snapshot.',
+          'set_design_directions, list_blocks, add_block, update_block, add_modifier, remove_block, validate, compile, run_tests, commit_snapshot.',
         ];
         writeFileSync(join(session.workspaceDir, 'AGENTS.md'), `${lines.join('\n')}\n`);
         done('Wrote AGENTS.md in the project workspace.');
@@ -607,11 +3110,24 @@ interface RunOptions {
   agent?: string;
   model?: string | null;
   sideQuestion?: boolean;
+  codegen?: boolean;
+  timeoutMs?: number;
 }
 
-async function runOpencode(session: ProjectSession, command: string, context?: string, options: RunOptions = {}): Promise<void> {
+async function runOpencode(session: ProjectSession, command: string, context?: string, options: RunOptions = {}): Promise<{ timedOut: boolean }> {
   ensureWorkspace(session);
-  const message = context ? `${context}\n\n${command}` : command;
+  let message = context ? `${context}\n\n${command}` : command;
+  // Inject what changed since the last aligned code so Co-op focuses on the delta.
+  if (!options.codegen && !options.sideQuestion) {
+    const aligned = readAlignedContract(session);
+    const current = readContract(session);
+    if (aligned && current) {
+      const delta = summarizeContractChanges(aligned, current);
+      if (delta.changed) {
+        message += `\n\n[Blueprint changes since the last aligned app code — use this to focus your work, only read what you need: ${delta.lines.slice(0, 12).join(' · ')}]`;
+      }
+    }
+  }
   const agent = options.agent ?? session.agent;
   const model = options.model === undefined ? session.model : options.model;
   const args = ['run', '--agent', agent, '--format', 'json', '--auto', '--thinking'];
@@ -620,6 +3136,7 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   args.push(message);
 
   const before = JSON.stringify(readContract(session) ?? null);
+  const beforeApp = options.sideQuestion || options.codegen ? '' : appContentFingerprint(session);
   const child = spawn(OPENCODE_BIN, args, {
     cwd: session.workspaceDir,
     env: { ...process.env },
@@ -628,12 +3145,13 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
 
   const stderrLines: string[] = [];
   let timedOut = false;
+  const timeoutMs = options.timeoutMs ?? RUN_TIMEOUT_MS;
   const timer = setTimeout(() => {
     timedOut = true;
     child.kill('SIGTERM');
-  }, RUN_TIMEOUT_MS);
+  }, timeoutMs);
 
-  const metrics = options.sideQuestion ? null : session.metrics;
+  const metrics = options.sideQuestion || options.codegen ? null : session.metrics;
   if (metrics) metrics.agent = agent;
   if (metrics && model) {
     const [provider, ...parts] = model.split('/');
@@ -700,8 +3218,9 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   errRl.close();
 
   if (timedOut) {
-    emit(session, 'error', `OpenCode run timed out after ${Math.round(RUN_TIMEOUT_MS / 1000)}s`);
-    return;
+    // Codegen decides success from the files written: a builder that timed out after writing the app is still usable.
+    if (!options.codegen) emit(session, 'error', `OpenCode run timed out after ${Math.round(timeoutMs / 1000)}s`);
+    return { timedOut: true };
   }
 
   if (metrics) {
@@ -721,11 +3240,39 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   if (after && JSON.stringify(after) !== before && !options.sideQuestion) {
     emit(session, 'contract', 'Project contract updated', { contract: after });
   }
+  // Chat-driven code scaffold: if the agent wrote/updated files in app/, refresh the manifest so
+  // the studio sees the new code and its blueprint fingerprint (alignment stays simple).
+  if (!options.sideQuestion && !options.codegen) {
+    const afterApp = appContentFingerprint(session);
+    if (afterApp && afterApp !== beforeApp) {
+      const finalContract = readContract(session) as any;
+      const files = listAppFiles(codeDirPath(session));
+      const blockMap = readBlockMap(session);
+      const modelMap = syncModelMap(session, finalContract, blockMap);
+      const manifest: CodeManifest = {
+        status: 'ready',
+        generatedAt: Date.now(),
+        contractHash: finalContract ? contractFingerprint(finalContract) : undefined,
+        designId: finalContract?.design?.designId,
+        agent,
+        files,
+        ...(blockMap ? { blockMap } : {}),
+        ...(modelMap ? { modelMap } : {}),
+        ...(computeOrphanFiles(files, blockMap).length
+          ? { orphanFiles: computeOrphanFiles(files, blockMap) }
+          : {}),
+      };
+      writeCodeManifest(session, manifest);
+      if (finalContract) writeAlignedContract(session, finalContract);
+      emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, { code: manifest });
+    }
+  }
   if (stderrLines.length && !after && !options.sideQuestion) {
     emit(session, 'error', stderrLines.slice(-3).join(' · '));
-    return;
+    return { timedOut: false };
   }
-  if (!options.sideQuestion) emit(session, 'success', 'Applied to the project');
+  if (!options.sideQuestion && !options.codegen) emit(session, 'success', 'Applied to the project');
+  return { timedOut: false };
 }
 
 /* --------------------------------------------------------------------------
@@ -735,7 +3282,7 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
 function corsHeaders(): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
-    'Access-Control-Allow-Methods': 'GET,POST,PUT,OPTIONS',
+    'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
   };
 }
@@ -783,7 +3330,225 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract))?$/);
+    if (url.pathname === '/api/projects' && req.method === 'GET') {
+      sendJson(res, 200, { projects: listWorkspaceProjects() });
+      return;
+    }
+
+    if (url.pathname === '/api/projects' && req.method === 'POST') {
+      const body = await readBody(req);
+      const name = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : 'Untitled project';
+      const projectId =
+        typeof body?.projectId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(body.projectId)
+          ? body.projectId
+          : `proj-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`;
+      const session = sessionFor(projectId);
+      ensureWorkspace(session);
+      const contract = body?.contract && typeof body.contract === 'object' ? body.contract : defaultContract(name);
+      if (contract.brief && typeof contract.brief === 'object') {
+        if (typeof body?.idea === 'string' && body.idea.trim()) contract.brief.idea = body.idea.trim().slice(0, 280);
+        if (typeof body?.problem === 'string') contract.brief.problem = body.problem.trim().slice(0, 260);
+        if (typeof body?.audience === 'string') contract.brief.audience = body.audience.trim().slice(0, 140);
+      }
+      writeContract(session, contract);
+      sendJson(res, 200, {
+        ok: true,
+        projectId,
+        workspaceDir: session.workspaceDir,
+        contractFile: contractPath(session),
+        mcpConfigPath: join(session.workspaceDir, '.mcp.json'),
+        opencodeConfigPath: join(session.workspaceDir, 'opencode.jsonc'),
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/design/reference') {
+      const body = await readBody(req);
+      const target = String(body?.url ?? '').trim();
+      let parsed: URL;
+      try {
+        parsed = new URL(/^https?:\/\//i.test(target) ? target : `https://${target}`);
+      } catch {
+        sendJson(res, 400, { error: 'invalid url' });
+        return;
+      }
+      if (!/^https?:$/.test(parsed.protocol)) {
+        sendJson(res, 400, { error: 'only http/https urls are supported' });
+        return;
+      }
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7000);
+        const response = await fetch(parsed.toString(), {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; TesseraDesignReference/0.1)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
+        clearTimeout(timer);
+        if (!response.ok) {
+          sendJson(res, 200, { ok: false, error: `reference returned ${response.status}` });
+          return;
+        }
+        const html = (await response.text()).slice(0, 400000);
+        const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+        const titleMatch = html.match(/<title[^>]*>([^<]{1,200})<\/title>/i);
+        const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : undefined;
+        const descMatch =
+          html.match(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']{1,240})["']/i) ??
+          html.match(/<meta[^>]+content=["']([^"']{1,240})["'][^>]+(?:name|property)=["'](?:description|og:description)["']/i);
+        const themeMatch =
+          html.match(/<meta[^>]+name=["']theme-color["'][^>]+content=["'](#[0-9a-f]{3,8})["']/i) ??
+          html.match(/<meta[^>]+content=["'](#[0-9a-f]{3,8})["'][^>]+name=["']theme-color["']/i);
+        const colorCounts = new Map<string, number>();
+        for (const match of html.matchAll(/#([0-9a-fA-F]{6})\b/g)) {
+          const hex = `#${match[1].toLowerCase()}`;
+          colorCounts.set(hex, (colorCounts.get(hex) ?? 0) + 1);
+        }
+        const colors = [...colorCounts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([hex]) => hex);
+        const fonts = new Set<string>();
+        for (const match of html.matchAll(/font-family\s*:\s*([^;}{"]+)/gi)) {
+          const first = match[1].split(',')[0]?.replace(/["']/g, '').trim();
+          if (first && first.length <= 40) fonts.add(first);
+          if (fonts.size >= 6) break;
+        }
+        for (const match of html.matchAll(/fonts\.googleapis\.com\/css2?\?[^"'<>]*family=([^&"'<>]+)/gi)) {
+          try {
+            const family = decodeURIComponent(match[1].replace(/\+/g, ' ')).split(':')[0].trim();
+            if (family && family.length <= 40) fonts.add(family);
+          } catch {
+            // ignore malformed font url
+          }
+        }
+        const fontList = [...fonts].slice(0, 5);
+        const lower = html.toLowerCase();
+        const lum = (hex: string): number => {
+          const clean = hex.replace('#', '');
+          const [r, g, b] = [0, 2, 4].map((index) => {
+            const channel = (parseInt(clean.slice(index, index + 2), 16) || 0) / 255;
+            return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+
+        // Shape language from border-radius declarations.
+        const radiusDecls = [...html.matchAll(/border-radius\s*:\s*([^;}{]+)/gi)].map((match) => match[1]);
+        const radiusNums = radiusDecls
+          .flatMap((value) =>
+            [...value.matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(
+              (match) => Number(match[1]) * (match[2].toLowerCase() === 'rem' ? 16 : 1),
+            ),
+          )
+          .filter((value) => value > 0 && value < 240);
+        const avgRadius = radiusNums.length ? radiusNums.reduce((sum, value) => sum + value, 0) / radiusNums.length : 0;
+        const radius =
+          radiusDecls.some((value) => /999|50%|pill/i.test(value)) || avgRadius >= 14
+            ? 'round'
+            : avgRadius > 0 && avgRadius <= 6
+              ? 'sharp'
+              : 'soft';
+
+        const serif =
+          fontList.some((font) =>
+            /georgia|times|garamond|baskerville|playfair|fraunces|lora|merriweather|cormorant|instrument|dm serif/i.test(font),
+          ) || /font-family\s*:\s*(?!.*sans-serif)[^;}]*\bserif\b/i.test(html);
+        const display = serif ? 'serif' : 'sans';
+
+        // Density from padding/font-size signals.
+        const padNums = [...html.matchAll(/padding(?:-[a-z]+)?\s*:\s*([^;}{]+)/gi)]
+          .flatMap((match) =>
+            [...match[1].matchAll(/(\d+(?:\.\d+)?)(px|rem)/g)].map(
+              (value) => Number(value[1]) * (value[2].toLowerCase() === 'rem' ? 16 : 1),
+            ),
+          )
+          .filter((value) => value > 0 && value < 200);
+        const smallPad = padNums.filter((value) => value <= 12).length;
+        const padRatio = padNums.length ? smallPad / padNums.length : 0;
+        const fontSizes = [...html.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)(px|rem)/gi)]
+          .map((match) => Number(match[1]) * (match[2].toLowerCase() === 'rem' ? 16 : 1))
+          .filter((value) => value > 6 && value < 160);
+        const avgFont = fontSizes.length ? fontSizes.reduce((sum, value) => sum + value, 0) / fontSizes.length : 16;
+        const density = padRatio > 0.55 || avgFont <= 13 ? 'compact' : 'airy';
+
+        // Layout rhythm signals.
+        const gridCount = (lower.match(/display\s*:\s*grid/g) ?? []).length;
+        const flexCount = (lower.match(/display\s*:\s*flex/g) ?? []).length;
+        const centerCount = (lower.match(/text-align\s*:\s*center|justify-content\s*:\s*center/g) ?? []).length;
+        const sticky = /position\s*:\s*sticky/.test(lower);
+        const layoutTraits: string[] = [];
+        layoutTraits.push(centerCount > 4 ? 'centred hero moments' : 'left-aligned hero');
+        if (gridCount > 2) layoutTraits.push('card/grid sections');
+        else if (flexCount > 8) layoutTraits.push('split flex layouts');
+        if (sticky) layoutTraits.push('sticky navigation');
+        const layoutText = layoutTraits.join(', ');
+        let layoutGuess: 'split' | 'paper' | 'grid' | 'showcase' | 'poster' = 'split';
+        if (gridCount > 2) layoutGuess = 'grid';
+        if (centerCount > 5 && gridCount <= 2) layoutGuess = 'showcase';
+        if (display === 'serif' && centerCount > 5) layoutGuess = 'poster';
+        if (display === 'serif' && centerCount <= 5 && /line-height\s*:\s*1\.[6-9]/.test(lower)) layoutGuess = 'paper';
+
+        // Surfaces + motion signals.
+        const shadows = (lower.match(/box-shadow\s*:/g) ?? []).length;
+        const borders = (lower.match(/border(?:-[a-z]+)?\s*:\s*[^;]*?(?:1px|0\.5px)/g) ?? []).length;
+        const surfaces =
+          shadows > 6 ? 'soft elevation and layered shadows' : borders > 8 ? 'hairline borders, flat surfaces' : 'flat, minimal surfaces';
+        const transitions = (lower.match(/transition\s*:/g) ?? []).length;
+        const animations = (lower.match(/@keyframes|animation\s*:/g) ?? []).length;
+        const motion =
+          animations > 2 ? 'lively motion and transitions' : transitions > 3 ? 'subtle transitions and hover feedback' : 'static, restrained';
+
+        // Feel from copy + canvas tone.
+        const description = descMatch ? descMatch[1].replace(/\s+/g, ' ').trim() : undefined;
+        const copy = `${title ?? ''} ${description ?? ''}`.toLowerCase();
+        const bgColor = colors.find((color) => lum(color) < 0.16 || lum(color) > 0.82) ?? colors[0] ?? '#f6f7f9';
+        const dark = lum(bgColor) < 0.36;
+        const feels: string[] = [];
+        if (/develop|api|platform|infrastructure|code|cloud|data|security|payment|finance|bank|software/.test(copy)) feels.push('technical and precise');
+        if (/design|creative|studio|portfolio|brand|art|editorial|magazine/.test(copy)) feels.push('editorial and craft-led');
+        if (/shop|store|buy|market|food|delivery|travel|book|hotel|restaurant/.test(copy)) feels.push('warm and retail-friendly');
+        if (/team|community|chat|social|connect|collab/.test(copy)) feels.push('social and approachable');
+        if (!feels.length) feels.push(dark ? 'confident and premium' : 'clear and approachable');
+        const feel = `${dark ? 'dark' : 'light'} canvas, ${feels.join(' + ')}`;
+        const typography = `${display}${fontList.length ? ` · ${fontList.slice(0, 3).join(', ')}` : ''}${/letter-spacing\s*:\s*-/.test(lower) ? ' · tight tracking' : ''}`;
+        const principles = [
+          `borrow the ${density} ${layoutGuess} rhythm and ${radius} shape language`,
+          `translate the ${display} display voice${fontList[0] ? ` (${fontList[0]})` : ''}, not the brand`,
+          surfaces,
+          motion,
+        ];
+        sendJson(res, 200, {
+          ok: true,
+          url: parsed.toString(),
+          host,
+          title,
+          description,
+          themeColor: themeMatch ? themeMatch[1].toLowerCase() : null,
+          colors,
+          fonts: fontList,
+          layoutGuess,
+          profile: {
+            feel,
+            typography,
+            layout: layoutText,
+            surfaces,
+            motion,
+            density,
+            radius,
+            display,
+            principles,
+          },
+        });
+      } catch (error) {
+        sendJson(res, 200, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests))?$/);
     if (!match) {
       sendJson(res, 404, { error: 'not found' });
       return;
@@ -791,6 +3556,23 @@ const server = createServer(async (req, res) => {
 
     const projectId = decodeURIComponent(match[1]);
     const action = match[2] ?? '';
+
+    if (req.method === 'DELETE' && !action) {
+      const existing = sessions.get(projectId);
+      if (existing?.busy) {
+        sendJson(res, 409, { error: 'project is busy' });
+        return;
+      }
+      try {
+        rmSync(workspaceFor(projectId), { recursive: true, force: true });
+      } catch {
+        // ignore
+      }
+      sessions.delete(projectId);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
     const session = sessionFor(projectId);
 
     if (req.method === 'GET' && action === 'session') {
@@ -803,6 +3585,127 @@ const server = createServer(async (req, res) => {
         metrics: session.metrics,
         events: session.events,
       });
+      return;
+    }
+
+    if (req.method === 'GET' && action === 'mcp') {
+      ensureWorkspace(session);
+      const contractFile = contractPath(session);
+      const config = {
+        mcpServers: {
+          tessera: {
+            command: 'node',
+            args: [MCP_SERVER],
+            env: { TESSERA_PROJECT_FILE: contractFile },
+          },
+        },
+      };
+      sendJson(res, 200, {
+        projectId,
+        workspaceDir: session.workspaceDir,
+        contractFile,
+        mcpServer: MCP_SERVER,
+        mcpConfigPath: join(session.workspaceDir, '.mcp.json'),
+        opencodeConfigPath: join(session.workspaceDir, 'opencode.jsonc'),
+        config,
+      });
+      return;
+    }
+
+    if (action === 'history' && req.method === 'GET') {
+      sendJson(res, 200, { entries: readHistoryEntries(session) });
+      return;
+    }
+
+    if (action === 'history' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body?.entry || typeof body.entry !== 'object') {
+        sendJson(res, 400, { error: 'entry object is required' });
+        return;
+      }
+      appendHistoryEntry(session, body.entry);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (action === 'tests' && req.method === 'GET') {
+      sendJson(res, 200, { tests: readTests(session) });
+      return;
+    }
+
+    if (action === 'tests' && req.method === 'POST') {
+      const body = await readBody(req);
+      if (!body || typeof body !== 'object') {
+        sendJson(res, 400, { error: 'test results object is required' });
+        return;
+      }
+      const payload = {
+        ranAt: typeof body.ranAt === 'number' ? body.ranAt : Date.now(),
+        passed: Number(body.passed ?? 0),
+        failed: Number(body.failed ?? 0),
+        results: Array.isArray(body.results) ? body.results : [],
+      };
+      writeTests(session, payload);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'GET' && action === 'code') {
+      const manifest = readCodeManifest(session);
+      const contract = readContract(session);
+      const dir = codeDirPath(session);
+      const files =
+        manifest.status === 'ready' || manifest.status === 'generating'
+          ? listAppFiles(dir).map((file) => {
+              let content: string | undefined;
+              try {
+                const text = readFileSync(join(dir, file.path), 'utf8');
+                if (!text.includes('\0')) content = text.length > 120000 ? `${text.slice(0, 120000)}\n…` : text;
+              } catch {
+                // skip unreadable file
+              }
+              return { ...file, ...(content !== undefined ? { content } : {}) };
+            })
+          : [];
+      sendJson(res, 200, {
+        manifest,
+        contractHash: contract ? contractFingerprint(contract) : null,
+        files,
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'code') {
+      const body = await readBody(req);
+      if (session.busy) {
+        sendJson(res, 409, { error: 'project session is busy' });
+        return;
+      }
+      session.busy = true;
+      const instruction = typeof body?.instruction === 'string' ? body.instruction.trim().slice(0, 2000) : '';
+      emit(session, 'input', instruction ? `Update app code: ${instruction}` : 'Update app code');
+      void (async () => {
+        try {
+          await runCodegen(session, body?.contract, instruction || undefined);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          const manifest: CodeManifest = { status: 'error', generatedAt: Date.now(), files: [], message };
+          writeCodeManifest(session, manifest);
+          emit(session, 'code', message, { code: manifest });
+        } finally {
+          session.busy = false;
+        }
+      })();
+      sendJson(res, 202, { ok: true, projectId });
+      return;
+    }
+
+    if (req.method === 'GET' && action === 'models') {
+      const models = listOpencodeModels();
+      const current =
+        session.model ??
+        (session.metrics.provider && session.metrics.model ? `${session.metrics.provider}/${session.metrics.model}` : null);
+      sendJson(res, 200, { models, current });
       return;
     }
 
@@ -895,6 +3798,8 @@ const server = createServer(async (req, res) => {
     sendJson(res, 500, { error: error instanceof Error ? error.message : 'internal error' });
   }
 });
+
+setInterval(pollWorkspaceChanges, WATCH_INTERVAL_MS);
 
 server.listen(PORT, HOST, () => {
   const mode = opencodeAvailable ? `opencode (${COOP_AGENT})` : 'scripted';

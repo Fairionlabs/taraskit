@@ -63,6 +63,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 24
+          },
+          "protocol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
           }
         },
         "required": [
@@ -72,6 +77,41 @@
           "boundary"
         ],
         "additionalProperties": false
+      }
+    },
+    "runtime": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "hosting": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "runtimeSource": {
+      "type": "string",
+      "enum": [
+        "developer",
+        "recommended"
+      ]
+    },
+    "owns": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "rules": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
       }
     }
   },

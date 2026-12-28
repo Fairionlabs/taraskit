@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { highlightLine } from '../lib/highlight';
+import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
 import type { BlockKey, CompiledProgram } from '../types';
 import { Icon } from './Icons';
 
@@ -8,6 +9,10 @@ interface CodeViewProps {
   previousProgram: CompiledProgram | null;
   selectedBlock: BlockKey | null;
   onCopied: () => void;
+  codeStatus?: CodeStatus;
+  codeManifest?: CodeManifest;
+  codeFiles?: CodeFile[];
+  focusBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
 }
 
 function blockCode(lines: { text: string; blockId?: BlockKey }[], blockId: BlockKey): string {
@@ -17,9 +22,54 @@ function blockCode(lines: { text: string; blockId?: BlockKey }[], blockId: Block
     .join('\n');
 }
 
-export function CodeView({ program, previousProgram, selectedBlock, onCopied }: CodeViewProps) {
+function statusTitle(status: CodeStatus): string {
+  switch (status) {
+    case 'generating':
+      return 'Scaffolding app code…';
+    case 'ready':
+      return 'App code generated';
+    case 'stale':
+      return 'Code not aligned';
+    case 'error':
+      return 'Code generation failed';
+    default:
+      return 'Code not generated';
+  }
+}
+
+function statusDetail(status: CodeStatus, manifest: CodeManifest | undefined): string {
+  switch (status) {
+    case 'generating':
+      return 'The builder agent is scaffolding the whole app from this blueprint and the selected design.';
+    case 'ready': {
+      const count = manifest?.files.length ?? 0;
+      const when = manifest?.generatedAt ? new Date(manifest.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      return `${count} file${count === 1 ? '' : 's'} generated${when ? ` at ${when}` : ''}${manifest?.agent ? ` by ${manifest.agent}` : ''}. Blueprint and app code are aligned.`;
+    }
+    case 'stale':
+      return 'The blueprint or design changed since the app was scaffolded. Run /code in AI Co-op to scaffold the latest version as one project.';
+    case 'error':
+      return manifest?.message || 'The builder did not finish writing app files. Run /code in AI Co-op to try again.';
+    default:
+      return 'This is the program blueprint (tessera.tsr), not the app’s source files. Run /code in AI Co-op to scaffold the whole app — UI, Worker API and MCP files — from this blueprint and the selected design.';
+  }
+}
+
+export function CodeView({
+  program,
+  previousProgram,
+  selectedBlock,
+  onCopied,
+  codeStatus = 'none',
+  codeManifest,
+  codeFiles = [],
+  focusBlock = null,
+}: CodeViewProps) {
   const [copied, setCopied] = useState(false);
+  const [view, setView] = useState<'blueprint' | 'app'>('blueprint');
+  const [selectedFile, setSelectedFile] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const appScrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
   const gitStatus = useMemo(() => {
@@ -38,8 +88,53 @@ export function CodeView({ program, previousProgram, selectedBlock, onCopied }: 
   const uncommittedCount = gitStatus.filter((status) => status === 'uncommitted').length;
 
   useEffect(() => {
+    if (!codeFiles.length) {
+      setView('blueprint');
+      setSelectedFile('');
+      return;
+    }
+    if (!selectedFile || !codeFiles.some((file) => file.path === selectedFile)) {
+      setSelectedFile(codeFiles[0].path);
+    }
+  }, [codeFiles, selectedFile]);
+
+  const focusLocations = focusBlock ? codeManifest?.blockMap?.[focusBlock.blockId] ?? [] : [];
+
+  // Jump into the generated app code at the block's locations when opened from the inspector.
+  // Stale (not aligned) code still opens — it is the last generated code.
+  useEffect(() => {
+    if (!focusBlock) return;
+    if (focusBlock.view === 'blueprint') {
+      setView('blueprint');
+      return;
+    }
+    if (!codeFiles.length) return;
+    if (codeStatus !== 'ready' && codeStatus !== 'stale' && codeStatus !== 'generating') return;
+    const locations = codeManifest?.blockMap?.[focusBlock.blockId] ?? [];
+    if (!locations.length) {
+      setView('app');
+      return;
+    }
+    setView('app');
+    setSelectedFile(locations[0].file);
+  }, [focusBlock, codeStatus, codeManifest, codeFiles]);
+
+  useEffect(() => {
+    if (view !== 'app') return;
+    const container = appScrollRef.current;
+    if (!container) return;
+    const row = container.querySelector<HTMLElement>('.app-code-line.is-highlighted');
+    if (!row) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    container.scrollTo({
+      top: Math.max(0, row.offsetTop - container.clientHeight / 2 + 24),
+      behavior: reduce ? 'auto' : 'smooth',
+    });
+  }, [view, selectedFile, focusBlock, codeFiles]);
+
+  useEffect(() => {
     const container = scrollRef.current;
-    if (!container || !selectedBlock) return;
+    if (!container || !selectedBlock || view !== 'blueprint') return;
     const row = container.querySelector<HTMLElement>('.code-row.is-highlighted');
     if (!row) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,7 +142,7 @@ export function CodeView({ program, previousProgram, selectedBlock, onCopied }: 
       top: Math.max(0, row.offsetTop - container.clientHeight / 2 + 24),
       behavior: reduce ? 'auto' : 'smooth',
     });
-  }, [selectedBlock, program.revision]);
+  }, [selectedBlock, program.revision, view]);
 
   useEffect(
     () => () => {
@@ -56,12 +151,16 @@ export function CodeView({ program, previousProgram, selectedBlock, onCopied }: 
     [],
   );
 
+  const activeFile = codeFiles.find((file) => file.path === selectedFile) ?? codeFiles[0];
+
   const handleCopy = async () => {
+    const text = view === 'app' ? activeFile?.content ?? '' : program.code;
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(program.code);
+      await navigator.clipboard.writeText(text);
     } catch {
       const helper = document.createElement('textarea');
-      helper.value = program.code;
+      helper.value = text;
       helper.style.position = 'fixed';
       helper.style.opacity = '0';
       document.body.appendChild(helper);
@@ -81,50 +180,179 @@ export function CodeView({ program, previousProgram, selectedBlock, onCopied }: 
 
   return (
     <div className="code-view" data-testid="code-view">
-      <div className="code-meta">
-        <div className="code-file">
-          <span className="file-dot" aria-hidden="true" />
-          <span className="code-filename">tessera.tsr</span>
-          <span className="code-stat">
-            {program.blocks.length} block{program.blocks.length === 1 ? '' : 's'} · {program.lines.length} lines
-          </span>
-          <span className={`code-git-status${uncommittedCount ? ' is-dirty' : ''}`}>
-            <span className={`code-git-dot${uncommittedCount ? ' is-dirty' : ''}`} aria-hidden="true" />
-            {uncommittedCount ? `${uncommittedCount} uncommitted` : 'committed'}
-          </span>
+      <div className={`code-status code-status--${codeStatus}`} data-testid="code-status">
+        <div className="code-status-copy">
+          <strong>{statusTitle(codeStatus)}</strong>
+          <span>{statusDetail(codeStatus, codeManifest)}</span>
         </div>
-        <button type="button" className="copy-btn" onClick={handleCopy} aria-label="Copy generated code">
-          <Icon name={copied ? 'check' : 'copy'} size={14} />
-          {copied ? 'Copied' : 'Copy'}
-        </button>
       </div>
-      <div className="code-target">
-        <span>target</span>
-        <code>{program.target}</code>
-      </div>
-      <div className="code-scroll" ref={scrollRef}>
-        <pre className="code-pre" aria-label="Generated Tessera program">
-          <code>
-            {program.lines.map((line, index) => {
-              const highlighted = Boolean(line.blockId && line.blockId === selectedBlock);
-              const status = gitStatus[index];
-              return (
-                <div
-                  key={`${index}-${line.text}`}
-                  className={`code-row${line.blockId ? ' has-block' : ''}${highlighted ? ' is-highlighted' : ''} is-${status}`}
-                  data-code-block={line.blockId}
-                >
-                  <span className={`line-git ${status === 'committed' ? 'is-committed' : 'is-uncommitted'}`} aria-hidden="true" />
-                  <span className="line-num" aria-hidden="true">
-                    {String(index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="line-text">{highlightLine(line.text)}</span>
+
+      {codeFiles.length > 0 && (
+        <div className="code-tabs" role="tablist" aria-label="Blueprint or app code">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'blueprint'}
+            className={view === 'blueprint' ? 'is-active' : ''}
+            onClick={() => setView('blueprint')}
+          >
+            Blueprint
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'app'}
+            className={view === 'app' ? 'is-active' : ''}
+            onClick={() => setView('app')}
+          >
+            App code · {codeFiles.length} file{codeFiles.length === 1 ? '' : 's'}
+          </button>
+        </div>
+      )}
+
+      {view === 'app' && codeFiles.length > 0 ? (
+        <div className="app-code" data-testid="app-code-view">
+          <div className="app-code-files" role="list" aria-label="Generated app files">
+            {(() => {
+              const groups = new Map<string, typeof codeFiles>();
+              codeFiles.forEach((file) => {
+                const slash = file.path.lastIndexOf('/');
+                const dir = slash >= 0 ? file.path.slice(0, slash) : '.';
+                groups.set(dir, [...(groups.get(dir) ?? []), file]);
+              });
+              return [...groups.entries()].map(([dir, files]) => (
+                <div className="app-code-folder" key={dir}>
+                  {dir !== '.' && (
+                    <div className="app-code-folder-name" title={dir}>
+                      {dir}/
+                    </div>
+                  )}
+                  {files.map((file) => {
+                    const name = dir === '.' ? file.path : file.path.slice(dir.length + 1);
+                    return (
+                      <button
+                        type="button"
+                        key={file.path}
+                        role="listitem"
+                        className={`app-code-file${file.path === activeFile?.path ? ' is-active' : ''}`}
+                        onClick={() => setSelectedFile(file.path)}
+                        title={file.path}
+                      >
+                        <span className="app-code-file-path">{name}</span>
+                        <span className="app-code-file-size">{file.size} B</span>
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </code>
-        </pre>
-      </div>
+              ));
+            })()}
+          </div>
+          <div className="app-code-body">
+            {codeManifest?.orphanFiles?.length ? (
+              <div className="code-orphans" data-testid="code-orphans">
+                Not mapped to any block:{' '}
+                {codeManifest.orphanFiles.map((path) => (
+                  <code key={path}>{path}</code>
+                ))}
+              </div>
+            ) : null}
+            <div className="app-code-head">
+              <span className="code-filename">{activeFile?.path ?? 'file'}</span>
+              <button type="button" className="copy-btn" onClick={handleCopy} aria-label="Copy app code file">
+                <Icon name={copied ? 'check' : 'copy'} size={14} />
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            {focusLocations.length > 0 && (
+              <div className="app-code-locations" data-testid="app-code-locations">
+                <span className="app-code-locations-label">Block code</span>
+                {focusLocations.map((location) => (
+                  <button
+                    type="button"
+                    key={`${location.file}:${location.start}:${location.end}`}
+                    className={`app-code-location${location.file === activeFile?.path ? ' is-active' : ''}`}
+                    onClick={() => setSelectedFile(location.file)}
+                    title={location.symbol}
+                  >
+                    <code>{location.file}</code>
+                    <span>
+                      {location.start}–{location.end}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="code-scroll app-code-scroll" ref={appScrollRef}>
+              <pre className="code-pre app-code-pre" aria-label={`Generated app file ${activeFile?.path ?? ''}`}>
+                <code>
+                  {(activeFile?.content ?? '// No content returned for this file.').split('\n').map((line, index) => {
+                    const lineNumber = index + 1;
+                    const inFocus = focusLocations.some(
+                      (location) =>
+                        location.file === activeFile?.path && lineNumber >= location.start && lineNumber <= location.end,
+                    );
+                    return (
+                      <div className={`app-code-line${inFocus ? ' is-highlighted' : ''}`} key={lineNumber}>
+                        <span className="line-num" aria-hidden="true">
+                          {String(lineNumber).padStart(2, '0')}
+                        </span>
+                        <span className="line-text">{line || ' '}</span>
+                      </div>
+                    );
+                  })}
+                </code>
+              </pre>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="code-meta">
+            <div className="code-file">
+              <span className="file-dot" aria-hidden="true" />
+              <span className="code-filename">Blueprint · tessera.tsr</span>
+              <span className="code-stat">
+                {program.blocks.length} block{program.blocks.length === 1 ? '' : 's'} · {program.lines.length} lines
+              </span>
+              <span className={`code-git-status${uncommittedCount ? ' is-dirty' : ''}`}>
+                <span className={`code-git-dot${uncommittedCount ? ' is-dirty' : ''}`} aria-hidden="true" />
+                {uncommittedCount ? `${uncommittedCount} uncommitted` : 'committed'}
+              </span>
+            </div>
+            <button type="button" className="copy-btn" onClick={handleCopy} aria-label="Copy blueprint">
+              <Icon name={copied ? 'check' : 'copy'} size={14} />
+              {copied ? 'Copied' : 'Copy blueprint'}
+            </button>
+          </div>
+          <div className="code-target">
+            <span>target</span>
+            <code>{program.target}</code>
+          </div>
+          <div className="code-scroll" ref={scrollRef}>
+            <pre className="code-pre" aria-label="Program blueprint">
+              <code>
+                {program.lines.map((line, index) => {
+                  const highlighted = Boolean(line.blockId && line.blockId === selectedBlock);
+                  const status = gitStatus[index];
+                  return (
+                    <div
+                      key={`${index}-${line.text}`}
+                      className={`code-row${line.blockId ? ' has-block' : ''}${highlighted ? ' is-highlighted' : ''} is-${status}`}
+                      data-code-block={line.blockId}
+                    >
+                      <span className={`line-git ${status === 'committed' ? 'is-committed' : 'is-uncommitted'}`} aria-hidden="true" />
+                      <span className="line-num" aria-hidden="true">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <span className="line-text">{highlightLine(line.text)}</span>
+                    </div>
+                  );
+                })}
+              </code>
+            </pre>
+          </div>
+        </>
+      )}
     </div>
   );
 }
