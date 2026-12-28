@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "size": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "dataUrl": {
+      "type": "string",
+      "format": "starts_with",
+      "pattern": "^data:image\\/.*"
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 120000
+    },
+    "role": {
+      "type": "string",
+      "const": "design"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "type",
+    "size"
+  ],
+  "additionalProperties": false
+}

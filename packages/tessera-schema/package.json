@@ -1,0 +1,16 @@
+{
+  "name": "tessera-schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Draft — the Tessera block language contract: what a developer or agent may specify.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "schema:json": "node --experimental-strip-types scripts/build-json-schema.ts"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

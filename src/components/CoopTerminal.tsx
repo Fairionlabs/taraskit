@@ -1,0 +1,454 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { formatBytes } from '../lib/attachments';
+import type { CoopLine } from '../lib/coop';
+import type { CoopMetrics } from '../lib/orchestrator';
+import type { Attachment } from '../types';
+import { Icon } from './Icons';
+
+export interface CoopTerminalProps {
+  open: boolean;
+  expanded: boolean;
+  height: number;
+  busy: boolean;
+  engine: 'local' | 'scripted' | 'opencode';
+  metrics: CoopMetrics | null;
+  lines: CoopLine[];
+  attachments: Attachment[];
+  links: string[];
+  onToggleExpanded: () => void;
+  onClose: () => void;
+  onHeightChange: (height: number) => void;
+  onCommand: (input: string) => void;
+  onAddAttachments: (files: FileList) => void;
+  onRemoveAttachment: (id: string) => void;
+  onAddLink: (url: string) => void;
+  onRemoveLink: (link: string) => void;
+}
+
+const MIN_HEIGHT = 170;
+const MAX_HEIGHT = 620;
+const WIN_KEY = 'tessera:coop-window:v1';
+
+interface WinRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const URL_RE = /^(https?:\/\/\S+|[\w-]+(\.[\w-]+)+(\/\S*)?)$/i;
+
+function prefixFor(kind: CoopLine['kind']): string {
+  switch (kind) {
+    case 'input':
+      return '❯';
+    case 'thinking':
+      return '·';
+    case 'success':
+      return '✓';
+    case 'error':
+      return '✗';
+    case 'info':
+      return 'i';
+    default:
+      return ' ';
+  }
+}
+
+function defaultWin(): WinRect {
+  if (typeof window === 'undefined') return { x: 80, y: 60, w: 980, h: 620 };
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.min(1080, Math.max(420, vw - 120));
+  const h = Math.min(660, Math.max(260, vh - 120));
+  return { x: Math.round((vw - w) / 2), y: Math.round((vh - h) / 2), w, h };
+}
+
+function clampWin(win: WinRect): WinRect {
+  if (typeof window === 'undefined') return win;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const w = Math.max(420, Math.min(win.w, vw - 20));
+  const h = Math.max(260, Math.min(win.h, vh - 20));
+  const x = Math.max(-w + 200, Math.min(win.x, vw - 200));
+  const y = Math.max(0, Math.min(win.y, vh - 48));
+  return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+}
+
+function loadWin(): WinRect {
+  try {
+    const raw = window.localStorage.getItem(WIN_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<WinRect>;
+      if ([parsed.x, parsed.y, parsed.w, parsed.h].every((value) => typeof value === 'number')) {
+        return clampWin(parsed as WinRect);
+      }
+    }
+  } catch {
+    // ignore corrupt window geometry
+  }
+  return defaultWin();
+}
+
+function compactNumber(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
+  return String(Math.round(value));
+}
+
+export function CoopTerminal({
+  open,
+  expanded,
+  height,
+  busy,
+  engine,
+  metrics,
+  lines,
+  attachments,
+  links,
+  onToggleExpanded,
+  onClose,
+  onHeightChange,
+  onCommand,
+  onAddAttachments,
+  onRemoveAttachment,
+  onAddLink,
+  onRemoveLink,
+}: CoopTerminalProps) {
+  const [draft, setDraft] = useState('');
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const [win, setWin] = useState<WinRect>(() => (typeof window === 'undefined' ? defaultWin() : loadWin()));
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const body = bodyRef.current;
+    if (body) body.scrollTop = body.scrollHeight;
+  }, [lines, open]);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(WIN_KEY, JSON.stringify(win));
+    } catch {
+      // geometry persistence is best-effort
+    }
+  }, [win]);
+
+  useEffect(() => {
+    if (expanded) setWin((previous) => clampWin(previous));
+  }, [expanded]);
+
+  if (!open) return null;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || busy) return;
+    setHistory((previous) => [text, ...previous].slice(0, 40));
+    setHistoryIndex(null);
+    setDraft('');
+    onCommand(text);
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    const files = event.clipboardData.files;
+    if (files?.length) {
+      event.preventDefault();
+      onAddAttachments(files);
+      return;
+    }
+    const text = event.clipboardData.getData('text/plain').trim();
+    if (text && !text.includes('\n') && URL_RE.test(text)) {
+      event.preventDefault();
+      onAddLink(text);
+    }
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (event.dataTransfer.files?.length) {
+      onAddAttachments(event.dataTransfer.files);
+      return;
+    }
+    const text = event.dataTransfer.getData('text/plain').trim();
+    if (text && URL_RE.test(text)) onAddLink(text);
+  };
+
+  const startDockResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (expanded) return;
+    event.preventDefault();
+    dragRef.current = { startY: event.clientY, startHeight: height };
+    const onMove = (move: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+      const next = Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, drag.startHeight + (drag.startY - move.clientY)));
+      onHeightChange(next);
+    };
+    const onUp = () => {
+      dragRef.current = null;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startWindowDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!expanded) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button')) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const rect = win;
+    const onMove = (move: PointerEvent) => {
+      setWin(clampWin({ ...rect, x: rect.x + (move.clientX - startX), y: rect.y + (move.clientY - startY) }));
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const startWindowResize = (event: ReactPointerEvent<HTMLDivElement>, axis: 'x' | 'y' | 'xy') => {
+    if (!expanded) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const rect = win;
+    const onMove = (move: PointerEvent) => {
+      const dx = move.clientX - startX;
+      const dy = move.clientY - startY;
+      setWin(
+        clampWin({
+          ...rect,
+          w: axis === 'y' ? rect.w : rect.w + dx,
+          h: axis === 'x' ? rect.h : rect.h + dy,
+        }),
+      );
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'ArrowUp' && history.length) {
+      event.preventDefault();
+      const next = historyIndex === null ? 0 : Math.min(history.length - 1, historyIndex + 1);
+      setHistoryIndex(next);
+      setDraft(history[next]);
+    } else if (event.key === 'ArrowDown' && historyIndex !== null) {
+      event.preventDefault();
+      if (historyIndex === 0) {
+        setHistoryIndex(null);
+        setDraft('');
+      } else {
+        const next = historyIndex - 1;
+        setHistoryIndex(next);
+        setDraft(history[next]);
+      }
+    }
+  };
+
+  const modelLabel = metrics?.provider && metrics?.model
+    ? `${metrics.provider}/${metrics.model}`
+    : metrics?.model ?? 'opencode default';
+
+  return (
+    <section
+      className={`coop-terminal${expanded ? ' is-expanded' : ''}${busy ? ' is-busy' : ''}`}
+      style={expanded ? { left: win.x, top: win.y, width: win.w, height: win.h } : { height }}
+      aria-label="AI Co-op terminal"
+      data-testid="coop-terminal"
+      onPaste={handlePaste}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={handleDrop}
+    >
+      {!expanded && (
+        <div
+          className="coop-resize"
+          onPointerDown={startDockResize}
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize AI Co-op terminal"
+          title="Drag to resize"
+        />
+      )}
+      {expanded && (
+        <>
+          <div className="coop-win-resize coop-win-resize--e" onPointerDown={(event) => startWindowResize(event, 'x')} />
+          <div className="coop-win-resize coop-win-resize--s" onPointerDown={(event) => startWindowResize(event, 'y')} />
+          <div className="coop-win-resize coop-win-resize--se" onPointerDown={(event) => startWindowResize(event, 'xy')} />
+        </>
+      )}
+      <header className="coop-head" onPointerDown={startWindowDrag} title={expanded ? 'Drag to move the window' : undefined}>
+        <span className="coop-title">
+          <span className={`coop-dot${busy ? ' is-busy' : ''}`} aria-hidden="true" />
+          AI Co-op
+          <span
+            className="coop-engine"
+            title={
+              engine === 'local'
+                ? 'No orchestrator running — local scripted engine'
+                : engine === 'opencode'
+                  ? 'Orchestrator connected — OpenCode agent'
+                  : 'Orchestrator connected — scripted mode'
+            }
+          >
+            {engine === 'opencode' ? 'OpenCode' : engine === 'scripted' ? 'Orchestrator · scripted' : 'Local'}
+          </span>
+        </span>
+        <div className="coop-head-actions">
+          <button
+            type="button"
+            className="coop-icon-btn"
+            onClick={onToggleExpanded}
+            aria-label={expanded ? 'Dock AI Co-op to the bottom' : 'Expand AI Co-op to a window'}
+            title={expanded ? 'Dock to bottom' : 'Expand to a window'}
+          >
+            <Icon name={expanded ? 'collapse' : 'expand'} size={14} />
+          </button>
+          <button type="button" className="coop-icon-btn" onClick={onClose} aria-label="Close AI Co-op" title="Close">
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      </header>
+
+      <div className="coop-body" ref={bodyRef} role="log" aria-live="polite">
+        {lines.map((line) => (
+          <div className={`coop-line coop-line--${line.kind}`} key={line.id}>
+            <span className="coop-prefix" aria-hidden="true">
+              {prefixFor(line.kind)}
+            </span>
+            <span className="coop-text">{line.text}</span>
+          </div>
+        ))}
+      </div>
+
+      {(attachments.length > 0 || links.length > 0) && (
+        <div className="coop-context" aria-label="Co-op context">
+          {attachments.map((entry) => (
+            <span className="attach-chip" key={entry.id} title={`${entry.name} · ${formatBytes(entry.size)}`}>
+              {entry.dataUrl ? (
+                <img src={entry.dataUrl} alt="" className="attach-thumb" />
+              ) : (
+                <span className="attach-icon" aria-hidden="true">
+                  <Icon name="book" size={11} />
+                </span>
+              )}
+              <span className="attach-name">{entry.name}</span>
+              <button type="button" onClick={() => onRemoveAttachment(entry.id)} aria-label={`Remove ${entry.name}`}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+          {links.map((link) => (
+            <span className="hint-link-chip coop-link-chip" key={link}>
+              <span>{link.replace(/^https?:\/\//, '')}</span>
+              <button type="button" onClick={() => onRemoveLink(link)} aria-label={`Remove ${link} link`}>
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <form className="coop-form" onSubmit={submit}>
+        <button
+          type="button"
+          className="coop-attach"
+          onClick={() => fileRef.current?.click()}
+          aria-label="Attach files or images"
+          title="Attach files or images — or paste / drop them here"
+        >
+          <Icon name="link" size={14} />
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          accept="image/*,.pdf,.md,.txt,.csv,.json,.yaml,.yml,.toml,.html,.ts,.tsx,.js,.jsx,.py,.rb,.go,.rs,.java,.css,.scss"
+          onChange={(event) => {
+            if (event.target.files?.length) onAddAttachments(event.target.files);
+            event.target.value = '';
+          }}
+          aria-label="Upload files to AI Co-op"
+          hidden
+        />
+        <span className="coop-prompt" aria-hidden="true">
+          ❯
+        </span>
+        <input
+          ref={inputRef}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder="Type a command or ask for a change… (/help)"
+          aria-label="AI Co-op command"
+          spellCheck={false}
+          autoComplete="off"
+        />
+        <button type="submit" className="coop-send" disabled={busy || !draft.trim()} aria-label="Run command">
+          {busy ? <span className="spinner spinner--small" aria-hidden="true" /> : <Icon name="arrow-right" size={14} />}
+        </button>
+      </form>
+
+      {metrics && (
+        <div className="coop-metrics" aria-label="Session metrics">
+          <span className="coop-metric">
+            <span className="coop-metric-label">model</span>
+            {modelLabel}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">agent</span>
+            {metrics.agent}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">tokens</span>↑{compactNumber(metrics.tokensIn)} ↓{compactNumber(metrics.tokensOut)}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">cache</span>
+            {compactNumber(metrics.cacheRead)}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">cost</span>${metrics.cost.toFixed(4)}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">context</span>
+            {compactNumber(metrics.contextTokens)}
+            {metrics.contextLimit ? ` / ${compactNumber(metrics.contextLimit)} (${Math.round((metrics.contextTokens / metrics.contextLimit) * 100)}%)` : ''}
+          </span>
+          <span className="coop-metric">
+            <span className="coop-metric-label">steps</span>
+            {metrics.steps}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}

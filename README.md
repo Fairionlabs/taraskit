@@ -1,0 +1,102 @@
+# Tessera Studio
+
+A scripted prototype of **Tessera** — a programming language whose blocks are generated on the fly by an AI from a short brief, a problem statement, an audience, and a set of tuning bars.
+
+Everything runs locally and works offline by default. With no orchestrator running, the “AI” is deterministic so the prototype is testable and always looks the same for the same inputs. Optionally, start the local orchestrator to route AI Co-op and brief commits through real OpenCode agents (see **Real AI (optional)** below).
+
+## Run it
+
+```bash
+cd /home/rasha/tessera
+npm install
+npm run dev
+```
+
+Open **http://localhost:5173**. That URL always serves the latest code while the dev server is running.
+
+### Prefer a built file?
+
+```bash
+npm run build
+```
+
+- `npm run build` type-checks the app, bundles it, and then inlines everything (JS, CSS, fonts) into **`dist/index.html`**.
+- Double-click `dist/index.html` — it works straight from disk (`file://`), no server needed.
+- Double-clicking the repo’s root `index.html` also redirects to the built file when opened from disk.
+- Or serve the build with `npm run preview` and open **http://localhost:4173**.
+
+If the page looks unchanged after pulling new work, run `npm run build` again (for the file/preview route) or restart `npm run dev`.
+
+## Real AI (optional)
+
+The studio stays on the offline scripted engine unless the local orchestrator answers on `http://127.0.0.1:4317`.
+
+1. Build the MCP server (once, or after `tessera-mcp/` changes):
+   ```bash
+   cd tessera-mcp && npm install && npm run build
+   ```
+2. Start the orchestrator:
+   ```bash
+   cd orchestrator && npm install && npm run dev
+   ```
+   When the `opencode` CLI is on your PATH, the orchestrator runs in **opencode** mode and spawns `opencode run --agent tessera-coop --format json` per project workspace. Set `TESSERA_OPENCODE=off` to force scripted mode (or if OpenCode is not installed).
+3. Keep the studio running on http://localhost:5173. When the orchestrator is online, brief commits and AI Co-op prompts go to it, and OpenCode can call the 12 `tessera-mcp` contract tools (`get_project`, `update_app`, `add_block`, `validate`, `compile`, `run_tests`, `commit_snapshot`, …) via the workspace's generated `opencode.jsonc`. Each project gets a workspace at `~/.tessera/projects/<projectId>/` holding `.tessera/project.json` (the contract), `.tessera/coop-session.json` (session id, metrics, events), and a `.opencode` link to the repo agents/skill.
+
+If the orchestrator is not running, the studio falls back to its scripted engine automatically; OpenCode-only slash commands show a hint.
+
+## What’s inside
+
+| Area | What it does |
+|---|---|
+| **Project Brief** | Lives in the **Project menu**. Idea + problem + audience, a 0–5 direction-count slider, context files, and an optional **UI design** section for inspiration links and reference images. **Commit brief** (bottom of the page) triggers research automatically and compiles the best direction — there is no direction picker. After the first commit the brief is **locked**: later changes go through the AI chat and added context. |
+| **Program graph** | Built from a **per-app closure** — the minimum blocks this brief needs on one machine: Interfaces (UI for people, API for programs, MCP for agents, Messages for email), Core loop (Logic, Store), and Modifiers (Cache, Queue, Realtime, Auth, Search, Rate limit, Telemetry). The agent decides which interfaces the brief needs; API/MCP can also be added later from the palette. Input/output are **port directions**, not blocks. Click any block to inspect its components, typed ports and generated code. |
+| **New project** | Project menu → **New project** creates a fresh Tessera project and opens the Project Brief first; committing spawns the blocks and UI designs. Saved projects can be reopened from the menu. |
+| **Tuning bench** | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Pausing a drag recompiles blocks, code, architecture, data plan and telemetry. |
+| **Live stage** | Working preview of the generated app (desktop/mobile), test bench with runtime log, generated `tessera.tsr` code, production runbook. |
+| **Designs** | Four UI directions with live thumbnails, colour hints, inspiration links, and full-page desktop/mobile previews. |
+| **Config** | Lives in the **Project menu**. AI-proposed environment keys per block; add, edit, remove. Values are never stored. |
+| **Tests** | Design test cases in the Project menu, choose on-demand / every-deploy pipeline, and see tests as status-dot blocks in the graph: green passed, yellow needs a run, red failed. |
+| **Docs** | The AI writes a doc for every research pass, direction choice, retune, design switch, config/test/interface change — committed with every snapshot and used as chat context. |
+| **History** | Git-style commits written by the AI for every change. Restore any snapshot. |
+| **AI Co-op** | Header **AI Co-op** opens a terminal-style drawer (dockable bottom panel; expand to a movable/resizable window). Developer block authoring commands (`/add`, `/move`, `/role`, `/port`, `/unport`, `/remove`, `/blocks`, `/validate`, `/context`, `/commit`) + OpenCode slash commands (`/help`, `/new`, `/sessions`, `/status`, `/models [provider/model]`, `/agents [name]`, `/btw <q>`, `/init`, `/mcps`, `/skills`, `/compact`, `/copy`, `/export`, `/clear`, `/exit`; TUI-only ones are listed in `/help`). Shows the thinking stream, accepts pasted/dropped files, images and URLs, and has a metrics bar: model, agent, tokens, cache, cost, context, steps. |
+| **Attachments** | Add images/documents in the Project Brief or the chat; design reference images live in the brief’s UI design section. |
+| **Interfaces** | UI / REST API / MCP / Messages are interface blocks with in/out ports and inspectable properties. The agent infers the needed interfaces from the brief; API and MCP can also be added from the palette. |
+
+## Layout controls
+
+- The right side is UI-only: **Preview, Designs** (the stage has its own sage surface colour, distinct from the dark builder).
+- **Project menu** (top right) holds **Project Brief**, Config, Tests, Docs, History, Production plan, Open in editor, the Projects list, **New project**, Export and Reset — all standalone windows that open even when the right side is collapsed.
+- Code lives per block: select a block to inspect its generated code and ports, or use **Open in editor** for the whole project.
+- Drag the **⇔ / ⇕ grips** to resize: builder vs stage, palette width, tuning bench.
+- Double-click a grip to reset that section.
+- Double-click a section header to collapse/expand it (palette, graph, tuning bench, stage).
+- **Focus** (in the graph header) collapses everything except the program graph; press it again to bring the studio back.
+- **Full screen** on the graph header opens the program graph as an overlay.
+- The editor shows a git-style gutter: green marks committed lines, orange marks uncommitted ones.
+
+## Project layout
+
+```
+src/
+  components/   UI: workbench, stage, inspector, designs, tests, history, Co-op, Project Brief
+  data/         blocks registry (kinds, ports, modifiers), brief presets and shared config
+  lib/          closure, research, compile, strategy, designs, runtime, tests, history, projects,
+                assistant, coop, orchestrator client
+  types.ts      shared types
+orchestrator/   local Node/TS orchestrator (port 4317): per-project sessions, SSE, OpenCode mode
+tessera-mcp/    MCP server exposing the 12 contract tools to OpenCode agents
+.opencode/      Block Reference skill + Tessera OpenCode agents (researcher/architect/tuner/builder/tester/coop)
+packages/       tessera-schema Phase 0 draft contract (not imported by the app yet)
+docs/           index, project log, OpenCode integration plan
+scripts/        screenshot + exploratory Playwright scripts (dev-only)
+```
+
+`npm run build` is the quickest health check: it runs `tsc --noEmit` before bundling.
+
+## Tests
+
+```bash
+npm run test:e2e
+```
+
+Runs sixteen Playwright specs against the dev server (UI-only stage + block groups, project menu, test signals, block ports + code, double-click collapse, interfaces from palette, AI Co-op commands/authoring/natural language/attachments, attachments/config, custom test cases, new project + brief, project windows while the stage is collapsed, direction slider 0–5 + direct compile, brief UI design references). It reuses an already-running dev server on :5173 and launches system Chrome. Tests abort requests to `http://127.0.0.1:4317/**`, so they always exercise the offline scripted engine even if the orchestrator is running.

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1211" />
+    <meta
+      name="description"
+      content="Tessera — a scripted prototype of a programming language made of dynamic, AI-generated blocks."
+    />
+    <title>Tessera — dynamic blocks, live software</title>
+    <script data-dev-redirect>
+      // Opened straight from disk (file://): external ES modules and CSS are blocked by CORS.
+      // Send the visitor to the self-contained build instead. Run `npm run build` once first.
+      // (This script is stripped from the built dist/index.html by scripts/inline-build.mjs.)
+      if (window.location.protocol === 'file:') {
+        window.location.replace('./dist/index.html');
+      }
+    </script>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1211'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2' fill='%23f3efe5'/%3E%3Crect x='17' y='7' width='8' height='8' rx='2' fill='%23ff6b3d'/%3E%3Crect x='7' y='17' width='8' height='8' rx='2' fill='%23f3efe5'/%3E%3Crect x='17' y='17' width='8' height='8' rx='2' fill='%23566a64'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

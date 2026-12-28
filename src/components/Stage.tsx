@@ -1,0 +1,540 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PALETTE } from '../data/config';
+import type { DesignTheme } from '../lib/designs';
+import { buildTests, initialResults, missingLabel, type TestDef } from '../lib/tests';
+import type {
+  AppDoc,
+  AppSpec,
+  BlockKey,
+  CommitEntry,
+  CompiledProgram,
+  ConfigItem,
+  DesignHints,
+  DesignId,
+  ProjectModal,
+  Sliders,
+  StudioTab,
+  TestCase,
+  TestResult,
+  TestRunMode,
+  TestSignal,
+} from '../types';
+import { CodeView } from './CodeView';
+import { ConfigSection } from './ConfigSection';
+import { Designs } from './Designs';
+import { Docs } from './Docs';
+import { History } from './History';
+import { Icon, type IconName } from './Icons';
+import { PreviewApp } from './PreviewApp';
+import { ProjectBrief, type ProjectBriefProps } from './ProjectBrief';
+import { Runbook } from './Runbook';
+import { TestDesigner } from './TestDesigner';
+
+interface StageProps {
+  program: CompiledProgram;
+  previousProgram: CompiledProgram | null;
+  spec: AppSpec;
+  sliders: Sliders;
+  selectedOptionId: string | null;
+  selectedBlock: BlockKey | null;
+  tab: StudioTab;
+  onTabChange: (tab: StudioTab) => void;
+  projectModal: ProjectModal | null;
+  onCloseProjectModal: () => void;
+  onOpenBrief: () => void;
+  onTestSignalChange: (status: { suite: TestSignal; map: Record<string, TestSignal> }) => void;
+  isGenerating: boolean;
+  isTuning: boolean;
+  design: DesignTheme;
+  designs: DesignTheme[];
+  designId: DesignId;
+  hints: DesignHints;
+  collapsed: boolean;
+  onToggleCollapse: (collapsed: boolean) => void;
+  testCases: TestCase[];
+  testRunMode: TestRunMode;
+  docs: AppDoc[];
+  focusTestCaseId: string | null;
+  onTestRunModeChange: (mode: TestRunMode) => void;
+  onUpdateTestCase: (id: string, next: Partial<TestCase>) => void;
+  onRemoveTestCase: (id: string) => void;
+  onAddTestCase: (item: Omit<TestCase, 'id' | 'origin'>) => void;
+  onClearFocusTestCase: () => void;
+  commits: CommitEntry[];
+  commitBranch: string;
+  onRestoreCommit: (id: string) => void;
+  onManualCommit: (message: string) => void;
+  onSetBranch: (name: string) => void;
+  onCopied: () => void;
+  onSelectDesign: (id: DesignId) => void;
+  onHintsChange: (hints: DesignHints) => void;
+  onOpenFullPage: (id: DesignId, device: 'desktop' | 'mobile') => void;
+  onOpenPreviewFullPage?: (device: 'desktop' | 'mobile') => void;
+  brief: ProjectBriefProps;
+  config: {
+    items: ConfigItem[];
+    onUpdate: (id: string, next: Partial<ConfigItem>) => void;
+    onRemove: (id: string) => void;
+    onAdd: (item: Omit<ConfigItem, 'id' | 'origin' | 'edited'>) => void;
+  };
+}
+
+const TABS: { id: StudioTab; label: string; icon: IconName }[] = [
+  { id: 'preview', label: 'Preview', icon: 'play' },
+  { id: 'designs', label: 'Designs', icon: 'palette' },
+];
+
+const BLOCK_LABELS = Object.fromEntries(PALETTE.map((item) => [item.key, item.label])) as Record<BlockKey, string>;
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+function slugify(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 28) || 'preview'
+  );
+}
+
+export function Stage({
+  program,
+  previousProgram,
+  spec,
+  sliders,
+  selectedOptionId,
+  selectedBlock,
+  tab,
+  onTabChange,
+  projectModal,
+  onCloseProjectModal,
+  onOpenBrief,
+  onTestSignalChange,
+  isGenerating,
+  isTuning,
+  design,
+  designs,
+  designId,
+  hints,
+  collapsed,
+  onToggleCollapse,
+  testCases,
+  testRunMode,
+  docs,
+  focusTestCaseId,
+  onTestRunModeChange,
+  onUpdateTestCase,
+  onRemoveTestCase,
+  onAddTestCase,
+  onClearFocusTestCase,
+  commits,
+  commitBranch,
+  onRestoreCommit,
+  onManualCommit,
+  onSetBranch,
+  onCopied,
+  onSelectDesign,
+  onHintsChange,
+  onOpenFullPage,
+  onOpenPreviewFullPage,
+  brief,
+  config,
+}: StageProps) {
+  const [mobile, setMobile] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches,
+  );
+  const [running, setRunning] = useState(false);
+  const [lastRunRevision, setLastRunRevision] = useState<number | null>(null);
+  const runToken = useRef(0);
+
+  const present = useMemo(() => new Set(program.blocks.map((block) => block.id)), [program]);
+  const tests = useMemo<TestDef[]>(() => {
+    const enabledCases = new Set(testCases.filter((entry) => entry.enabled).map((entry) => entry.id));
+    const auto = buildTests(spec, program).filter((test) => {
+      const caseId = test.id === 'capacity' || test.id === 'reference' ? 'case-capacity' : `case-${test.id}`;
+      return enabledCases.has(caseId);
+    });
+    const custom: TestDef[] = testCases
+      .filter((entry) => entry.origin === 'custom' && entry.enabled)
+      .map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        requires: entry.target === 'program' ? [] : [entry.target],
+        run: () => {
+          if (!entry.expectation.trim()) throw new Error('This test has no expectation written yet.');
+        },
+      }));
+    return [...auto, ...custom];
+  }, [spec, program, testCases]);
+
+  const [results, setResults] = useState<TestResult[]>(() => initialResults(tests));
+
+  const statusMap = useMemo<Record<string, TestSignal>>(() => {
+    const stale = lastRunRevision === null || lastRunRevision !== program.revision;
+    const resultById = new Map(results.map((result) => [result.id, result.status]));
+    const map: Record<string, TestSignal> = {};
+    testCases.forEach((entry) => {
+      const resultId =
+        entry.origin === 'custom'
+          ? entry.id
+          : entry.id === 'case-capacity'
+            ? (resultById.has('capacity') ? 'capacity' : 'reference')
+            : entry.id.replace('case-', '');
+      const status = resultById.get(resultId);
+      map[entry.id] = stale || status === 'skipped' || status === undefined ? 'stale' : status === 'pass' ? 'pass' : 'fail';
+    });
+    return map;
+  }, [lastRunRevision, program.revision, results, testCases]);
+
+  // A new revision means new blocks, so old test results no longer apply.
+  useEffect(() => {
+    runToken.current += 1;
+    setRunning(false);
+    setResults(initialResults(tests));
+  }, [program, tests]);
+
+  const runTests = async () => {
+    if (running) return;
+    const token = (runToken.current += 1);
+    setRunning(true);
+    const presentSet = new Set(program.blocks.map((block) => block.id));
+    let next: TestResult[] = tests.map((test) => ({
+      id: test.id,
+      label: test.label,
+      status: 'idle',
+      detail: '',
+    }));
+    setResults(next);
+    let passed = 0;
+    let failed = 0;
+    let skipped = 0;
+
+    for (let index = 0; index < tests.length; index += 1) {
+      if (runToken.current !== token) return;
+      const test = tests[index];
+      const missing = missingLabel(test.requires, presentSet, BLOCK_LABELS);
+      if (missing) {
+        next = next.map((result, i) => (i === index ? { ...result, status: 'skipped', detail: missing } : result));
+        setResults(next);
+        skipped += 1;
+        await wait(110);
+        continue;
+      }
+
+      next = next.map((result, i) => (i === index ? { ...result, status: 'running', detail: 'Running…' } : result));
+      setResults(next);
+      await wait(190);
+      if (runToken.current !== token) return;
+
+      const started = performance.now();
+      try {
+        test.run();
+        const ms = Math.max(1, Math.round(performance.now() - started));
+        next = next.map((result, i) =>
+          i === index ? { ...result, status: 'pass', detail: `Passed in ${ms} ms.`, duration: ms } : result,
+        );
+        passed += 1;
+      } catch (error) {
+        const ms = Math.max(1, Math.round(performance.now() - started));
+        const message = error instanceof Error ? error.message : 'Assertion failed';
+        next = next.map((result, i) =>
+          i === index ? { ...result, status: 'fail', detail: message, duration: ms } : result,
+        );
+        failed += 1;
+      }
+      setResults(next);
+      await wait(70);
+    }
+
+    if (runToken.current !== token) return;
+    setRunning(false);
+    setLastRunRevision(program.revision);
+    void passed;
+    void failed;
+    void skipped;
+  };
+
+  // “Every deploy” pipeline: a deploy is any compile that bumps the program revision.
+  useEffect(() => {
+    if (testRunMode !== 'deploy' && testRunMode !== 'both') return undefined;
+    const timer = window.setTimeout(() => {
+      void runTests();
+    }, 500);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [program.revision, testRunMode]);
+
+  // Report suite + per-case status up to the app shell (project menu, graph dots).
+  useEffect(() => {
+    const stale = lastRunRevision === null || lastRunRevision !== program.revision;
+    const resultById = new Map(results.map((result) => [result.id, result.status]));
+    const map: Record<string, TestSignal> = {};
+    testCases.forEach((entry) => {
+      const resultId =
+        entry.origin === 'custom'
+          ? entry.id
+          : entry.id === 'case-capacity'
+            ? (resultById.has('capacity') ? 'capacity' : 'reference')
+            : entry.id.replace('case-', '');
+      const status = stale ? undefined : resultById.get(resultId);
+      map[entry.id] = status === 'pass' ? 'pass' : status === 'fail' ? 'fail' : 'stale';
+    });
+    const suite: TestSignal = stale
+      ? 'stale'
+      : results.some((result) => result.status === 'fail')
+        ? 'fail'
+        : results.length && results.every((result) => result.status === 'pass')
+          ? 'pass'
+          : 'stale';
+    onTestSignalChange({ suite, map });
+  }, [results, testCases, program.revision, lastRunRevision, onTestSignalChange]);
+
+  const isDraft = selectedOptionId === null;
+  const status = isGenerating
+    ? { tone: 'working', label: 'Researching…' }
+    : isTuning
+      ? { tone: 'working', label: 'Retuning…' }
+      : isDraft
+        ? { tone: 'waiting', label: 'Draft' }
+        : { tone: 'live', label: 'Live' };
+
+  const slug = slugify(spec.title);
+
+  // Project-menu windows are standalone overlays: they must open even when the
+  // right-side stage is collapsed.
+  const projectModalView = projectModal && (
+    <div className="project-modal" role="dialog" aria-modal="true" aria-label="Project view">
+      <div className="project-modal-card">
+        <header className="project-modal-head">
+          <h3>
+            {projectModal === 'brief'
+              ? 'Project Brief'
+              : projectModal === 'config'
+                ? 'Config'
+                : projectModal === 'tests'
+                  ? 'Tests'
+                  : projectModal === 'docs'
+                    ? 'Docs'
+                    : projectModal === 'history'
+                      ? 'History'
+                      : projectModal === 'runbook'
+                        ? 'Production plan'
+                        : 'Project editor'}
+          </h3>
+          <button type="button" className="icon-btn" onClick={onCloseProjectModal} aria-label="Close project view">
+            <Icon name="x" size={16} />
+          </button>
+        </header>
+        <div className="project-modal-body">
+          {projectModal === 'brief' && <ProjectBrief {...brief} />}
+          {projectModal === 'config' && (
+            <ConfigSection
+              items={config.items}
+              onUpdate={config.onUpdate}
+              onRemove={config.onRemove}
+              onAdd={config.onAdd}
+            />
+          )}
+          {projectModal === 'tests' && (
+            <TestDesigner
+              cases={testCases}
+              blocks={program.blocks}
+              runMode={testRunMode}
+              running={running}
+              statusMap={statusMap}
+              focusCaseId={focusTestCaseId}
+              onRunModeChange={onTestRunModeChange}
+              onUpdateCase={onUpdateTestCase}
+              onRemoveCase={onRemoveTestCase}
+              onAddCase={onAddTestCase}
+              onRunTests={() => void runTests()}
+              onClearFocus={onClearFocusTestCase}
+            />
+          )}
+          {projectModal === 'docs' && <Docs docs={docs} />}
+          {projectModal === 'history' && (
+            <History
+              commits={commits}
+              branch={commitBranch}
+              onRestore={onRestoreCommit}
+              onCommit={onManualCommit}
+              onSetBranch={onSetBranch}
+            />
+          )}
+          {projectModal === 'runbook' && <Runbook program={program} />}
+          {projectModal === 'editor' && (
+            <CodeView
+              program={program}
+              previousProgram={previousProgram}
+              selectedBlock={selectedBlock}
+              onCopied={onCopied}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  if (collapsed) {
+    return (
+      <section className="stage stage--collapsed" aria-label="Live stage (collapsed)">
+        <button
+          type="button"
+          className="stage-collapsed-expand"
+          onClick={() => onToggleCollapse(false)}
+          aria-label="Expand the live stage"
+          title="Expand the live stage"
+        >
+          <Icon name="chevron-left" size={16} />
+        </button>
+        <span className="stage-collapsed-label">Live stage</span>
+        <span className={`status-dot${status.tone === 'live' ? ' status-dot--live' : ''}`} aria-hidden="true" />
+        {projectModalView}
+      </section>
+    );
+  }
+
+  return (
+    <section className="stage" aria-label="Live stage">
+      <div
+        className="stage-bar"
+        onDoubleClick={(event) => {
+          const target = event.target as HTMLElement;
+          if (target.closest('button, select, input, .stage-tab')) return;
+          onToggleCollapse(true);
+        }}
+        title="Double-click to collapse the live stage"
+      >
+        <div className="stage-tabs" role="tablist" aria-label="Stage views">
+          {TABS.map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`stage-tab-${item.id}`}
+                aria-selected={active}
+                aria-controls={`stage-panel-${item.id}`}
+                tabIndex={active ? 0 : -1}
+                className={`stage-tab${active ? ' is-active' : ''}`}
+                onClick={() => onTabChange(item.id)}
+                data-tab={item.id}
+              >
+                <Icon name={item.icon} size={14} />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="stage-bar-actions">
+          <div className={`stage-status is-${status.tone}`} role="status" aria-live="polite">
+            {status.tone === 'working' ? (
+              <span className="spinner spinner--small" aria-hidden="true" />
+            ) : (
+              <span className={`status-dot${status.tone === 'live' ? ' status-dot--live' : ''}`} aria-hidden="true" />
+            )}
+            <span>{status.label}</span>
+            {status.tone === 'live' && <span className="stage-rev">rev {program.revision}</span>}
+          </div>
+        </div>
+      </div>
+
+      <div
+        className="stage-panel"
+        role="tabpanel"
+        id={`stage-panel-${tab}`}
+        aria-labelledby={`stage-tab-${tab}`}
+      >
+        {tab === 'preview' && (
+          <div className="preview-panel">
+            {isDraft && !isGenerating && (
+              <div className="stale-banner">
+                <Icon name="compass" size={15} />
+                <span>You’re viewing the previous program.</span>
+                <button type="button" onClick={onOpenBrief}>
+                  Open Project Brief
+                </button>
+              </div>
+            )}
+            <div className={`browser-frame${mobile ? ' is-mobile' : ''}`}>
+              <div className="browser-bar">
+                <div className="browser-dots" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <div className="browser-url" title={`${slug}.tessera.app`}>
+                  <Icon name="lock" size={10} />
+                  <span>{slug}.tessera.app</span>
+                </div>
+                <div className="browser-tools">
+                  <div className="device-toggle" role="group" aria-label="Preview size">
+                    <button
+                      type="button"
+                      className={!mobile ? 'is-active' : ''}
+                      aria-pressed={!mobile}
+                      aria-label="Desktop preview"
+                      title="Desktop preview"
+                      onClick={() => setMobile(false)}
+                    >
+                      <Icon name="desktop" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className={mobile ? 'is-active' : ''}
+                      aria-pressed={mobile}
+                      aria-label="Mobile preview"
+                      title="Mobile preview"
+                      onClick={() => setMobile(true)}
+                    >
+                      <Icon name="phone" size={14} />
+                    </button>
+                  </div>
+                  {onOpenPreviewFullPage && (
+                    <button
+                      type="button"
+                      className="browser-expand"
+                      onClick={() => onOpenPreviewFullPage(mobile ? 'mobile' : 'desktop')}
+                      aria-label="Open this design as a full-page preview"
+                      title="Open full-page preview"
+                    >
+                      <Icon name="expand" size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="browser-body">
+                <PreviewApp
+                  key={`${program.revision}-${spec.title}`}
+                  spec={spec}
+                  design={design}
+                  sliders={sliders}
+                  present={present}
+                  onEvent={() => undefined}
+                  mobile={mobile}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'designs' && (
+          <Designs
+            spec={spec}
+            designs={designs}
+            designId={designId}
+            hints={hints}
+            onSelectDesign={onSelectDesign}
+            onHintsChange={onHintsChange}
+            onOpenFullPage={onOpenFullPage}
+          />
+        )}
+      </div>
+
+      {projectModalView}
+    </section>
+  );
+}

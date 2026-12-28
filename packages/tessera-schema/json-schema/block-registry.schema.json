@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 48,
+        "pattern": "^[a-z][a-z0-9-]*$"
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "interface",
+          "processor",
+          "store",
+          "modifier"
+        ]
+      },
+      "group": {
+        "type": "string",
+        "enum": [
+          "interfaces",
+          "loop",
+          "modifiers"
+        ]
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 24
+      },
+      "hint": {
+        "type": "string",
+        "maxLength": 120
+      },
+      "audience": {
+        "type": "string",
+        "enum": [
+          "human",
+          "program",
+          "agent",
+          "message"
+        ]
+      },
+      "channel": {
+        "type": "string",
+        "maxLength": 24
+      },
+      "ports": {
+        "minItems": 1,
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "in",
+                "out"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "boundary": {
+              "type": "string",
+              "enum": [
+                "internal",
+                "external"
+              ]
+            },
+            "audience": {
+              "type": "string",
+              "enum": [
+                "human",
+                "program",
+                "agent",
+                "message"
+              ]
+            },
+            "channel": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            }
+          },
+          "required": [
+            "name",
+            "direction",
+            "type",
+            "boundary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "key",
+      "kind",
+      "group",
+      "label",
+      "hint",
+      "ports"
+    ],
+    "additionalProperties": false
+  }
+}
