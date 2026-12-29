@@ -8,6 +8,7 @@ import { BlockKeySchema, LEGACY_SCHEMA_VERSIONS, SCHEMA_VERSION } from './primit
    -------------------------------------------------------------------------- */
 
 export const BriefSchema = z.object({
+  name: z.string().max(60).optional(),
   idea: z.string().min(1).max(280),
   problem: z.string().max(260),
   audience: z.string().max(140),

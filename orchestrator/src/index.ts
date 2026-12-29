@@ -326,8 +326,8 @@ function ensureWorkspace(session: ProjectSession) {
         '`TESSERA_PROJECT_FILE` pointing at `.tessera/project.json`.',
         '',
         'Tools: get_project, get_spec, get_changes, update_app, set_model, set_tests, set_design_directions,',
-        'list_blocks, add_block, update_block, add_modifier, remove_block, connect_blocks,',
-        'add_constraint, set_runtime, validate, compile, run_tests, commit_snapshot.',
+        'list_blocks, add_block, update_block, add_modifier, remove_block, connect_blocks, remove_connection,',
+        'add_constraint, remove_constraint, set_runtime, validate, compile, run_tests, commit_snapshot.',
         '',
         '## Process',
         '',
@@ -4035,15 +4035,18 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === '/api/projects' && req.method === 'POST') {
       const body = await readBody(req);
-      const name = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : 'Untitled project';
+      const providedName = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : '';
       const projectId =
         typeof body?.projectId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(body.projectId)
           ? body.projectId
           : `proj-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`;
+      const name = providedName || projectId;
       const session = sessionFor(projectId);
       ensureWorkspace(session);
       const contract = body?.contract && typeof body.contract === 'object' ? body.contract : defaultContract(name);
+      if (contract.app && typeof contract.app === 'object' && !body?.contract) contract.app.title = name;
       if (contract.brief && typeof contract.brief === 'object') {
+        contract.brief.name = name;
         if (typeof body?.idea === 'string' && body.idea.trim()) contract.brief.idea = body.idea.trim().slice(0, 280);
         if (typeof body?.problem === 'string') contract.brief.problem = body.problem.trim().slice(0, 260);
         if (typeof body?.audience === 'string') contract.brief.audience = body.audience.trim().slice(0, 140);
@@ -4052,6 +4055,7 @@ const server = createServer(async (req, res) => {
       sendJson(res, 200, {
         ok: true,
         projectId,
+        title: name,
         workspaceDir: session.workspaceDir,
         contractFile: contractPath(session),
         mcpConfigPath: join(session.workspaceDir, '.mcp.json'),

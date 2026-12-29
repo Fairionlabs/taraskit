@@ -17,7 +17,7 @@ const BASE = process.env.TESSERA_ORCHESTRATOR_URL ?? 'http://127.0.0.1:4317';
 function usage() {
   console.log(`Tessera CLI
 
-  tessera new "<name>" [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]   create a workspace project
+  tessera new [name] [--name "App name"] [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]   create a workspace project (name optional; defaults to project id)
   tessera list                                                              list workspace projects
   tessera code [projectId] [--no-wait]                                      scaffold the whole app (builder agent)
 
@@ -80,7 +80,8 @@ async function cmdNew(args) {
       process.exit(1);
     }
   }
-  const name = positional.join(' ').trim() || String(brief.name ?? brief.title ?? '').trim() || 'Untitled project';
+  const name =
+    argValue(args, '--name')?.trim() || positional.join(' ').trim() || String(brief.name ?? brief.title ?? '').trim();
   const idea = argValue(args, '--idea') ?? brief.idea;
   const problem = argValue(args, '--problem') ?? brief.problem;
   const audience = argValue(args, '--audience') ?? brief.audience;
@@ -89,7 +90,7 @@ async function cmdNew(args) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, idea, problem, audience }),
   });
-  console.log(`Created project ${result.projectId} — ${name}`);
+  console.log(`Created project ${result.projectId} — ${result.title || name || result.projectId}`);
   console.log(`Workspace: ${result.workspaceDir}`);
   console.log('');
   console.log('Next:');

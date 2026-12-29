@@ -351,7 +351,8 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await expect(page.locator('.block-card')).toHaveCount(4, { timeout: 10_000 });
   await expect(page.locator('.stage-tab.is-active')).toContainText('Preview');
   await expect(page.locator('.stage-tab', { hasText: 'Designs' })).toBeVisible();
-  await expect(page.locator('.topbar-project .project-name')).toHaveText('Kiln & Co.');
+  // Without an app name, the project falls back to its generated project ID.
+  await expect(page.locator('.topbar-project .project-name')).toHaveText(/^proj-/);
 
   // New projects start with no generic tests — the Test menu shows an empty state.
   await openProject(page, 'Tests');
@@ -412,7 +413,7 @@ test('direction count is a 0–5 slider and 0 compiles straight from the brief',
   await page.locator('.brief-commit-btn').click();
   await expect(page.locator('.project-modal')).toHaveCount(0);
   await expect(page.locator('.block-card')).toHaveCount(4, { timeout: 10_000 });
-  await expect(page.locator('.topbar-project .project-name')).toHaveText('Kiln & Co.');
+  await expect(page.locator('.topbar-project .project-name')).toHaveText(/^proj-/);
 
   await openProject(page, 'Project Brief');
   await expect(page.locator('.brief-locked-note')).toBeVisible();
@@ -421,6 +422,22 @@ test('direction count is a 0–5 slider and 0 compiles straight from the brief',
   await openProject(page, 'History');
   await expect(page.locator('.history-row').first()).toContainText('Brief committed');
   await closeProject(page);
+});
+
+test('optional app name on a new project becomes the project name', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'New project' }).click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
+  await page.locator('[data-testid="brief-app-name"]').fill('Twist Tac Toe');
+  await page.locator('.brief-field--idea textarea').fill('Tic tac toe with twist modes');
+  await page.locator('.brief-commit-btn').click();
+  await expect(page.locator('.project-modal')).toHaveCount(0);
+  await expect(page.locator('.block-card')).toHaveCount(4, { timeout: 10_000 });
+  await expect(page.locator('.topbar-project .project-name')).toHaveText('Twist Tac Toe');
+  await page.locator('.project-switch-btn').click();
+  await expect(page.locator('.project-menu-project', { hasText: 'Twist Tac Toe' })).toBeVisible();
+  await expect(page.locator('.project-menu-project', { hasText: 'Twist Tac Toe' })).toContainText('current');
 });
 
 test('brief UI design section accepts inspiration links and reference images', async ({ page }) => {

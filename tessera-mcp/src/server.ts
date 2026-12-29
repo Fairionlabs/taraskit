@@ -464,6 +464,72 @@ server.registerTool(
 );
 
 server.registerTool(
+  'remove_connection',
+  {
+    title: 'Remove connection',
+    description:
+      'Remove explicit connections between blocks. Pass from and/or to ("block" or "block.port"; a bare block matches any port on that block), or all: true to clear every connection. Written to blocks.connections.',
+    inputSchema: {
+      from: z.string().min(1).optional(),
+      to: z.string().min(1).optional(),
+      all: z.boolean().optional(),
+    },
+  },
+  async ({ from, to, all }) => {
+    try {
+      if (!all && !from && !to) return fail('Provide from, to, or all: true');
+      const project = readRaw();
+      const rootOf = (endpoint: string): string => endpoint.split('.')[0] ?? endpoint;
+      const matches = (endpoint: string, filter: string | undefined): boolean => {
+        if (!filter) return true;
+        return filter.includes('.') ? endpoint === filter : rootOf(endpoint) === filter;
+      };
+      const before = project.blocks.connections ?? [];
+      const connections = all
+        ? []
+        : before.filter((entry) => !(matches(entry.from, from) && matches(entry.to, to)));
+      const removed = before.length - connections.length;
+      if (connections.length) project.blocks.connections = connections;
+      else delete project.blocks.connections;
+      writeRaw(project);
+      return ok({ ok: true, removed, connections });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'remove_constraint',
+  {
+    title: 'Remove system constraint',
+    description:
+      'Remove a system-level constraint by exact text, or pass all: true to clear every constraint. Written to blocks.constraints.',
+    inputSchema: {
+      text: z.string().min(1).optional(),
+      all: z.boolean().optional(),
+    },
+  },
+  async ({ text, all }) => {
+    try {
+      if (!all && !text) return fail('Provide text or all: true');
+      const project = readRaw();
+      const before = project.blocks.constraints ?? [];
+      const constraints = all
+        ? []
+        : before.filter((entry) => entry.trim() !== (text ?? '').trim());
+      const removed = before.length - constraints.length;
+      if (constraints.length) project.blocks.constraints = constraints;
+      else delete project.blocks.constraints;
+      writeRaw(project);
+      return ok({ ok: true, removed, constraints });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
   'add_constraint',
   {
     title: 'Add system constraint',

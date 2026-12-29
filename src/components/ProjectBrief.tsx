@@ -9,6 +9,7 @@ import { Icon } from './Icons';
 const MAX_LINKS = 5;
 
 export interface ProjectBriefProps {
+  name: string;
   idea: string;
   problem: string;
   audience: string;
@@ -20,6 +21,7 @@ export interface ProjectBriefProps {
   onAddAttachments: (files: FileList) => void;
   onAddDesignImages: (files: FileList) => void;
   onRemoveAttachment: (id: string) => void;
+  onNameChange: (value: string) => void;
   onIdeaChange: (value: string) => void;
   onProblemChange: (value: string) => void;
   onAudienceChange: (value: string) => void;
@@ -30,6 +32,7 @@ export interface ProjectBriefProps {
 }
 
 export function ProjectBrief({
+  name,
   idea,
   problem,
   audience,
@@ -41,6 +44,7 @@ export function ProjectBrief({
   onAddAttachments,
   onAddDesignImages,
   onRemoveAttachment,
+  onNameChange,
   onIdeaChange,
   onProblemChange,
   onAudienceChange,
@@ -91,6 +95,19 @@ export function ProjectBrief({
   return (
     <div className={`brief-page${locked ? ' is-locked' : ''}`} data-testid="project-brief">
       <section className="brief-page-section" aria-label="Brief">
+        <label className="brief-name-field">
+          <span className="field-caption">App name · optional</span>
+          <input
+            type="text"
+            value={name}
+            onChange={(event) => onNameChange(event.target.value)}
+            readOnly={locked}
+            maxLength={60}
+            placeholder="Name this app — leave blank to use the project ID"
+            spellCheck={false}
+            data-testid="brief-app-name"
+          />
+        </label>
         <div className="brief-grid">
           <label className="brief-field brief-field--idea">
             <span className="field-caption">What should it do?</span>

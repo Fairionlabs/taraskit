@@ -135,7 +135,7 @@ AI Co-op command line (in the studio) creates these:
 /blocks · /validate · /context · /commit [message] · /clear · /help
 ```
 
-MCP equivalents: `add_block` (system fields), `connect_blocks`, `add_constraint`,
+MCP equivalents: `add_block` (system fields), `connect_blocks`, `remove_connection`, `add_constraint`, `remove_constraint`,
 `set_runtime`, `update_block`, `remove_block`, `validate`, `compile`.
 
 **Code ownership rule:** every code file belongs to a block in `app/code-map.json`.

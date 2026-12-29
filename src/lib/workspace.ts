@@ -59,6 +59,12 @@ export function snapshotFromContract(projectId: string, raw: unknown): ProjectSn
   const optionCount = Number.isInteger(count) ? Math.max(0, Math.min(5, count)) : 3;
   const runMode: TestRunMode =
     contract.tests?.runMode === 'deploy' || contract.tests?.runMode === 'both' ? contract.tests.runMode : 'demand';
+  const contractTitle =
+    typeof brief?.name === 'string' && brief.name.trim()
+      ? brief.name.trim()
+      : typeof app.title === 'string' && app.title.trim()
+        ? app.title.trim()
+        : projectId;
   return {
     v: 1,
     projectId,
@@ -68,7 +74,7 @@ export function snapshotFromContract(projectId: string, raw: unknown): ProjectSn
     optionCount,
     selectedOptionId: 'coop',
     compiledIdea: String(brief?.idea ?? ''),
-    spec: app,
+    spec: { ...app, title: contractTitle },
     designId: normalizeDesignId(contract.design?.designId, pool),
     hints: normalizeHints(contract.design?.hints),
     designDirections: directions,

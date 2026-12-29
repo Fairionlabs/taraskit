@@ -268,7 +268,7 @@ function defaultState(): InitialState {
 function blankState(): InitialState {
   const research = runResearch('', '', '', DEFAULT_OPTION_COUNT);
   const first = research.options[0];
-  const spec: AppSpec = { ...first.spec, title: 'Untitled project', tags: ['new', 'draft'] };
+  const spec: AppSpec = { ...first.spec, title: '', tags: ['new', 'draft'] };
   const sliders: Sliders = { ...DEFAULT_SLIDERS };
   const optional = withManualBoosters(autoOptional(spec, sliders), []);
   const program = compileProgram(spec, research.idea, sliders, optional, [], 1, Date.now());
@@ -916,7 +916,7 @@ export default function App() {
           if (!snapshot) continue;
           next = upsertProject(next, {
             id: item.projectId,
-            title: snapshot.spec.title || item.title || 'Untitled project',
+            title: snapshot.spec.title || item.title || item.projectId,
             updatedAt: item.updatedAt ?? Date.now(),
             snapshot,
             history: [],
@@ -957,17 +957,17 @@ export default function App() {
     if (history.length > 0) return;
     const snapshot = buildSnapshot();
     const entry: CommitEntry = {
-      id: makeCommitId(`Initial commit: ${spec.title}`, Date.now()),
+      id: makeCommitId(`Initial commit: ${spec.title || projectId}`, Date.now()),
       parent: null,
       branch: branchRef.current,
-      message: `Initial commit: ${spec.title}`,
+      message: `Initial commit: ${spec.title || projectId}`,
       time: Date.now(),
       author: 'Tessera AI',
       changes: ['initial program'],
       snapshot,
     };
     setHistory([entry]);
-  }, [history, buildSnapshot, spec.title]);
+  }, [history, buildSnapshot, spec.title, projectId]);
 
   const clearGenerateTimer = useCallback(() => {
     if (generateTimer.current !== null) {
@@ -1021,7 +1021,7 @@ export default function App() {
     setProjects((previous) => {
       const next = upsertProject(previous, {
         id: projectId,
-        title: spec.title || 'Untitled project',
+        title: spec.title || projectId,
         updatedAt: Date.now(),
         snapshot,
         history,
@@ -1768,7 +1768,7 @@ export default function App() {
     });
     return {
       schemaVersion: '0.2.0',
-      brief: { idea, problem, audience, directionCount: optionCount },
+      brief: { name: spec.title || projectId, idea, problem, audience, directionCount: optionCount },
       app: spec,
       blocks: {
         custom: customBlocks,
@@ -1802,6 +1802,7 @@ export default function App() {
       },
     };
   }, [
+    projectId,
     idea,
     problem,
     audience,
@@ -1837,7 +1838,7 @@ export default function App() {
   const applyContract = useCallback(
     (raw: unknown, command: string) => {
       const contract = raw as {
-        brief?: { idea?: string; problem?: string; audience?: string; directionCount?: number };
+        brief?: { name?: string; idea?: string; problem?: string; audience?: string; directionCount?: number };
         app?: AppSpec;
         blocks?: {
           custom?: CustomBlock[];
@@ -1862,7 +1863,10 @@ export default function App() {
       const nextProblem = nextBrief.problem ?? problem;
       const nextAudience = nextBrief.audience ?? audience;
       const nextCount = typeof nextBrief.directionCount === 'number' ? nextBrief.directionCount : optionCount;
-      const nextSpec = contract.app;
+      const nextSpec =
+        typeof nextBrief.name === 'string' && nextBrief.name.trim()
+          ? { ...contract.app, title: nextBrief.name.trim() }
+          : contract.app;
       const nextEnabled: OptionalMap = {};
       Object.entries(contract.blocks?.enabled ?? {}).forEach(([key, entry]) => {
         if (entry) nextEnabled[key] = { source: entry.source === 'auto' ? 'auto' : 'manual' };
@@ -1870,8 +1874,10 @@ export default function App() {
       const nextCustom = contract.blocks?.custom ?? customBlocks;
       const nextOverrides = contract.blocks?.overrides ?? blockOverrides;
       const nextRemoved = contract.blocks?.removed ?? removedCore;
-      const nextConnections = contract.blocks?.connections ?? connections;
-      const nextConstraints = contract.blocks?.constraints ?? constraints;
+      const nextConnections = Array.isArray(contract.blocks?.connections) ? contract.blocks.connections : [];
+      const nextConstraints = Array.isArray(contract.blocks?.constraints)
+        ? contract.blocks.constraints.filter((entry): entry is string => typeof entry === 'string')
+        : [];
       const nextModel = contract.blocks?.model !== undefined ? normalizeModel(contract.blocks.model) : model;
       const nextSliders = contract.tuning ?? committedSliders;
       const nextHints = contract.design?.hints ?? hints;
@@ -2292,6 +2298,7 @@ export default function App() {
         return;
       }
       if (isGenerating || setupStatus === 'working') return;
+      const resolvedName = spec.title.trim() || projectId;
 
       const runLocalBriefCommit = () => {
         clearGenerateTimer();
@@ -2319,9 +2326,10 @@ export default function App() {
           const nextCustom = inferred?.blocks ?? [];
           const nextConnections = inferred?.connections ?? [];
           const nextConstraints = inferred?.constraints ?? [];
+          const namedSpec = { ...option.spec, title: resolvedName };
           setSelectedOptionId(option.id);
           setCompiledIdea(next.idea);
-          setSpec(option.spec);
+          setSpec(namedSpec);
           setDesignId('workbench');
           setDesignDirections([]);
           setDocs(nextDocs);
@@ -2351,7 +2359,7 @@ export default function App() {
               setupStatus: 'ready',
               selectedOptionId: option.id,
               compiledIdea: next.idea,
-              spec: option.spec,
+              spec: namedSpec,
               designId: 'workbench',
               designDirections: [],
               optional: nextOptional,
@@ -2415,7 +2423,7 @@ export default function App() {
           previous,
         );
         const command =
-          'The brief is confirmed. Set up this project from scratch for this brief: replace the draft placeholder app (remove the draft tag) by filling the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Finally write the project’s tests with set_tests: 4–10 concrete test cases specific to this brief and model (entities/fields, key flows, role rules, validation, jobs/integrations) with clear expectations and targets — no generic boilerplate; every project is unique. Tests start empty and are part of the blueprint. Keep app/ code aligned in place — never delete it or rebuild from scratch.';
+          `The app name is "${resolvedName}" — keep app.title exactly that. The brief is confirmed. Set up this project from scratch for this brief: replace the draft placeholder app (remove the draft tag) by filling the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Finally write the project’s tests with set_tests: 4–10 concrete test cases specific to this brief and model (entities/fields, key flows, role rules, validation, jobs/integrations) with clear expectations and targets — no generic boilerplate; every project is unique. Tests start empty and are part of the blueprint. Keep app/ code aligned in place — never delete it or rebuild from scratch.`;
         coopLastCommandRef.current = command;
         coopBusyRef.current = true;
         setCoopBusy(true);
@@ -2423,7 +2431,14 @@ export default function App() {
         const baseContract = buildContract();
         const contract = {
           ...baseContract,
-          brief: { idea: trimmedIdea, problem: nextProblem, audience: nextAudience, directionCount: optionCount },
+          brief: {
+            name: resolvedName,
+            idea: trimmedIdea,
+            problem: nextProblem,
+            audience: nextAudience,
+            directionCount: optionCount,
+          },
+          app: { ...baseContract.app, title: resolvedName },
           blocks: {
             ...baseContract.blocks,
             custom: [],
@@ -3361,7 +3376,7 @@ export default function App() {
   return (
     <div className="app-shell app-shell--3001">
       <Header
-        title={spec.title}
+        title={spec.title || projectId}
         revision={revision}
         branch={commitBranch}
         testStatus={testStatus.suite}
@@ -3646,6 +3661,7 @@ export default function App() {
             onOpenProject={openProject}
             onRemoveProject={(id) => void removeProject(id)}
             brief={{
+              name: spec.title,
               idea,
               problem,
               audience,
@@ -3657,6 +3673,7 @@ export default function App() {
               onAddAttachments: (files) => void addAttachments(files),
               onAddDesignImages: (files) => void addAttachments(files, 'design'),
               onRemoveAttachment: removeAttachment,
+              onNameChange: (value) => setSpec((previous) => ({ ...previous, title: value })),
               onIdeaChange: setIdea,
               onProblemChange: setProblem,
               onAudienceChange: setAudience,

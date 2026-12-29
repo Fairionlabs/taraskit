@@ -412,6 +412,49 @@ button:disabled {
   margin-bottom: 7px;
 }
 
+.brief-name-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 8px 10px 7px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.brief-name-field:hover {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.brief-name-field:focus-within {
+  border-color: rgba(255, 107, 61, 0.75);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: 0 0 0 3px rgba(255, 107, 61, 0.12);
+}
+
+.brief-name-field input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #efede5;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.brief-name-field input::placeholder {
+  color: var(--ink-500);
+  opacity: 0.9;
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 12px;
+}
+
 .brief-grid {
   display: grid;
   grid-template-columns: 1.38fr 1.14fr 0.96fr;

@@ -14,7 +14,7 @@ Load the **Block Reference** skill before touching the project. Work through the
 - `set_tests` — write the project’s test cases (`tests.cases`) from the brief/model (project-specific, no generic boilerplate)
 - `set_design_directions` — write the design directions (after a design pass)
 - `add_block`, `update_block`, `add_modifier`, `remove_block` — the block graph
-- `connect_blocks`, `add_constraint`, `set_runtime` — system blocks, connections, constraints, runtime
+- `connect_blocks`, `remove_connection`, `add_constraint`, `remove_constraint`, `set_runtime` — system blocks, connections, constraints, runtime
 - `validate`, `compile`, `run_tests`, `commit_snapshot` — verify and record
 
 ## Flow
