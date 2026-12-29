@@ -21,12 +21,6 @@ interface HeaderProps {
   onCopyMcpConfig?: () => void;
 }
 
-const STATUS_COLOR: Record<TestSignal, string> = {
-  pass: '#4f9a62',
-  fail: '#d64b3c',
-  stale: '#e0a52c',
-};
-
 export function Header({
   title,
   revision,
@@ -45,6 +39,7 @@ export function Header({
   onCopyMcpConfig,
 }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [projectQuery, setProjectQuery] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,6 +56,7 @@ export function Header({
       type="button"
       onClick={() => {
         setMenuOpen(false);
+        setProjectQuery('');
         onClick();
       }}
     >
@@ -79,16 +75,95 @@ export function Header({
       </div>
 
       <div className="topbar-sep" aria-hidden="true" />
-      <div className="topbar-project" aria-label="Current program">
-        <span className="project-label">Program</span>
-        <span className="project-name">{title}</span>
-        <span className="project-rev">rev {revision}</span>
-        {branch && (
-          <span className="project-branch">
-            <Icon name="branch" size={12} />
-            {branch}
-          </span>
-        )}
+      <div className="project-switch" ref={menuRef}>
+        <button
+          type="button"
+          className="project-switch-btn topbar-project"
+          onClick={() => {
+            setMenuOpen((open) => !open);
+            setProjectQuery('');
+          }}
+          aria-expanded={menuOpen}
+          aria-haspopup="menu"
+          aria-label="Switch project"
+          title="Switch project"
+        >
+          <span className="project-label">Program</span>
+          <span className="project-name">{title}</span>
+          <span className="project-rev">rev {revision}</span>
+          {branch && (
+            <span className="project-branch">
+              <Icon name="branch" size={12} />
+              {branch}
+            </span>
+          )}
+          <Icon name="chevron-down" size={14} />
+        </button>
+        {menuOpen && (() => {
+          const query = projectQuery.trim().toLowerCase();
+          const sorted = [...projects].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+          const filtered = sorted.filter(
+            (project) => !query || project.title.toLowerCase().includes(query) || project.id.toLowerCase().includes(query),
+          );
+          return (
+            <div className="project-popover project-menu-list" role="menu" aria-label="Switch project">
+              <div className="project-popover-search">
+                <input
+                  className="project-popover-search-input"
+                  placeholder="Search projects"
+                  aria-label="Search projects"
+                  value={projectQuery}
+                  onChange={(event) => setProjectQuery(event.target.value)}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="project-menu-label">Projects</div>
+              {filtered.length ? (
+                filtered.map((project) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    className={`project-popover-item project-menu-project${project.active ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setProjectQuery('');
+                      onOpenProject(project.id);
+                    }}
+                    title={project.active ? 'Current project' : `Open ${project.title}`}
+                  >
+                    <span
+                      className="project-menu-dot"
+                      style={{ background: project.active ? 'var(--orange)' : 'rgba(255,255,255,0.18)' }}
+                      aria-hidden="true"
+                    />
+                    <span className="item-title">{project.title}</span>
+                    {project.active ? <span className="project-menu-current">current</span> : null}
+                  </button>
+                ))
+              ) : (
+                <div className="cmd-empty">No projects match.</div>
+              )}
+              <button
+                type="button"
+                className="project-popover-item project-popover-new"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setProjectQuery('');
+                  onNewProject();
+                }}
+              >
+                <Icon name="plus" size={14} />
+                <span className="item-title">New project</span>
+                <span className="item-meta">brief first</span>
+              </button>
+              <div className="project-popover-divider" />
+              {item('Open project…', 'search', () => onOpenProjectModal('projects'))}
+              {onCopyMcpConfig && item('Copy MCP snippet', 'link', onCopyMcpConfig)}
+              {item('Export .tsr', 'download', onExport)}
+              {item('Reset program', 'reset', onReset)}
+            </div>
+          );
+        })()}
       </div>
       <div className="topbar-spacer" aria-hidden="true" />
 
@@ -166,68 +241,6 @@ export function Header({
           </button>
         )}
 
-        <div className="project-menu" ref={menuRef}>
-          <button
-            type="button"
-            className="topbar-btn topbar-btn--ghost"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-          >
-            <Icon name="chevron-down" size={15} />
-            <span>Project</span>
-          </button>
-          {menuOpen && (
-            <div className="project-menu-list" role="menu">
-              {item('Project Brief', 'compass', () => onOpenProjectModal('brief'))}
-              {item('Config', 'lock', () => onOpenProjectModal('config'))}
-              {item('Tests', 'target', () => onOpenProjectModal('tests'), (
-                <span className="project-menu-dot" style={{ background: STATUS_COLOR[testStatus] }} aria-hidden="true" />
-              ))}
-              {item('Docs', 'book', () => onOpenProjectModal('docs'))}
-              {item('History', 'history', () => onOpenProjectModal('history'))}
-              {item('Production plan', 'layers', () => onOpenProjectModal('runbook'))}
-              {item('Open in editor', 'code', () => onOpenProjectModal('editor'))}
-              {onCopyMcpConfig && item('Copy MCP snippet', 'link', onCopyMcpConfig)}
-              <div className="project-menu-divider" />
-              <div className="project-menu-label">Recent</div>
-              {(() => {
-                const sorted = [...projects].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-                const recent = sorted.slice(0, 4);
-                const active = projects.find((project) => project.active);
-                if (active && !recent.some((project) => project.id === active.id)) {
-                  if (recent.length >= 4) recent[3] = active;
-                  else recent.push(active);
-                }
-                return recent.map((project) => (
-                  <button
-                    key={project.id}
-                    type="button"
-                    className={`project-menu-project${project.active ? ' is-active' : ''}`}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenProject(project.id);
-                    }}
-                    title={project.active ? 'Current project' : `Open ${project.title}`}
-                  >
-                    <span
-                      className="project-menu-dot"
-                      style={{ background: project.active ? 'var(--orange)' : 'rgba(255,255,255,0.18)' }}
-                      aria-hidden="true"
-                    />
-                    <span>{project.title}</span>
-                    {project.active && <span className="project-menu-current">current</span>}
-                  </button>
-                ));
-              })()}
-              {item('Open project…', 'search', () => onOpenProjectModal('projects'))}
-              {item('New project', 'plus', onNewProject)}
-              <div className="project-menu-divider" />
-              {item('Export .tsr', 'download', onExport)}
-              {item('Reset program', 'reset', onReset)}
-            </div>
-          )}
-        </div>
       </div>
     </header>
   );

@@ -15486,3 +15486,238 @@ body.has-overlay {
   color: var(--ink-500);
   line-height: 1.5;
 }
+
+
+/* Project switch popover (replaces the old Project dropdown) */
+.project-switch {
+  position: relative;
+  flex: none;
+}
+
+.project-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-200);
+  cursor: pointer;
+}
+
+.project-switch-btn:hover {
+  background: var(--ink-900);
+}
+
+.project-popover {
+  position: absolute;
+  top: 38px;
+  left: 0;
+  width: 300px;
+  background: var(--ink-900);
+  border: 1px solid var(--ink-700);
+  border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  padding: 6px;
+  z-index: 70;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.project-popover-search {
+  padding: 4px 4px 6px;
+}
+
+.project-popover-search-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--ink-700);
+  background: var(--ink-850);
+  color: var(--paper);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.project-popover-search-input::placeholder {
+  color: var(--ink-500);
+}
+
+.project-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  color: var(--ink-200);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.project-popover-item:hover {
+  background: var(--ink-800);
+}
+
+.project-popover-item.is-active {
+  background: var(--ink-800);
+  color: var(--paper);
+}
+
+.project-popover-item .item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-popover-item .item-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-400);
+}
+
+.project-popover-divider {
+  height: 1px;
+  background: var(--ink-800);
+  margin: 5px 4px;
+}
+
+.project-popover-new {
+  color: var(--orange);
+}
+
+.app-shell--3001 .project-menu-label {
+  padding: 7px 8px 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.app-shell--3001 .project-menu-current {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--orange);
+}
+
+/* Keep project tool modals on the dark code-style surface (no light-on-light text) */
+.stage .project-modal,
+.stage .project-modal-card {
+  background: #0c1413;
+  color: #dfe8e3;
+}
+
+/* App tests card on the dark modal surface */
+.app-tests-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.app-tests-hint,
+.app-tests-note,
+.app-tests-output {
+  color: var(--ink-400);
+}
+
+.app-tests-card .pipeline-title,
+.app-test-label {
+  color: #eef4f0;
+}
+
+.app-tests-list .app-test-row {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.app-test-meta {
+  color: var(--ink-500);
+}
+
+.app-test-detail {
+  color: #f08a80;
+}
+
+.app-tests-output pre {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-200);
+}
+
+.app-tests-error {
+  border-color: rgba(214, 75, 60, 0.35);
+  background: rgba(214, 75, 60, 0.12);
+  color: #f08a80;
+}
+
+/* Project switch dot must stay a dot inside the popover list */
+.project-switch .project-menu-list .project-menu-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  min-width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Project picker inside the dark project modal surface */
+.stage .project-picker {
+  color: #dfe8e3;
+}
+
+.stage .project-picker-search {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-400);
+}
+
+.stage .project-picker-search input {
+  color: #eef4f0;
+}
+
+.stage .project-picker-row {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: #eef4f0;
+}
+
+.stage .project-picker-row:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.stage .project-picker-row.is-active {
+  border-color: rgba(255, 107, 61, 0.5);
+  background: rgba(255, 107, 61, 0.1);
+}
+
+.stage .project-picker-id,
+.stage .project-picker-time {
+  color: var(--ink-500);
+}
+
+.stage .project-picker-empty {
+  color: var(--ink-400);
+}
+
+.stage .project-picker-remove {
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--ink-400);
+}
+
+.stage .project-picker-remove:hover {
+  border-color: rgba(214, 75, 60, 0.4);
+  background: rgba(214, 75, 60, 0.12);
+  color: #f08a80;
+}
+
+/* Runbook decision cards stack in the deck pane so long titles never overlap */
+.stage .runbook .decision-grid {
+  grid-template-columns: 1fr;
+}

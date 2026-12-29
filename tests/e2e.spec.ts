@@ -10,9 +10,26 @@ async function resetStudio(page: import('@playwright/test').Page) {
   await page.waitForTimeout(400);
 }
 
+const TOOL_LABELS: Record<string, string> = {
+  'Project Brief': 'Project Brief',
+  Config: 'Config',
+  Tests: 'Tests',
+  Docs: 'Docs',
+  History: 'History',
+  'Production plan': 'Production plan',
+  'Open in editor': 'Code',
+};
+
 async function openProject(page: import('@playwright/test').Page, label: string) {
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: label }).click();
+  if (label === 'Open project…') {
+    await page.locator('.project-switch-btn').click();
+    await page.locator('.project-popover button', { hasText: 'Open project…' }).click();
+  } else if (TOOL_LABELS[label]) {
+    await page.locator(`.deck-rail-btn[aria-label="${TOOL_LABELS[label]}"]`).click();
+  } else {
+    await page.locator('.project-switch-btn').click();
+    await page.locator('.project-popover button', { hasText: label }).click();
+  }
   await expect(page.locator('.project-modal')).toBeVisible();
 }
 
@@ -311,8 +328,8 @@ test('a new test case starts yellow and turns green after a run', async ({ page 
 
 test('new project opens the Project Brief and spawns blocks after generating', async ({ page }) => {
   await resetStudio(page);
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'New project' }).click();
 
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
   // A brand-new project has no placeholder graph/UI/tests before the brief is set up.
@@ -348,10 +365,11 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await expect(page.locator('.brief-field--idea textarea')).toHaveAttribute('readonly', '');
   await closeProject(page);
 
-  await page.locator('.project-menu > button').click();
-  await expect(page.locator('.project-menu-label', { hasText: 'Recent' })).toBeVisible();
+  await page.locator('.project-switch-btn').click();
+  await expect(page.locator('.project-popover')).toBeVisible();
+  await expect(page.locator('.project-menu-label', { hasText: 'Projects' })).toBeVisible();
   await expect(page.locator('.project-menu-project')).toHaveCount(2);
-  await expect(page.locator('.project-menu-list button', { hasText: 'Open project…' })).toBeVisible();
+  await expect(page.locator('.project-popover button', { hasText: 'Open project…' })).toBeVisible();
 });
 
 test('project menu windows open while the stage is collapsed', async ({ page }) => {
@@ -374,8 +392,8 @@ test('project menu windows open while the stage is collapsed', async ({ page }) 
 test('direction count is a 0–5 slider and 0 compiles straight from the brief', async ({ page }) => {
   await resetStudio(page);
   // The starter project is committed (locked brief) — start a fresh project first.
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'New project' }).click();
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
 
   const slider = page.locator('[data-direction-count]');
@@ -574,8 +592,7 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
   await expect(page.locator('.mp-log')).toContainText('notify');
 
   // Model tests appear in the test bench and pass against the interpreter.
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: 'Tests' }).click();
+  await openProject(page, 'Tests');
   await expect(page.locator('.test-case')).toHaveCount(8);
   await page.locator('.run-tests-btn').click();
   await expect(page.locator('.test-summary')).toContainText('8/8 passed', { timeout: 10_000 });
@@ -676,12 +693,13 @@ test('AI Co-op /code command is offered by autocomplete', async ({ page }) => {
   await expect(page.locator('.coop-terminal')).toContainText('needs the orchestrator', { timeout: 10_000 });
 });
 
-test('project menu shows recent projects and an Open project picker', async ({ page }) => {
+test('project switch popover shows projects and an Open project picker', async ({ page }) => {
   await resetStudio(page);
-  await page.locator('.project-menu > button').click();
-  await expect(page.locator('.project-menu-label', { hasText: 'Recent' })).toBeVisible();
-  expect(await page.locator('.project-menu-project').count()).toBeLessThanOrEqual(4);
-  await page.locator('.project-menu-list button', { hasText: 'Open project…' }).click();
+  await page.locator('.project-switch-btn').click();
+  await expect(page.locator('.project-popover')).toBeVisible();
+  await expect(page.locator('.project-menu-label', { hasText: 'Projects' })).toBeVisible();
+  expect(await page.locator('.project-menu-project').count()).toBeGreaterThan(0);
+  await page.locator('.project-popover button', { hasText: 'Open project…' }).click();
   await expect(page.locator('.project-modal-head h3')).toHaveText('Open project');
   await expect(page.locator('[data-testid="project-picker"]')).toBeVisible();
   expect(await page.locator('.project-picker-row').count()).toBeGreaterThan(0);
@@ -692,8 +710,8 @@ test('project menu shows recent projects and an Open project picker', async ({ p
 
 test('complex brief infers a system and shows the system graph with drill-down and runtime override', async ({ page }) => {
   await resetStudio(page);
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'New project' }).click();
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
   await page
     .locator('.brief-field--idea textarea')
@@ -728,8 +746,8 @@ test('complex brief infers a system and shows the system graph with drill-down a
 
 test('AI Co-op system commands connect blocks, add constraints and override runtime', async ({ page }) => {
   await resetStudio(page);
-  await page.locator('.project-menu > button').click();
-  await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'New project' }).click();
   await page
     .locator('.brief-field--idea textarea')
     .fill('A multi-tenant SaaS platform with a React frontend, Node backend and PostgreSQL database');
