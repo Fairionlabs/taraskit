@@ -1,0 +1,19 @@
+{
+  "name": "taraskit-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TarasKit MCP server \u2014 block/project tools for OpenCode agents (contract, validate, compile, tests, commits).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "rolldown": "^1.0.0"
+  },
+  "license": "Apache-2.0"
+}

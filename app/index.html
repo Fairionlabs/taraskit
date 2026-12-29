@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1211" />
+    <meta
+      name="description"
+      content="TarasKit Studio — a developer-first programming flow for building complex apps with AI without giving up control."
+    />
+    <title>TarasKit Studio</title>
+    <script data-dev-redirect>
+      // Opened straight from disk (file://): external ES modules and CSS are blocked by CORS.
+      // Send the visitor to the self-contained build instead. Run `npm run build` once first.
+      // (This script is stripped from the built dist/index.html by scripts/inline-build.mjs.)
+      if (window.location.protocol === 'file:') {
+        window.location.replace('./dist/index.html');
+      }
+    </script>
+    <link rel="icon" type="image/png" href="/designs/taraskit-favicon.png" />
+    <link rel="apple-touch-icon" href="/designs/taraskit-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

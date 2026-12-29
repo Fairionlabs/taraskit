@@ -1,22 +1,22 @@
 {
   "schemaVersion": "0.1.0",
   "brief": {
-    "idea": "My Existing App — a new TarasKit project.",
-    "problem": "",
-    "audience": "",
+    "idea": "TarasKit \u2014 an open-source, developer-first programming flow for building complex apps with AI without giving up control.",
+    "problem": "Developers want AI speed without losing control of architecture, code quality and system design.",
+    "audience": "Senior engineers, juniors learning system design, and developers working with AI coding agents.",
     "directionCount": 3,
-    "name": "My Existing App"
+    "name": "TarasKit"
   },
   "app": {
-    "title": "My Existing App",
-    "kicker": "New project",
-    "headline": "Welcome to My Existing App.",
-    "description": "Describe the app you want to build with your coding agent — it will fill this blueprint from the brief.",
+    "title": "TarasKit",
+    "kicker": "Studio",
+    "headline": "TarasKit Studio",
+    "description": "Developer-first programming flow: own the blueprint, let AI move fast inside it, keep every change aligned and reviewable.",
     "ctaLabel": "Get started",
     "formTitle": "Get started",
     "submitLabel": "Submit",
     "successTitle": "All set.",
-    "successBody": "Thanks {name} — your reference is {reference}.",
+    "successBody": "Thanks {name} \u2014 your reference is {reference}.",
     "itemsLabel": "Items",
     "items": [
       {
@@ -81,8 +81,7 @@
     "theme": "clay",
     "motif": "spark",
     "tags": [
-      "new",
-      "draft"
+      "new"
     ]
   },
   "blocks": {

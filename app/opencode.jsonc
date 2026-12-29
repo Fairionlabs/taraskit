@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "taraskit": {
+        "type": "local",
+        "command": ["node", "taraskit-mcp/dist/server.js"],
+        "cwd": ".",
+        "environment": {
+          "TARASKIT_PROJECT_FILE": "{env:TARASKIT_PROJECT_FILE}"
+        }
+      }
+    }
+  }
+}

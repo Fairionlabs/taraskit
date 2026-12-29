@@ -1,0 +1,6 @@
+{
+  "name": "SiteGuard Inspections",
+  "idea": "A multi-tenant property inspection platform where property managers create properties and inspections, field inspectors complete checklist findings, and admins track overdue inspections with scheduled reminders and role-scoped dashboards.",
+  "problem": "Property teams track inspections in spreadsheets, lose findings and miss recurring safety checks across buildings and tenants.",
+  "audience": "Property management companies, field inspectors and operations admins."
+}

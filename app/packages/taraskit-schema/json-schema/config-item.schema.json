@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "provider": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "env": {
+      "type": "string",
+      "enum": [
+        "production",
+        "preview",
+        "local"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 160
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "generated",
+        "custom"
+      ]
+    },
+    "edited": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "key",
+    "provider",
+    "env",
+    "note",
+    "origin",
+    "edited"
+  ],
+  "additionalProperties": false
+}

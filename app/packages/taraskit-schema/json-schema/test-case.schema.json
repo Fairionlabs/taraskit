@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 48
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 90
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "program"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        }
+      ]
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "contract",
+        "validation",
+        "unit",
+        "integration",
+        "e2e"
+      ]
+    },
+    "expectation": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "origin": {
+      "type": "string",
+      "enum": [
+        "generated",
+        "custom"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "label",
+    "target",
+    "kind",
+    "expectation",
+    "origin",
+    "enabled"
+  ],
+  "additionalProperties": false
+}

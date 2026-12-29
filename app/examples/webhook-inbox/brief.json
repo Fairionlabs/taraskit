@@ -1,0 +1,6 @@
+{
+  "name": "Webhook Inbox",
+  "idea": "A webhook inbox service for developer teams: receive webhooks on a REST endpoint, verify and store each event, let teammates browse and replay events through an API, and expose the same inbox to AI agents through an MCP tool. Rate-limit per API token and search events by source and status.",
+  "problem": "Teams lose webhook deliveries, cannot debug failed payloads, and lack a safe way for agents to inspect events.",
+  "audience": "Backend and platform developers, plus AI agents integrating with webhooks."
+}

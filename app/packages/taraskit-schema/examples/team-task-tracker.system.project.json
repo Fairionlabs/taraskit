@@ -1,0 +1,1379 @@
+{
+  "schemaVersion": "0.2.0",
+  "brief": {
+    "idea": "A team task tracker with projects, tasks, admin and member roles, and due-date reminders",
+    "problem": "Teams lose track of who owns what and what is due",
+    "audience": "Small product teams",
+    "directionCount": 3
+  },
+  "app": {
+    "title": "Taskboard",
+    "kicker": "Team tasks",
+    "headline": "Know who owns what \u2014 and what is due.",
+    "description": "Projects, tasks, assignments and reminders for small teams.",
+    "ctaLabel": "Create task",
+    "formTitle": "New task",
+    "submitLabel": "Create task",
+    "successTitle": "Task created",
+    "successBody": "{name}, your task is on the board.",
+    "itemsLabel": "Example projects",
+    "items": [
+      {
+        "id": "website-refresh",
+        "title": "Website refresh",
+        "subtitle": "Marketing site rebuild",
+        "meta": "Due next week",
+        "detail": "Refresh the marketing pages and publish the new pricing page.",
+        "badge": "Active"
+      },
+      {
+        "id": "onboarding-flow",
+        "title": "Onboarding flow",
+        "subtitle": "New team checklist",
+        "meta": "Due in 2 weeks",
+        "detail": "Create the onboarding tasks every new teammate completes.",
+        "badge": "Planned"
+      },
+      {
+        "id": "q4-report",
+        "title": "Q4 report",
+        "subtitle": "Quarterly summary",
+        "meta": "Due end of quarter",
+        "detail": "Collect metrics and write the quarterly summary for the team.",
+        "badge": "Planned"
+      }
+    ],
+    "fields": [
+      {
+        "id": "title",
+        "label": "Task title",
+        "type": "text",
+        "placeholder": "Publish pricing page",
+        "required": true
+      },
+      {
+        "id": "due_date",
+        "label": "Due date",
+        "type": "date",
+        "required": false
+      },
+      {
+        "id": "status",
+        "label": "Status",
+        "type": "select",
+        "required": true,
+        "options": [
+          "todo",
+          "doing",
+          "done"
+        ]
+      },
+      {
+        "id": "project",
+        "label": "Project",
+        "type": "text",
+        "placeholder": "Website refresh",
+        "required": true
+      },
+      {
+        "id": "assignee",
+        "label": "Assignee email",
+        "type": "email",
+        "placeholder": "sam@example.com",
+        "required": false
+      }
+    ],
+    "storage": {
+      "collection": "tasks",
+      "label": "Tasks",
+      "unit": "tasks",
+      "seedCount": 6
+    },
+    "processing": {
+      "verb": "create",
+      "summary": "Create tasks, assign them and mark them complete.",
+      "rules": [
+        "Only admins can assign tasks",
+        "Every task belongs to a project"
+      ],
+      "priceFromItem": false,
+      "capacityFromItem": false,
+      "referencePrefix": "TASK"
+    },
+    "io": {
+      "inbound": "Team updates",
+      "outbound": "Due-date reminder emails",
+      "outboundDetail": "Send reminders to assignees when tasks are due."
+    },
+    "output": {
+      "kind": "confirmation",
+      "label": "Task created"
+    },
+    "theme": "ink",
+    "motif": "grid",
+    "tags": [
+      "tasks",
+      "projects",
+      "roles"
+    ]
+  },
+  "blocks": {
+    "custom": [
+      {
+        "id": "frontend",
+        "kind": "interface",
+        "label": "Frontend",
+        "role": "Role-aware web app for task lists, dashboards and the new-task form.",
+        "audience": "human",
+        "channel": "ui",
+        "runtime": "React",
+        "hosting": "Cloudflare Pages",
+        "runtimeSource": "developer",
+        "owns": [
+          "UI",
+          "role-aware client state"
+        ],
+        "rules": [
+          "Talks only to the backend REST API",
+          "Shows only the views allowed for the active role"
+        ],
+        "ports": [
+          {
+            "name": "api",
+            "direction": "out",
+            "type": "REST",
+            "protocol": "REST",
+            "boundary": "external",
+            "audience": "human",
+            "channel": "ui"
+          },
+          {
+            "name": "shared",
+            "direction": "in",
+            "type": "npm",
+            "protocol": "import",
+            "boundary": "external",
+            "audience": "human",
+            "channel": "ui"
+          }
+        ],
+        "contracts": [
+          {
+            "name": "REST API client",
+            "input": "JSON requests with role header",
+            "output": "JSON responses",
+            "behavior": "Calls backend endpoints only."
+          }
+        ]
+      },
+      {
+        "id": "backend",
+        "kind": "processor",
+        "label": "Backend",
+        "role": "Task and project API implementing the App Model flows, role gates and reminder job.",
+        "runtime": "Node.js",
+        "hosting": "Cloudflare Workers",
+        "runtimeSource": "developer",
+        "owns": [
+          "business logic",
+          "flows",
+          "role checks",
+          "database access"
+        ],
+        "rules": [
+          "Database access only through backend",
+          "Every flow validates its input",
+          "Roles gate views and flow actions"
+        ],
+        "ports": [
+          {
+            "name": "api",
+            "direction": "in",
+            "type": "REST",
+            "protocol": "REST",
+            "boundary": "internal"
+          },
+          {
+            "name": "db",
+            "direction": "out",
+            "type": "SQL",
+            "protocol": "SQL",
+            "boundary": "internal"
+          },
+          {
+            "name": "shared",
+            "direction": "in",
+            "type": "npm",
+            "protocol": "import",
+            "boundary": "internal"
+          }
+        ],
+        "contracts": [
+          {
+            "name": "REST API",
+            "input": "HTTP requests",
+            "output": "JSON responses",
+            "behavior": "Validates, authorizes and persists every request."
+          }
+        ]
+      },
+      {
+        "id": "database",
+        "kind": "store",
+        "label": "Database",
+        "role": "D1 (SQLite) persistence for projects and tasks.",
+        "runtime": "SQLite",
+        "hosting": "Cloudflare D1",
+        "runtimeSource": "developer",
+        "owns": [
+          "projects",
+          "tasks"
+        ],
+        "rules": [
+          "Only reachable from the backend"
+        ],
+        "ports": [
+          {
+            "name": "db",
+            "direction": "in",
+            "type": "SQL",
+            "protocol": "SQL",
+            "boundary": "internal"
+          }
+        ],
+        "contracts": [
+          {
+            "name": "Schema",
+            "behavior": "Owned by the backend; one table per model entity."
+          }
+        ]
+      },
+      {
+        "id": "shared",
+        "kind": "dependency",
+        "label": "Shared package",
+        "role": "Shared model types and helpers.",
+        "runtime": "TypeScript",
+        "hosting": "npm library",
+        "runtimeSource": "developer",
+        "owns": [
+          "shared types",
+          "utilities",
+          "contracts"
+        ],
+        "ports": [],
+        "contracts": [
+          {
+            "name": "Shared types",
+            "output": "TypeScript types + helpers",
+            "behavior": "Imported by frontend and backend."
+          }
+        ]
+      },
+      {
+        "id": "auth",
+        "kind": "modifier",
+        "label": "Authentication",
+        "role": "Resolves the caller role and gates views and flow actions.",
+        "runtimeSource": "developer",
+        "appliesTo": [
+          "backend",
+          "frontend"
+        ],
+        "rules": [
+          "Admin sees dashboard, list and form",
+          "Member can create and complete tasks but cannot assign"
+        ],
+        "ports": []
+      },
+      {
+        "id": "queue",
+        "kind": "modifier",
+        "label": "Queue",
+        "role": "Runs scheduled jobs and queued events.",
+        "runtimeSource": "developer",
+        "appliesTo": [
+          "backend"
+        ],
+        "rules": [
+          "Due-date reminders run on a schedule"
+        ],
+        "ports": []
+      }
+    ],
+    "overrides": {},
+    "enabled": {},
+    "removed": [],
+    "connections": [
+      {
+        "from": "frontend.api",
+        "to": "backend.api",
+        "protocol": "REST"
+      },
+      {
+        "from": "backend.db",
+        "to": "database.db",
+        "protocol": "SQL"
+      },
+      {
+        "from": "frontend.shared",
+        "to": "shared",
+        "protocol": "import"
+      },
+      {
+        "from": "backend.shared",
+        "to": "shared",
+        "protocol": "import"
+      }
+    ],
+    "constraints": [
+      "Backend owns business logic",
+      "Database access only through backend",
+      "Roles gate views and flow actions",
+      "Due-date reminders run through the queue"
+    ],
+    "model": {
+      "entities": [
+        {
+          "id": "projects",
+          "name": "Project",
+          "fields": [
+            {
+              "id": "name",
+              "label": "Name",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "owner",
+              "label": "Owner",
+              "type": "email"
+            },
+            {
+              "id": "archived",
+              "label": "Archived",
+              "type": "boolean"
+            }
+          ]
+        },
+        {
+          "id": "tasks",
+          "name": "Task",
+          "tenantScoped": true,
+          "fields": [
+            {
+              "id": "title",
+              "label": "Title",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "due_date",
+              "label": "Due date",
+              "type": "date"
+            },
+            {
+              "id": "status",
+              "label": "Status",
+              "type": "enum",
+              "required": true,
+              "options": [
+                "todo",
+                "doing",
+                "done"
+              ]
+            },
+            {
+              "id": "project",
+              "label": "Project",
+              "type": "relation",
+              "required": true,
+              "relation": {
+                "entity": "projects",
+                "kind": "one"
+              }
+            },
+            {
+              "id": "assignee",
+              "label": "Assignee",
+              "type": "email"
+            }
+          ]
+        }
+      ],
+      "flows": [
+        {
+          "id": "create_task",
+          "label": "Create task",
+          "input": [
+            {
+              "id": "title",
+              "label": "Title",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "due_date",
+              "label": "Due date",
+              "type": "date"
+            },
+            {
+              "id": "project_id",
+              "label": "Project",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "steps": [
+            {
+              "op": "validate",
+              "fields": [
+                "title",
+                "project_id"
+              ]
+            },
+            {
+              "op": "create",
+              "entity": "tasks"
+            },
+            {
+              "op": "notify",
+              "target": "email",
+              "when": "assignee is present"
+            }
+          ],
+          "output": {
+            "entity": "tasks",
+            "message": "Task created"
+          }
+        },
+        {
+          "id": "assign_task",
+          "label": "Assign task",
+          "input": [
+            {
+              "id": "task_id",
+              "label": "Task",
+              "type": "text",
+              "required": true
+            },
+            {
+              "id": "assignee",
+              "label": "Assignee",
+              "type": "email",
+              "required": true
+            }
+          ],
+          "steps": [
+            {
+              "op": "validate",
+              "fields": [
+                "task_id",
+                "assignee"
+              ]
+            },
+            {
+              "op": "read",
+              "entity": "tasks"
+            },
+            {
+              "op": "update",
+              "entity": "tasks",
+              "field": "assignee",
+              "value": "input.assignee"
+            },
+            {
+              "op": "emit",
+              "target": "tasks.assigned"
+            }
+          ],
+          "output": {
+            "entity": "tasks",
+            "message": "Task assigned"
+          }
+        },
+        {
+          "id": "complete_task",
+          "label": "Complete task",
+          "input": [
+            {
+              "id": "task_id",
+              "label": "Task",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "steps": [
+            {
+              "op": "read",
+              "entity": "tasks"
+            },
+            {
+              "op": "update",
+              "entity": "tasks",
+              "field": "status",
+              "value": "done"
+            },
+            {
+              "op": "notify",
+              "target": "email",
+              "when": "assignee is present"
+            }
+          ],
+          "output": {
+            "entity": "tasks",
+            "message": "Task completed"
+          }
+        },
+        {
+          "id": "remind_due",
+          "label": "Remind due tasks",
+          "steps": [
+            {
+              "op": "read",
+              "entity": "tasks",
+              "when": "due_date <= today"
+            },
+            {
+              "op": "notify",
+              "target": "email",
+              "note": "Send due-date reminder to assignee"
+            }
+          ],
+          "output": {
+            "message": "Reminders sent"
+          }
+        }
+      ],
+      "views": [
+        {
+          "id": "dashboard",
+          "label": "Dashboard",
+          "kind": "dashboard",
+          "entity": "tasks",
+          "fields": [
+            "status",
+            "due_date"
+          ],
+          "roles": [
+            "admin"
+          ],
+          "actions": [
+            "create_task"
+          ]
+        },
+        {
+          "id": "task_list",
+          "label": "Tasks",
+          "kind": "list",
+          "entity": "tasks",
+          "fields": [
+            "title",
+            "status",
+            "assignee"
+          ],
+          "roles": [
+            "admin",
+            "member"
+          ],
+          "actions": [
+            "assign_task",
+            "complete_task"
+          ]
+        },
+        {
+          "id": "task_form",
+          "label": "New task",
+          "kind": "form",
+          "entity": "tasks",
+          "fields": [
+            "title",
+            "due_date",
+            "project",
+            "assignee"
+          ],
+          "roles": [
+            "admin",
+            "member"
+          ],
+          "actions": [
+            "create_task"
+          ]
+        }
+      ],
+      "roles": [
+        {
+          "id": "admin",
+          "name": "Admin",
+          "views": [
+            "dashboard",
+            "task_list",
+            "task_form"
+          ],
+          "actions": [
+            "create_task",
+            "assign_task",
+            "complete_task"
+          ],
+          "rules": [
+            "Sees every project in the workspace"
+          ]
+        },
+        {
+          "id": "member",
+          "name": "Member",
+          "views": [
+            "task_list",
+            "task_form"
+          ],
+          "actions": [
+            "create_task",
+            "complete_task"
+          ],
+          "rules": [
+            "Sees only their project tasks"
+          ]
+        }
+      ],
+      "jobs": [
+        {
+          "id": "due_reminder",
+          "label": "Due-date reminder",
+          "trigger": "schedule",
+          "schedule": "0 8 * * *",
+          "flow": "remind_due"
+        }
+      ],
+      "integrations": [
+        {
+          "id": "email",
+          "label": "Email notifications",
+          "provider": "Resend",
+          "envKey": "RESEND_API_KEY",
+          "flow": "remind_due"
+        }
+      ]
+    }
+  },
+  "tuning": {
+    "performance": 71,
+    "speed": 69,
+    "reliability": 71,
+    "concurrency": 8,
+    "cost": 0,
+    "security": 34,
+    "observability": 2,
+    "consistency": 2
+  },
+  "design": {
+    "designId": "signal",
+    "hints": {
+      "accent": null,
+      "background": null,
+      "text": null,
+      "surface": null,
+      "inspiration": [
+        "https://typesafe.ai/",
+        "https://hermesagent.com/"
+      ]
+    },
+    "directions": [
+      {
+        "id": "compass",
+        "name": "Compass",
+        "essence": "A friendly monthly check-in: your plan styles sit as chunky tiles you tap through, the form is soft and roomy, and the result reads like a coach cheering your next small win.",
+        "tags": [
+          "Friendly tiles",
+          "Cream + coral",
+          "Round and roomy",
+          "Coach tone"
+        ],
+        "layout": "grid",
+        "radius": "round",
+        "display": "sans",
+        "density": "airy",
+        "bg": "#fff4e0",
+        "card": "#ffffff",
+        "ink": "#1b1b2f",
+        "accent": "#ff5a5f",
+        "soft": "#ffe2c4",
+        "muted": "#6e6475",
+        "danger": "#c1121f",
+        "dark": false,
+        "source": "agent",
+        "prototype": {
+          "summary": "A friendly monthly check-in: pick a plan style from tappable tiles, type income and spending into a roomy card, then see what's left and a coach-style plan with one next small win. Saved plans sit below as cheer-up tiles to compare next month.",
+          "primaryKind": "calculator",
+          "interaction": [
+            "Tap a plan style tile (50/30/20, zero-based, pay-yourself-first) to choose it.",
+            "Type take-home income and total expenses; savings goal and money worry are optional.",
+            "Press 'Propose my plan' \u2014 leftover and the coach card show the split plus one next move.",
+            "Saved plans appear as tiles below so next month can be compared."
+          ],
+          "sections": [
+            {
+              "id": "hero",
+              "kind": "hero",
+              "title": "Monthwise",
+              "copy": "See where your month goes \u2014 then plan it better.",
+              "variant": "friendly-header"
+            },
+            {
+              "id": "style-tiles",
+              "kind": "cards",
+              "title": "Pick a plan style",
+              "columns": 3,
+              "items": [
+                {
+                  "label": "50/30/20 plan",
+                  "value": "Half needs \u00b7 30% wants \u00b7 20% savings",
+                  "hint": "Simplest to remember"
+                },
+                {
+                  "label": "Zero-based plan",
+                  "value": "Every dollar gets a job",
+                  "hint": "Tightest control"
+                },
+                {
+                  "label": "Pay-yourself-first plan",
+                  "value": "Save first, spend what's left",
+                  "hint": "Best for building a cushion"
+                }
+              ],
+              "actionLabel": "Choose style"
+            },
+            {
+              "id": "month-form",
+              "kind": "form",
+              "title": "Your month in numbers",
+              "fieldIds": [
+                "name",
+                "monthly_income",
+                "monthly_expenses",
+                "savings_goal",
+                "plan_style",
+                "expense_notes"
+              ],
+              "actionLabel": "Propose my plan"
+            },
+            {
+              "id": "leftover-stats",
+              "kind": "stats",
+              "title": "What's left",
+              "variant": "big-number-tiles",
+              "columns": 4,
+              "items": [
+                {
+                  "label": "Income",
+                  "value": "$4,200"
+                },
+                {
+                  "label": "Expenses",
+                  "value": "$3,300"
+                },
+                {
+                  "label": "Left over",
+                  "value": "$900",
+                  "hint": "before your plan"
+                },
+                {
+                  "label": "Savings goal",
+                  "value": "$500",
+                  "hint": "on track"
+                }
+              ]
+            },
+            {
+              "id": "plan-card",
+              "kind": "result",
+              "title": "Here's your plan.",
+              "variant": "coach-card",
+              "items": [
+                {
+                  "label": "Needs 50%",
+                  "value": "$2,100"
+                },
+                {
+                  "label": "Wants 30%",
+                  "value": "$1,260"
+                },
+                {
+                  "label": "Savings 20%",
+                  "value": "$840"
+                },
+                {
+                  "label": "First small win",
+                  "value": "Cap eating out at $180",
+                  "hint": "saves $120 a month"
+                }
+              ]
+            },
+            {
+              "id": "saved-plans",
+              "kind": "list",
+              "title": "Your saved plans",
+              "variant": "cheer-tiles",
+              "items": [
+                {
+                  "label": "BP-1042 \u00b7 50/30/20 plan",
+                  "value": "$900 left"
+                },
+                {
+                  "label": "BP-1038 \u00b7 Pay-yourself-first",
+                  "value": "$500 saved"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "vault",
+        "name": "Vault",
+        "essence": "A confident, premium split: income and spending sit large on the left, and a calm airy panel on the right reveals what's left and the plan to follow \u2014 flat surfaces, soft shapes, quiet motion.",
+        "tags": [
+          "Cobalt canvas",
+          "Premium split",
+          "Bone-white signal",
+          "Airy and quiet"
+        ],
+        "layout": "split",
+        "radius": "soft",
+        "display": "sans",
+        "density": "airy",
+        "bg": "#0b0bd6",
+        "card": "#1414f3",
+        "ink": "#f5f4ef",
+        "accent": "#f5f4ef",
+        "soft": "#1c1cf5",
+        "muted": "#b9b9f7",
+        "danger": "#ffb4a8",
+        "dark": true,
+        "source": "agent",
+        "cueFrom": "hermesagent.com",
+        "references": [
+          "hermesagent.com \u2014 dark cobalt canvas, confident and premium feel",
+          "borrowed: airy split rhythm, soft shape language, flat minimal surfaces, restrained static motion, left-aligned hero"
+        ],
+        "prototype": {
+          "summary": "A confident premium split: take-home income and expenses sit large on the left, and a calm airy panel on the right shows what's left, the chosen plan's split and the one move to make. Flat surfaces, soft shapes, quiet motion; recent plans sit low on the right.",
+          "primaryKind": "calculator",
+          "interaction": [
+            "Enter take-home income and expenses on the left; savings goal and money worry are optional.",
+            "The right panel shows what's left and a one-line health verdict.",
+            "Choose a plan style to see its split and the first cut to make.",
+            "Submit to save the plan with a BP reference; recent plans sit quietly below."
+          ],
+          "sections": [
+            {
+              "id": "hero",
+              "kind": "hero",
+              "title": "Monthwise",
+              "copy": "See where your month goes \u2014 then plan it better.",
+              "variant": "left-aligned-hero"
+            },
+            {
+              "id": "left-panel",
+              "kind": "form",
+              "title": "Your month in numbers",
+              "variant": "left-panel",
+              "fieldIds": [
+                "name",
+                "monthly_income",
+                "monthly_expenses",
+                "savings_goal",
+                "plan_style",
+                "expense_notes"
+              ],
+              "actionLabel": "Propose my plan"
+            },
+            {
+              "id": "right-stats",
+              "kind": "stats",
+              "title": "What's left",
+              "variant": "right-panel",
+              "columns": 2,
+              "items": [
+                {
+                  "label": "Left over",
+                  "value": "$900",
+                  "hint": "21% of income"
+                },
+                {
+                  "label": "Verdict",
+                  "value": "Healthy month",
+                  "hint": "leftover covers your goal"
+                },
+                {
+                  "label": "Income",
+                  "value": "$4,200"
+                },
+                {
+                  "label": "Expenses",
+                  "value": "$3,300"
+                }
+              ]
+            },
+            {
+              "id": "plan-panel",
+              "kind": "result",
+              "title": "Your plan",
+              "variant": "plan-panel",
+              "items": [
+                {
+                  "label": "50/30/20 plan",
+                  "value": "Needs $2,100 \u00b7 Wants $1,260 \u00b7 Savings $840"
+                },
+                {
+                  "label": "First cut",
+                  "value": "Cap eating out at $180",
+                  "hint": "frees $120 a month"
+                }
+              ]
+            },
+            {
+              "id": "recent-plans",
+              "kind": "list",
+              "title": "Saved plans",
+              "variant": "recent-plans",
+              "items": [
+                {
+                  "label": "BP-1042",
+                  "value": "50/30/20 \u00b7 $900 left"
+                },
+                {
+                  "label": "BP-1038",
+                  "value": "Pay-yourself-first \u00b7 $500 saved"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "signal",
+        "name": "Signal",
+        "essence": "A precise dark readout: the leftover figure is the oversized hero, the plan prints like a calm terminal summary, and one green signal tells you instantly if the month is healthy or needs a cut.",
+        "tags": [
+          "Dark showcase",
+          "Mono voice",
+          "Green signal",
+          "Compact readout"
+        ],
+        "layout": "showcase",
+        "radius": "soft",
+        "display": "sans",
+        "density": "compact",
+        "bg": "#1e1e1e",
+        "card": "#303030",
+        "ink": "#f5f4ef",
+        "accent": "#03aa5c",
+        "soft": "#262626",
+        "muted": "#9a9a92",
+        "danger": "#e5484d",
+        "dark": true,
+        "source": "agent",
+        "cueFrom": "typesafe.ai",
+        "references": [
+          "typesafe.ai \u2014 dark canvas, technical + editorial feel",
+          "borrowed: compact showcase rhythm, soft shapes, sans/mono type voice, flat surfaces, green accent, lively transitions"
+        ],
+        "prototype": {
+          "summary": "A dark technical showcase: the leftover figure is the oversized hero at top centre, the plan prints as a compact readout with a green or red health signal, and a quiet form sits under the hero. Saved plans read as a short list of stamped references.",
+          "primaryKind": "calculator",
+          "interaction": [
+            "Enter income and expenses in the quiet form under the hero.",
+            "The hero figure flips to what's left \u2014 green when positive, red when overspent.",
+            "Choose a plan style to see its split readout and the first cut to make.",
+            "Submit to save; the plan appears in the compact saved-plans readout."
+          ],
+          "sections": [
+            {
+              "id": "hero-figure",
+              "kind": "hero",
+              "title": "Left over this month",
+              "variant": "oversized-figure",
+              "items": [
+                {
+                  "label": "Left over",
+                  "value": "$900",
+                  "hint": "healthy \u00b7 21% of income"
+                }
+              ]
+            },
+            {
+              "id": "readout-stats",
+              "kind": "stats",
+              "title": "Readout",
+              "variant": "mono-readout",
+              "columns": 4,
+              "items": [
+                {
+                  "label": "Income",
+                  "value": "$4,200"
+                },
+                {
+                  "label": "Expenses",
+                  "value": "$3,300"
+                },
+                {
+                  "label": "Savings goal",
+                  "value": "$500"
+                },
+                {
+                  "label": "Health",
+                  "value": "OK",
+                  "hint": "leftover above goal"
+                }
+              ]
+            },
+            {
+              "id": "quiet-form",
+              "kind": "form",
+              "title": "Your month in numbers",
+              "variant": "quiet",
+              "fieldIds": [
+                "monthly_income",
+                "monthly_expenses",
+                "savings_goal",
+                "plan_style",
+                "expense_notes"
+              ],
+              "actionLabel": "Propose my plan"
+            },
+            {
+              "id": "plan-readout",
+              "kind": "result",
+              "title": "Plan readout",
+              "variant": "terminal-summary",
+              "items": [
+                {
+                  "label": "plan",
+                  "value": "50/30/20"
+                },
+                {
+                  "label": "needs",
+                  "value": "$2,100 \u00b7 50%"
+                },
+                {
+                  "label": "wants",
+                  "value": "$1,260 \u00b7 30%"
+                },
+                {
+                  "label": "savings",
+                  "value": "$840 \u00b7 20%"
+                },
+                {
+                  "label": "first_cut",
+                  "value": "eating_out \u2212$120",
+                  "hint": "brings wants to target"
+                }
+              ]
+            },
+            {
+              "id": "saved-readout",
+              "kind": "list",
+              "title": "Saved plans",
+              "variant": "saved-readout",
+              "items": [
+                {
+                  "label": "BP-1042",
+                  "value": "50/30/20 \u00b7 $900 left"
+                },
+                {
+                  "label": "BP-1038",
+                  "value": "pay-yourself-first \u00b7 $500 saved"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "broadsheet",
+        "name": "Broadsheet",
+        "essence": "Your month as a front-page headline: one enormous serif figure, hairline rules dividing income, spend and plan, and a single amber highlight naming the move to make this month.",
+        "tags": [
+          "Oversized serif",
+          "Hairline rules",
+          "Amber signal",
+          "Front page"
+        ],
+        "layout": "poster",
+        "radius": "sharp",
+        "display": "serif",
+        "density": "compact",
+        "bg": "#111111",
+        "card": "#1c1c1c",
+        "ink": "#faf7f0",
+        "accent": "#ffb703",
+        "soft": "#232323",
+        "muted": "#a3a3a3",
+        "danger": "#ff5a5a",
+        "dark": true,
+        "source": "agent",
+        "prototype": {
+          "summary": "A front-page budget: one enormous serif leftover figure rules the top, hairline rules divide income, spending and the chosen plan in tight columns below it, and a single amber headline names this month's move. Filed plans sit in a back-page index.",
+          "primaryKind": "calculator",
+          "interaction": [
+            "Fill the masthead form: income, expenses and optional savings goal.",
+            "The front-page figure updates to what's left; overspend prints as a red correction.",
+            "Pick a plan style \u2014 the columns below lay out needs, wants, savings and the first cut.",
+            "Submit to print a BP reference and file it in the back-page index."
+          ],
+          "sections": [
+            {
+              "id": "front-figure",
+              "kind": "hero",
+              "title": "What's left this month",
+              "variant": "front-page-figure",
+              "items": [
+                {
+                  "label": "Left over",
+                  "value": "$900",
+                  "hint": "of $4,200 income"
+                }
+              ]
+            },
+            {
+              "id": "masthead-form",
+              "kind": "form",
+              "title": "Your month in numbers",
+              "variant": "masthead",
+              "fieldIds": [
+                "monthly_income",
+                "monthly_expenses",
+                "savings_goal",
+                "plan_style",
+                "expense_notes"
+              ],
+              "actionLabel": "Propose my plan"
+            },
+            {
+              "id": "rule-columns",
+              "kind": "stats",
+              "title": "The numbers",
+              "variant": "rule-columns",
+              "columns": 3,
+              "items": [
+                {
+                  "label": "Income",
+                  "value": "$4,200"
+                },
+                {
+                  "label": "Expenses",
+                  "value": "$3,300"
+                },
+                {
+                  "label": "Left over",
+                  "value": "$900"
+                }
+              ]
+            },
+            {
+              "id": "front-page-plan",
+              "kind": "result",
+              "title": "The plan",
+              "variant": "front-page-plan",
+              "items": [
+                {
+                  "label": "Plan",
+                  "value": "50/30/20"
+                },
+                {
+                  "label": "Needs",
+                  "value": "$2,100"
+                },
+                {
+                  "label": "Wants",
+                  "value": "$1,260"
+                },
+                {
+                  "label": "Savings",
+                  "value": "$840"
+                },
+                {
+                  "label": "This month's move",
+                  "value": "Cap eating out at $180",
+                  "hint": "amber headline \u00b7 saves $120"
+                }
+              ]
+            },
+            {
+              "id": "back-index",
+              "kind": "list",
+              "title": "Filed plans",
+              "variant": "back-page-index",
+              "items": [
+                {
+                  "label": "BP-1042",
+                  "value": "50/30/20 \u00b7 $900 left"
+                },
+                {
+                  "label": "BP-1038",
+                  "value": "Pay-yourself-first \u00b7 $500 saved"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "references": [
+      {
+        "source": "typesafe.ai",
+        "kind": "link",
+        "palette": {
+          "background": "#1e1e1e",
+          "card": "#303030",
+          "ink": "#f5f4ef",
+          "accent": "#03aa5c"
+        },
+        "profile": {
+          "feel": "dark canvas, technical and precise + editorial and craft-led",
+          "typography": "sans \u00b7 Fragment Mono, JetBrains Mono, sans-serif",
+          "layout": "showcase",
+          "surfaces": "flat, minimal surfaces",
+          "motion": "lively motion and transitions",
+          "density": "compact",
+          "radius": "soft",
+          "display": "sans",
+          "principles": [
+            "borrow the compact showcase rhythm and soft shape language",
+            "translate the sans display voice (Fragment Mono), not the brand",
+            "flat, minimal surfaces",
+            "lively motion and transitions"
+          ]
+        },
+        "notes": [
+          "read from typesafe.ai \u2014 \u201cHome - TypeSafe AI\u201d",
+          "profile: dark canvas, technical and precise + editorial and craft-led \u00b7 sans \u00b7 Fragment Mono, JetBrains Mono, sans-serif \u00b7 centred hero moments, split flex layouts \u00b7 compact \u00b7 soft",
+          "type hints: Fragment Mono, JetBrains Mono, sans-serif"
+        ]
+      },
+      {
+        "source": "hermesagent.com",
+        "kind": "link",
+        "palette": {
+          "background": "#0000f2",
+          "card": "#1414f3",
+          "ink": "#f5f4ef",
+          "accent": "#0000f2"
+        },
+        "profile": {
+          "feel": "dark canvas, confident and premium",
+          "typography": "sans \u00b7 var(--font-heading), var(--font-body), var(--hpv2-font-meta)",
+          "layout": "split",
+          "surfaces": "flat, minimal surfaces",
+          "motion": "static, restrained",
+          "density": "airy",
+          "radius": "soft",
+          "display": "sans",
+          "principles": [
+            "borrow the airy split rhythm and soft shape language",
+            "translate the sans display voice (var(--font-heading)), not the brand",
+            "flat, minimal surfaces",
+            "static, restrained"
+          ]
+        },
+        "notes": [
+          "read from hermesagent.com \u2014 \u201cHermes AI Agent by Nous Research | Official Site\u201d",
+          "profile: dark canvas, confident and premium \u00b7 sans \u00b7 var(--font-heading), var(--font-body), var(--hpv2-font-meta) \u00b7 left-aligned hero \u00b7 airy \u00b7 soft",
+          "type hints: var(--font-heading), var(--font-body), var(--hpv2-font-meta)"
+        ]
+      }
+    ]
+  },
+  "config": [
+    {
+      "id": "config-database",
+      "key": "D1_DATABASE_ID",
+      "provider": "Cloudflare D1",
+      "env": "production",
+      "note": "Store: tasks (D1 SQLite)",
+      "origin": "generated",
+      "edited": false
+    },
+    {
+      "id": "config-resend",
+      "key": "RESEND_API_KEY",
+      "provider": "Resend",
+      "env": "production",
+      "note": "Email notifications",
+      "origin": "generated",
+      "edited": false
+    },
+    {
+      "id": "config-mail-from",
+      "key": "MAIL_FROM_ADDRESS",
+      "provider": "Resend",
+      "env": "production",
+      "note": "Verified sender",
+      "origin": "generated",
+      "edited": false
+    }
+  ],
+  "tests": {
+    "cases": [
+      {
+        "id": "case-contract",
+        "label": "Interface contract renders",
+        "target": "ui",
+        "kind": "contract",
+        "expectation": "The interface lists every option and renders one form field per generated field.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-required",
+        "label": "Required fields are enforced",
+        "target": "ui",
+        "kind": "validation",
+        "expectation": "Submitting an empty required field shows an inline error and blocks the request.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-total",
+        "label": "Totals are computed by the logic block",
+        "target": "processing",
+        "kind": "unit",
+        "expectation": "The handler returns the option price when pricing comes from the item.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-capacity",
+        "label": "Capacity is protected",
+        "target": "processing",
+        "kind": "unit",
+        "expectation": "A full option is rejected with a clear message; references are always stamped.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-store",
+        "label": "Submissions persist to the store",
+        "target": "storage",
+        "kind": "integration",
+        "expectation": "A valid submission writes one record and decrements capacity exactly once.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-output",
+        "label": "Confirmation and outbound are emitted",
+        "target": "ui",
+        "kind": "e2e",
+        "expectation": "A submit produces a confirmation and an outbound message containing the reference.",
+        "origin": "generated",
+        "enabled": true
+      }
+    ],
+    "runMode": "demand"
+  },
+  "context": {
+    "attachments": [],
+    "links": []
+  }
+}

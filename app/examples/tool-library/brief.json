@@ -1,0 +1,6 @@
+{
+  "name": "Tool Library",
+  "idea": "A neighborhood tool library where members browse tools, reserve a pickup date, borrow and return items, and librarians manage inventory and overdue reminders.",
+  "problem": "Members do not know what is available or when it is due back, and librarians track loans on paper.",
+  "audience": "Community tool libraries, volunteer librarians and local members."
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "performance": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "speed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "reliability": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "concurrency": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "cost": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "security": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "observability": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "consistency": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    }
+  },
+  "required": [
+    "performance",
+    "speed",
+    "reliability",
+    "concurrency",
+    "cost",
+    "security",
+    "observability",
+    "consistency"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,247 @@
+{
+  "schemaVersion": "0.1.0",
+  "brief": {
+    "idea": "A booking page for a neighborhood pottery studio — visitors pick a class, reserve a seat, and get a confirmation email.",
+    "problem": "Trying pottery feels like a big commitment, while small classes are hard to fill.",
+    "audience": "Local hobbyists and first-timers",
+    "directionCount": 3
+  },
+  "app": {
+    "title": "Kiln & Co.",
+    "kicker": "Winter sessions · 12 seats open",
+    "headline": "Throw something you'll keep.",
+    "description": "Small-group pottery classes in the old fire station. Clay, tools and tea are on us — bring an apron and a willingness to get messy.",
+    "ctaLabel": "Reserve a seat",
+    "formTitle": "Save your seat",
+    "submitLabel": "Reserve my seat",
+    "successTitle": "You're on the wheel.",
+    "successBody": "We've saved a seat for {name} in {item}. A confirmation is on its way to your inbox — your reference is {reference}.",
+    "itemsLabel": "Upcoming sessions",
+    "items": [
+      {
+        "id": "wheel-first-spin",
+        "title": "Wheel Throwing: First Spin",
+        "subtitle": "Six weeks · Thursdays 18:30",
+        "meta": "Starts 15 Jan · 6 seats left",
+        "detail": "Center, pull and trim your first set of cups and bowls.",
+        "price": 240,
+        "badge": "Most loved",
+        "capacity": 6
+      },
+      {
+        "id": "hand-building",
+        "title": "Hand-Building: Pinch & Coil",
+        "subtitle": "Four weeks · Saturdays 10:00",
+        "meta": "Starts 17 Jan · 4 seats left",
+        "detail": "Build slab trays and coiled pots at your own pace — no wheel required.",
+        "price": 180,
+        "capacity": 4
+      },
+      {
+        "id": "glaze-lab",
+        "title": "Glaze Lab: Surface Alchemy",
+        "subtitle": "One day · Sunday 11:00",
+        "meta": "18 Jan · 2 seats left",
+        "detail": "Mix ash and copper glazes, then fire your favourite test tiles.",
+        "price": 95,
+        "badge": "One-off",
+        "capacity": 2
+      }
+    ],
+    "fields": [
+      {
+        "id": "name",
+        "label": "Your name",
+        "type": "text",
+        "placeholder": "Maya Chen",
+        "required": true
+      },
+      {
+        "id": "email",
+        "label": "Email",
+        "type": "email",
+        "placeholder": "maya@example.com",
+        "required": true
+      },
+      {
+        "id": "session",
+        "label": "Session",
+        "type": "select",
+        "required": true,
+        "options": [
+          "Wheel Throwing: First Spin",
+          "Hand-Building: Pinch & Coil",
+          "Glaze Lab: Surface Alchemy"
+        ]
+      },
+      {
+        "id": "notes",
+        "label": "Anything we should know?",
+        "type": "textarea",
+        "placeholder": "Access needs, experience, or a friend you are booking with",
+        "required": false
+      }
+    ],
+    "storage": {
+      "collection": "reservations",
+      "label": "seats claimed",
+      "unit": "seats",
+      "seedCount": 14
+    },
+    "processing": {
+      "verb": "reserve",
+      "summary": "Checks seats, holds one for 15 minutes, then writes the booking and queues a confirmation email.",
+      "rules": [
+        "Seat count must be above zero before a hold is placed.",
+        "Each booking gets a KC- reference and a 15-minute hold.",
+        "A booking is only confirmed after the store write succeeds."
+      ],
+      "priceFromItem": true,
+      "capacityFromItem": true,
+      "referencePrefix": "KC"
+    },
+    "io": {
+      "inbound": "Web form",
+      "outbound": "Confirmation email",
+      "outboundDetail": "Session, start date, total and reference — sent immediately."
+    },
+    "output": {
+      "kind": "confirmation",
+      "label": "Confirmation card"
+    },
+    "theme": "clay",
+    "motif": "wheel",
+    "tags": [
+      "booking",
+      "local",
+      "community"
+    ]
+  },
+  "blocks": {
+    "custom": [],
+    "overrides": {},
+    "enabled": {},
+    "removed": []
+  },
+  "tuning": {
+    "performance": 58,
+    "speed": 62,
+    "reliability": 64,
+    "concurrency": 48,
+    "cost": 55,
+    "security": 52,
+    "observability": 44,
+    "consistency": 60
+  },
+  "design": {
+    "designId": "signature",
+    "hints": {
+      "accent": null,
+      "background": null,
+      "text": null,
+      "surface": null,
+      "inspiration": []
+    }
+  },
+  "config": [
+    {
+      "id": "config-database",
+      "key": "DATABASE_URL",
+      "provider": "Neon Postgres",
+      "env": "production",
+      "note": "Store: reservations (Single Postgres, partition later)",
+      "origin": "generated",
+      "edited": false
+    },
+    {
+      "id": "config-resend",
+      "key": "RESEND_API_KEY",
+      "provider": "Resend",
+      "env": "production",
+      "note": "Confirmation email delivery",
+      "origin": "generated",
+      "edited": false
+    },
+    {
+      "id": "config-mail-from",
+      "key": "MAIL_FROM_ADDRESS",
+      "provider": "Resend",
+      "env": "production",
+      "note": "Verified sender for Kiln & Co.",
+      "origin": "generated",
+      "edited": false
+    },
+    {
+      "id": "config-stripe",
+      "key": "STRIPE_SECRET_KEY",
+      "provider": "Stripe",
+      "env": "production",
+      "note": "Optional: take payment for reservations",
+      "origin": "generated",
+      "edited": false
+    }
+  ],
+  "tests": {
+    "cases": [
+      {
+        "id": "case-contract",
+        "label": "Interface contract renders",
+        "target": "ui",
+        "kind": "contract",
+        "expectation": "The interface lists every option and renders one form field per generated field.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-required",
+        "label": "Required fields are enforced",
+        "target": "ui",
+        "kind": "validation",
+        "expectation": "Submitting an empty required field shows an inline error and blocks the request.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-total",
+        "label": "Totals are computed by the logic block",
+        "target": "processing",
+        "kind": "unit",
+        "expectation": "The handler returns the option price when pricing comes from the item.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-capacity",
+        "label": "Capacity is protected",
+        "target": "processing",
+        "kind": "unit",
+        "expectation": "A full option is rejected with a clear message; references are always stamped.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-store",
+        "label": "Submissions persist to the store",
+        "target": "storage",
+        "kind": "integration",
+        "expectation": "A valid submission writes one record and decrements capacity exactly once.",
+        "origin": "generated",
+        "enabled": true
+      },
+      {
+        "id": "case-output",
+        "label": "Confirmation and outbound are emitted",
+        "target": "ui",
+        "kind": "e2e",
+        "expectation": "A submit produces a confirmation and an outbound message containing the reference.",
+        "origin": "generated",
+        "enabled": true
+      }
+    ],
+    "runMode": "demand"
+  },
+  "context": {
+    "attachments": [],
+    "links": []
+  }
+}

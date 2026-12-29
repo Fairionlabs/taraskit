@@ -1,0 +1,109 @@
+/* Tessera Studio 3001 — design tokens
+   Same visual language as the studio: ink shell, warm paper, sage stage, orange accent.
+   Everything visual should reference a token from this file. */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  src: url('../fonts/bricolage-grotesque-latin-standard-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'DM Sans';
+  src: url('../fonts/dm-sans-latin-standard-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('../fonts/fraunces-latin-standard-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* Ink surfaces (studio shell) */
+  --ink-990: #070d0c;
+  --ink-950: #0b1211;
+  --ink-900: #101816;
+  --ink-880: #121b19;
+  --ink-850: #15201e;
+  --ink-800: #1a2724;
+  --ink-750: #1f2e2a;
+  --ink-700: #273a35;
+  --ink-600: #38504a;
+  --ink-500: #546c66;
+  --ink-400: #7d948d;
+  --ink-300: #a7b8b2;
+  --ink-200: #cdd8d4;
+
+  /* Paper + stage */
+  --paper: #f3efe5;
+  --paper-2: #ebe5d8;
+  --paper-3: #ddd5c4;
+  --paper-ink: #18201e;
+  --paper-muted: #5f6b67;
+  --paper-faint: #8b938f;
+  --stage: #e3ede8;
+  --stage-2: #d3e1db;
+
+  /* Accents */
+  --orange: #ff6b3d;
+  --orange-deep: #d94c21;
+  --lime: #b9e36b;
+  --amber: #f2b45c;
+  --red: #d64b3c;
+  --green: #4f9a62;
+  --teal: #6fc7be;
+  --purple: #a99bf2;
+  --coral: #ff7d5c;
+  --slate: #93a39d;
+
+  /* Category tones */
+  --tone-ui: var(--amber);
+  --tone-io: var(--teal);
+  --tone-logic: var(--coral);
+  --tone-store: var(--purple);
+  --tone-modifier: var(--slate);
+  --tone-test: var(--lime);
+
+  /* Type */
+  --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+
+  /* Shape */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Layout */
+  --topbar-h: 48px;
+  --rail-w: 48px;
+  --deck-rail-w: 48px;
+  --coop-bar-h: 44px;
+
+  /* Motion: only to explain where something came from */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+  --mid: 180ms;
+
+  --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-sheet: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 2px var(--ink-950), 0 0 0 4px rgba(255, 107, 61, 0.75);
+}

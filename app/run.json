@@ -1,0 +1,7 @@
+{
+  "mode": "command",
+  "command": "npm run dev -- --port $PORT",
+  "env": {
+    "NODE_ENV": "development"
+  }
+}

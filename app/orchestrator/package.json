@@ -1,0 +1,12 @@
+{
+  "name": "taraskit-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TarasKit local orchestrator \u2014 per-project workspaces/sessions, OpenCode run, SSE to the studio.",
+  "scripts": {
+    "dev": "node --experimental-strip-types src/index.ts",
+    "start": "node --experimental-strip-types src/index.ts"
+  },
+  "license": "Apache-2.0"
+}
