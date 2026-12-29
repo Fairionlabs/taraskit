@@ -1,210 +1,40 @@
 {
   "blocks": {
-    "ui": [
-      {
-        "file": ".opencode/agents/taraskit-architect.md",
-        "start": 1,
-        "end": 45
-      },
-      {
-        "file": ".opencode/agents/taraskit-builder.md",
-        "start": 1,
-        "end": 70
-      },
-      {
-        "file": ".opencode/agents/taraskit-coop.md",
-        "start": 1,
-        "end": 67
-      },
-      {
-        "file": ".opencode/agents/taraskit-designer.md",
-        "start": 1,
-        "end": 186
-      },
-      {
-        "file": ".opencode/agents/taraskit-researcher.md",
-        "start": 1,
-        "end": 34
-      },
-      {
-        "file": ".opencode/agents/taraskit-tester.md",
-        "start": 1,
-        "end": 21
-      },
-      {
-        "file": ".opencode/agents/taraskit-tuner.md",
-        "start": 1,
-        "end": 24
-      },
-      {
-        "file": ".opencode/skills/block-reference/SKILL.md",
-        "start": 1,
-        "end": 215
-      },
-      {
-        "file": "AGENTS.md",
-        "start": 1,
-        "end": 235
-      },
-      {
-        "file": "LICENSE",
-        "start": 1,
-        "end": 201
-      },
-      {
-        "file": "NOTICE",
-        "start": 1,
-        "end": 4
-      },
-      {
-        "file": "designs/studio-3001/README.md",
-        "start": 1,
-        "end": 89
-      },
-      {
-        "file": "designs/studio-3001/css/base.css",
-        "start": 1,
-        "end": 317
-      },
-      {
-        "file": "designs/studio-3001/css/deck.css",
-        "start": 1,
-        "end": 1505
-      },
-      {
-        "file": "designs/studio-3001/css/palette.css",
-        "start": 1,
-        "end": 170
-      },
-      {
-        "file": "designs/studio-3001/css/shell.css",
-        "start": 1,
-        "end": 1133
-      },
-      {
-        "file": "designs/studio-3001/css/tokens.css",
-        "start": 1,
-        "end": 109
-      },
-      {
-        "file": "designs/studio-3001/fonts/bricolage-grotesque-latin-standard-normal.woff2",
-        "start": 1,
-        "end": 3833
-      },
-      {
-        "file": "designs/studio-3001/fonts/dm-sans-latin-standard-normal.woff2",
-        "start": 1,
-        "end": 1708
-      },
-      {
-        "file": "designs/studio-3001/fonts/fraunces-latin-standard-normal.woff2",
-        "start": 1,
-        "end": 1797
-      },
-      {
-        "file": "designs/studio-3001/fonts/jetbrains-mono-latin-wght-normal.woff2",
-        "start": 1,
-        "end": 1020
-      },
-      {
-        "file": "designs/studio-3001/index.html",
-        "start": 1,
-        "end": 30
-      },
-      {
-        "file": "designs/studio-3001/js/app.js",
-        "start": 1,
-        "end": 1095
-      },
-      {
-        "file": "designs/studio-3001/js/canvas.js",
-        "start": 1,
-        "end": 178
-      },
-      {
-        "file": "designs/studio-3001/js/coop.js",
-        "start": 1,
-        "end": 176
-      },
-      {
-        "file": "designs/studio-3001/js/data.js",
-        "start": 1,
-        "end": 1075
-      },
-      {
-        "file": "designs/studio-3001/js/icons.js",
-        "start": 1,
-        "end": 66
-      },
-      {
-        "file": "designs/studio-3001/js/palette.js",
-        "start": 1,
-        "end": 181
-      },
-      {
-        "file": "designs/studio-3001/js/state.js",
-        "start": 1,
-        "end": 82
-      },
-      {
-        "file": "designs/studio-3001/js/tools.js",
-        "start": 1,
-        "end": 628
-      },
-      {
-        "file": "designs/taraskit-favicon.png",
-        "start": 1,
-        "end": 241
-      },
-      {
-        "file": "designs/taraskit-icon.png",
-        "start": 1,
-        "end": 13436
-      },
-      {
-        "file": "designs/taraskit-logo.png",
-        "start": 1,
-        "end": 14590
-      },
-      {
-        "file": "designs/taraskit-touch-icon.png",
-        "start": 1,
-        "end": 1226
-      },
-      {
-        "file": "docs/index.md",
-        "start": 1,
-        "end": 94
-      },
-      {
-        "file": "docs/opencode-integration-plan.md",
-        "start": 1,
-        "end": 211
-      },
-      {
-        "file": "docs/project-log.md",
-        "start": 1,
-        "end": 237
-      },
-      {
-        "file": "docs/studio-guide.md",
-        "start": 1,
-        "end": 513
-      },
+    "studio-ui": [
       {
         "file": "index.html",
         "start": 1,
         "end": 27
       },
       {
-        "file": "spec/README.md",
+        "file": "vite.config.ts",
         "start": 1,
-        "end": 49
+        "end": 16
+      },
+      {
+        "file": "tsconfig.json",
+        "start": 1,
+        "end": 20
+      },
+      {
+        "file": "src/main.tsx",
+        "start": 1,
+        "end": 31
       },
       {
         "file": "src/App.tsx",
         "start": 1,
         "end": 3964
+      },
+      {
+        "file": "src/styles.css",
+        "start": 1,
+        "end": 16745
+      },
+      {
+        "file": "src/types.ts",
+        "start": 1,
+        "end": 671
       },
       {
         "file": "src/components/CodeView.tsx",
@@ -347,250 +177,6 @@
         "end": 62
       },
       {
-        "file": "src/lib/highlight.tsx",
-        "start": 1,
-        "end": 98
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      }
-    ],
-    "io": [
-      {
-        "file": "opencode.jsonc",
-        "start": 1,
-        "end": 15
-      },
-      {
-        "file": "scripts/taraskit.mjs",
-        "start": 1,
-        "end": 238
-      },
-      {
-        "file": "src/lib/orchestrator.ts",
-        "start": 1,
-        "end": 350
-      },
-      {
-        "file": "src/lib/runner.ts",
-        "start": 1,
-        "end": 188
-      },
-      {
-        "file": "taraskit-mcp/package-lock.json",
-        "start": 1,
-        "end": 1555
-      },
-      {
-        "file": "taraskit-mcp/package.json",
-        "start": 1,
-        "end": 19
-      },
-      {
-        "file": "taraskit-mcp/scripts/build.mjs",
-        "start": 1,
-        "end": 9
-      },
-      {
-        "file": "taraskit-mcp/scripts/smoke.mjs",
-        "start": 1,
-        "end": 66
-      },
-      {
-        "file": "taraskit-mcp/src/server.ts",
-        "start": 1,
-        "end": 878
-      }
-    ],
-    "processing": [
-      {
-        "file": ".gitignore",
-        "start": 1,
-        "end": 8
-      },
-      {
-        "file": "README.md",
-        "start": 1,
-        "end": 152
-      },
-      {
-        "file": "examples/README.md",
-        "start": 1,
-        "end": 23
-      },
-      {
-        "file": "examples/reading-list/README.md",
-        "start": 1,
-        "end": 59
-      },
-      {
-        "file": "examples/reading-list/setup-prompt.md",
-        "start": 1,
-        "end": 7
-      },
-      {
-        "file": "examples/repair-cafe/README.md",
-        "start": 1,
-        "end": 59
-      },
-      {
-        "file": "examples/repair-cafe/setup-prompt.md",
-        "start": 1,
-        "end": 8
-      },
-      {
-        "file": "examples/siteguard-inspections/README.md",
-        "start": 1,
-        "end": 60
-      },
-      {
-        "file": "examples/siteguard-inspections/setup-prompt.md",
-        "start": 1,
-        "end": 8
-      },
-      {
-        "file": "examples/tool-library/README.md",
-        "start": 1,
-        "end": 105
-      },
-      {
-        "file": "examples/tool-library/setup-prompt.md",
-        "start": 1,
-        "end": 8
-      },
-      {
-        "file": "examples/webhook-inbox/README.md",
-        "start": 1,
-        "end": 59
-      },
-      {
-        "file": "examples/webhook-inbox/setup-prompt.md",
-        "start": 1,
-        "end": 8
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/runner.mjs",
-        "start": 1,
-        "end": 323
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 5316
-      },
-      {
-        "file": "package-lock.json",
-        "start": 1,
-        "end": 1045
-      },
-      {
-        "file": "package.json",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "playwright.config.ts",
-        "start": 1,
-        "end": 19
-      },
-      {
-        "file": "scripts/config-check.mjs",
-        "start": 1,
-        "end": 30
-      },
-      {
-        "file": "scripts/config-explore.mjs",
-        "start": 1,
-        "end": 71
-      },
-      {
-        "file": "scripts/explore.mjs",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "scripts/explore2.mjs",
-        "start": 1,
-        "end": 98
-      },
-      {
-        "file": "scripts/explore3.mjs",
-        "start": 1,
-        "end": 81
-      },
-      {
-        "file": "scripts/explore4.mjs",
-        "start": 1,
-        "end": 139
-      },
-      {
-        "file": "scripts/inline-build.mjs",
-        "start": 1,
-        "end": 115
-      },
-      {
-        "file": "scripts/mobile-explore.mjs",
-        "start": 1,
-        "end": 56
-      },
-      {
-        "file": "scripts/shot.mjs",
-        "start": 1,
-        "end": 21
-      },
-      {
-        "file": "scripts/smoke-all.mjs",
-        "start": 1,
-        "end": 117
-      },
-      {
-        "file": "scripts/smoke-docs.mjs",
-        "start": 1,
-        "end": 36
-      },
-      {
-        "file": "scripts/smoke-final.mjs",
-        "start": 1,
-        "end": 93
-      },
-      {
-        "file": "scripts/smoke-outputs.mjs",
-        "start": 1,
-        "end": 32
-      },
-      {
-        "file": "scripts/smoke-project-menu.mjs",
-        "start": 1,
-        "end": 40
-      },
-      {
-        "file": "scripts/tablet-explore.mjs",
-        "start": 1,
-        "end": 26
-      },
-      {
         "file": "src/data/blocks.ts",
         "start": 1,
         "end": 261
@@ -631,6 +217,153 @@
         "end": 3
       },
       {
+        "file": "src/lib/coop.ts",
+        "start": 1,
+        "end": 412
+      },
+      {
+        "file": "src/lib/docs.ts",
+        "start": 1,
+        "end": 238
+      },
+      {
+        "file": "src/lib/highlight.tsx",
+        "start": 1,
+        "end": 98
+      },
+      {
+        "file": "src/lib/orchestrator.ts",
+        "start": 1,
+        "end": 350
+      },
+      {
+        "file": "src/lib/runner.ts",
+        "start": 1,
+        "end": 188
+      },
+      {
+        "file": "designs/studio-3001/README.md",
+        "start": 1,
+        "end": 89
+      },
+      {
+        "file": "designs/studio-3001/index.html",
+        "start": 1,
+        "end": 30
+      },
+      {
+        "file": "designs/studio-3001/css/base.css",
+        "start": 1,
+        "end": 317
+      },
+      {
+        "file": "designs/studio-3001/css/deck.css",
+        "start": 1,
+        "end": 1505
+      },
+      {
+        "file": "designs/studio-3001/css/palette.css",
+        "start": 1,
+        "end": 170
+      },
+      {
+        "file": "designs/studio-3001/css/shell.css",
+        "start": 1,
+        "end": 1133
+      },
+      {
+        "file": "designs/studio-3001/css/tokens.css",
+        "start": 1,
+        "end": 109
+      },
+      {
+        "file": "designs/studio-3001/js/app.js",
+        "start": 1,
+        "end": 1095
+      },
+      {
+        "file": "designs/studio-3001/js/canvas.js",
+        "start": 1,
+        "end": 178
+      },
+      {
+        "file": "designs/studio-3001/js/coop.js",
+        "start": 1,
+        "end": 176
+      },
+      {
+        "file": "designs/studio-3001/js/data.js",
+        "start": 1,
+        "end": 1075
+      },
+      {
+        "file": "designs/studio-3001/js/icons.js",
+        "start": 1,
+        "end": 66
+      },
+      {
+        "file": "designs/studio-3001/js/palette.js",
+        "start": 1,
+        "end": 181
+      },
+      {
+        "file": "designs/studio-3001/js/state.js",
+        "start": 1,
+        "end": 82
+      },
+      {
+        "file": "designs/studio-3001/js/tools.js",
+        "start": 1,
+        "end": 628
+      },
+      {
+        "file": "designs/studio-3001/fonts/bricolage-grotesque-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 589
+      },
+      {
+        "file": "designs/studio-3001/fonts/dm-sans-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 258
+      },
+      {
+        "file": "designs/studio-3001/fonts/fraunces-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 259
+      },
+      {
+        "file": "designs/studio-3001/fonts/jetbrains-mono-latin-wght-normal.woff2",
+        "start": 1,
+        "end": 145
+      },
+      {
+        "file": "designs/taraskit-favicon.png",
+        "start": 1,
+        "end": 33
+      },
+      {
+        "file": "designs/taraskit-icon.png",
+        "start": 1,
+        "end": 1892
+      },
+      {
+        "file": "designs/taraskit-logo.png",
+        "start": 1,
+        "end": 2103
+      },
+      {
+        "file": "designs/taraskit-touch-icon.png",
+        "start": 1,
+        "end": 170
+      },
+      {
+        "file": "scripts/inline-build.mjs",
+        "start": 1,
+        "end": 115
+      }
+    ],
+    "compiler": [
+      {
         "file": "src/lib/closure.ts",
         "start": 1,
         "end": 57
@@ -651,19 +384,9 @@
         "end": 147
       },
       {
-        "file": "src/lib/coop.ts",
-        "start": 1,
-        "end": 412
-      },
-      {
         "file": "src/lib/designs.ts",
         "start": 1,
         "end": 1332
-      },
-      {
-        "file": "src/lib/docs.ts",
-        "start": 1,
-        "end": 238
       },
       {
         "file": "src/lib/model.ts",
@@ -699,26 +422,167 @@
         "file": "src/lib/tests.ts",
         "start": 1,
         "end": 495
+      }
+    ],
+    "browser-storage": [
+      {
+        "file": "src/lib/projects.ts",
+        "start": 1,
+        "end": 50
       },
       {
-        "file": "src/types.ts",
+        "file": "src/lib/history.ts",
         "start": 1,
-        "end": 671
+        "end": 348
       },
       {
-        "file": "tests/e2e.spec.ts",
+        "file": "src/lib/workspace.ts",
         "start": 1,
-        "end": 1296
+        "end": 129
+      }
+    ],
+    "cli": [
+      {
+        "file": "scripts/taraskit.mjs",
+        "start": 1,
+        "end": 238
+      }
+    ],
+    "taraskit-mcp": [
+      {
+        "file": "taraskit-mcp/src/server.ts",
+        "start": 1,
+        "end": 38
       },
       {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
+        "file": "taraskit-mcp/src/server.ts",
+        "start": 66,
+        "end": 878
       },
       {
-        "file": "vite.config.ts",
+        "file": "taraskit-mcp/scripts/build.mjs",
         "start": 1,
-        "end": 16
+        "end": 9
+      },
+      {
+        "file": "taraskit-mcp/scripts/smoke.mjs",
+        "start": 1,
+        "end": 66
+      },
+      {
+        "file": "taraskit-mcp/package.json",
+        "start": 1,
+        "end": 19
+      },
+      {
+        "file": "taraskit-mcp/package-lock.json",
+        "start": 1,
+        "end": 1555
+      },
+      {
+        "file": "opencode.jsonc",
+        "start": 1,
+        "end": 15
+      }
+    ],
+    "workspace-store": [
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 386,
+        "end": 479
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 532,
+        "end": 634
+      },
+      {
+        "file": "taraskit-mcp/src/server.ts",
+        "start": 39,
+        "end": 65
+      }
+    ],
+    "orchestrator": [
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 1,
+        "end": 140
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 1902,
+        "end": 2033
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 4595,
+        "end": 5316
+      },
+      {
+        "file": "orchestrator/README.md",
+        "start": 1,
+        "end": 84
+      },
+      {
+        "file": "orchestrator/package.json",
+        "start": 1,
+        "end": 12
+      },
+      {
+        "file": "orchestrator/package-lock.json",
+        "start": 1,
+        "end": 89
+      }
+    ],
+    "session-manager": [
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 141,
+        "end": 385
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 480,
+        "end": 531
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 635,
+        "end": 746
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 4054,
+        "end": 4594
+      }
+    ],
+    "codegen-job": [
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 747,
+        "end": 1002
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 2034,
+        "end": 3955
+      },
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 3956,
+        "end": 4053
+      }
+    ],
+    "app-runner": [
+      {
+        "file": "orchestrator/src/index.ts",
+        "start": 1003,
+        "end": 1901
+      },
+      {
+        "file": "orchestrator/runner.mjs",
+        "start": 1,
+        "end": 323
       },
       {
         "file": "run.json",
@@ -726,11 +590,101 @@
         "end": 7
       }
     ],
-    "storage": [
+    "agent-pack": [
+      {
+        "file": "AGENTS.md",
+        "start": 1,
+        "end": 235
+      },
+      {
+        "file": ".opencode/agents/taraskit-architect.md",
+        "start": 1,
+        "end": 45
+      },
+      {
+        "file": ".opencode/agents/taraskit-builder.md",
+        "start": 1,
+        "end": 70
+      },
+      {
+        "file": ".opencode/agents/taraskit-coop.md",
+        "start": 1,
+        "end": 67
+      },
+      {
+        "file": ".opencode/agents/taraskit-designer.md",
+        "start": 1,
+        "end": 186
+      },
+      {
+        "file": ".opencode/agents/taraskit-researcher.md",
+        "start": 1,
+        "end": 34
+      },
+      {
+        "file": ".opencode/agents/taraskit-tester.md",
+        "start": 1,
+        "end": 21
+      },
+      {
+        "file": ".opencode/agents/taraskit-tuner.md",
+        "start": 1,
+        "end": 24
+      },
+      {
+        "file": ".opencode/skills/block-reference/SKILL.md",
+        "start": 1,
+        "end": 215
+      },
+      {
+        "file": "docs/index.md",
+        "start": 1,
+        "end": 94
+      },
+      {
+        "file": "docs/opencode-integration-plan.md",
+        "start": 1,
+        "end": 211
+      },
+      {
+        "file": "docs/project-log.md",
+        "start": 1,
+        "end": 237
+      },
+      {
+        "file": "docs/studio-guide.md",
+        "start": 1,
+        "end": 513
+      },
+      {
+        "file": "spec/README.md",
+        "start": 1,
+        "end": 49
+      },
+      {
+        "file": "examples/README.md",
+        "start": 1,
+        "end": 23
+      },
+      {
+        "file": "examples/reading-list/README.md",
+        "start": 1,
+        "end": 59
+      },
       {
         "file": "examples/reading-list/brief.json",
         "start": 1,
         "end": 6
+      },
+      {
+        "file": "examples/reading-list/setup-prompt.md",
+        "start": 1,
+        "end": 7
+      },
+      {
+        "file": "examples/repair-cafe/README.md",
+        "start": 1,
+        "end": 59
       },
       {
         "file": "examples/repair-cafe/brief.json",
@@ -738,9 +692,29 @@
         "end": 6
       },
       {
+        "file": "examples/repair-cafe/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/siteguard-inspections/README.md",
+        "start": 1,
+        "end": 60
+      },
+      {
         "file": "examples/siteguard-inspections/brief.json",
         "start": 1,
         "end": 6
+      },
+      {
+        "file": "examples/siteguard-inspections/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/tool-library/README.md",
+        "start": 1,
+        "end": 105
       },
       {
         "file": "examples/tool-library/brief.json",
@@ -748,14 +722,163 @@
         "end": 6
       },
       {
+        "file": "examples/tool-library/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/webhook-inbox/README.md",
+        "start": 1,
+        "end": 59
+      },
+      {
         "file": "examples/webhook-inbox/brief.json",
         "start": 1,
         "end": 6
       },
       {
+        "file": "examples/webhook-inbox/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      }
+    ],
+    "e2e-suite": [
+      {
+        "file": "tests/e2e.spec.ts",
+        "start": 1,
+        "end": 1296
+      },
+      {
+        "file": "playwright.config.ts",
+        "start": 1,
+        "end": 19
+      },
+      {
+        "file": "scripts/config-check.mjs",
+        "start": 1,
+        "end": 30
+      },
+      {
+        "file": "scripts/config-explore.mjs",
+        "start": 1,
+        "end": 71
+      },
+      {
+        "file": "scripts/explore.mjs",
+        "start": 1,
+        "end": 84
+      },
+      {
+        "file": "scripts/explore2.mjs",
+        "start": 1,
+        "end": 98
+      },
+      {
+        "file": "scripts/explore3.mjs",
+        "start": 1,
+        "end": 81
+      },
+      {
+        "file": "scripts/explore4.mjs",
+        "start": 1,
+        "end": 139
+      },
+      {
+        "file": "scripts/mobile-explore.mjs",
+        "start": 1,
+        "end": 56
+      },
+      {
+        "file": "scripts/shot.mjs",
+        "start": 1,
+        "end": 21
+      },
+      {
+        "file": "scripts/smoke-all.mjs",
+        "start": 1,
+        "end": 117
+      },
+      {
+        "file": "scripts/smoke-docs.mjs",
+        "start": 1,
+        "end": 36
+      },
+      {
+        "file": "scripts/smoke-final.mjs",
+        "start": 1,
+        "end": 93
+      },
+      {
+        "file": "scripts/smoke-outputs.mjs",
+        "start": 1,
+        "end": 32
+      },
+      {
+        "file": "scripts/smoke-project-menu.mjs",
+        "start": 1,
+        "end": 40
+      },
+      {
+        "file": "scripts/tablet-explore.mjs",
+        "start": 1,
+        "end": 26
+      }
+    ],
+    "schema-package": [
+      {
         "file": "packages/taraskit-schema/README.md",
         "start": 1,
         "end": 98
+      },
+      {
+        "file": "packages/taraskit-schema/package.json",
+        "start": 1,
+        "end": 17
+      },
+      {
+        "file": "packages/taraskit-schema/package-lock.json",
+        "start": 1,
+        "end": 24
+      },
+      {
+        "file": "packages/taraskit-schema/src/app-spec.ts",
+        "start": 1,
+        "end": 92
+      },
+      {
+        "file": "packages/taraskit-schema/src/blocks.ts",
+        "start": 1,
+        "end": 280
+      },
+      {
+        "file": "packages/taraskit-schema/src/index.ts",
+        "start": 1,
+        "end": 5
+      },
+      {
+        "file": "packages/taraskit-schema/src/model.ts",
+        "start": 1,
+        "end": 174
+      },
+      {
+        "file": "packages/taraskit-schema/src/primitives.ts",
+        "start": 1,
+        "end": 54
+      },
+      {
+        "file": "packages/taraskit-schema/src/project.ts",
+        "start": 1,
+        "end": 452
+      },
+      {
+        "file": "packages/taraskit-schema/scripts/build-json-schema.ts",
+        "start": 1,
+        "end": 53
+      },
+      {
+        "file": "packages/taraskit-schema/scripts/check-sample.ts",
+        "start": 1,
+        "end": 22
       },
       {
         "file": "packages/taraskit-schema/examples/kiln-and-co.project.json",
@@ -846,71 +969,6 @@
         "file": "packages/taraskit-schema/json-schema/test-case.schema.json",
         "start": 1,
         "end": 64
-      },
-      {
-        "file": "packages/taraskit-schema/package-lock.json",
-        "start": 1,
-        "end": 24
-      },
-      {
-        "file": "packages/taraskit-schema/package.json",
-        "start": 1,
-        "end": 17
-      },
-      {
-        "file": "packages/taraskit-schema/scripts/build-json-schema.ts",
-        "start": 1,
-        "end": 53
-      },
-      {
-        "file": "packages/taraskit-schema/scripts/check-sample.ts",
-        "start": 1,
-        "end": 22
-      },
-      {
-        "file": "packages/taraskit-schema/src/app-spec.ts",
-        "start": 1,
-        "end": 92
-      },
-      {
-        "file": "packages/taraskit-schema/src/blocks.ts",
-        "start": 1,
-        "end": 280
-      },
-      {
-        "file": "packages/taraskit-schema/src/index.ts",
-        "start": 1,
-        "end": 5
-      },
-      {
-        "file": "packages/taraskit-schema/src/model.ts",
-        "start": 1,
-        "end": 174
-      },
-      {
-        "file": "packages/taraskit-schema/src/primitives.ts",
-        "start": 1,
-        "end": 54
-      },
-      {
-        "file": "packages/taraskit-schema/src/project.ts",
-        "start": 1,
-        "end": 452
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
       }
     ]
   }

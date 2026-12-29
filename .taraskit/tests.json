@@ -1,0 +1,67 @@
+{
+  "ranAt": 1798545794080,
+  "passed": 10,
+  "failed": 0,
+  "results": [
+    {
+      "id": "t-shell-deck",
+      "label": "Studio 3001 shell opens tools from deck rail and command palette",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-brief-lock",
+      "label": "Brief commits once and locks after first commit",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-closure",
+      "label": "Closure derives blocks per active audience",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-system-graph",
+      "label": "System validation rejects bad connections and store violations",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-model-runtime",
+      "label": "App Model preview runs flows, roles, jobs and tenant isolation",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-mcp-validate",
+      "label": "taraskit-mcp validates every contract mutation",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-workspace-sync",
+      "label": "Workspace folder is the shared source of truth",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-codegen-align",
+      "label": "Codegen job writes app/ in place with code-map manifest",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-runner-health",
+      "label": "Runner starts generated app and health strip reports status",
+      "status": "pass",
+      "detail": "ok"
+    },
+    {
+      "id": "t-cli-workspace",
+      "label": "CLI creates a portable workspace folder",
+      "status": "pass",
+      "detail": "ok"
+    }
+  ]
+}
