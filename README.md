@@ -2,6 +2,8 @@
 
 A scripted prototype of **Tessera** — a programming language whose blocks are generated on the fly by an AI from a short brief, a problem statement, an audience, and a set of tuning bars.
 
+**New here?** Read the [Studio guide](docs/studio-guide.md) for a quick start, a tour of every component, and what happens behind the scenes from brief → blueprint → generated app → tests → deploy.
+
 Everything runs locally and works offline by default. With no orchestrator running, the “AI” is deterministic so the prototype is testable and always looks the same for the same inputs. Optionally, start the local orchestrator to route AI Co-op and brief commits through real OpenCode agents (see **Real AI (optional)** below).
 
 ## Run it

@@ -5,6 +5,7 @@ Routing table: if a task mentions… → go to.
 | Task mentions… | Go to |
 |---|---|
 | How to run / build the prototype | `../README.md` |
+| **Studio guide — quick start, components, background flows, reference** | `docs/studio-guide.md` |
 | Example project to try + command-line OpenCode build instructions | `../examples/tool-library/README.md` |
 | Agent conventions, architecture map | `../AGENTS.md` |
 | Current status, decisions, learnings | `docs/project-log.md` |
@@ -61,6 +62,7 @@ File map:
 | `AGENTS.md` | Agent conventions + architecture map | Current |
 | `docs/index.md` | This routing table | Current |
 | `docs/project-log.md` | Status board + decisions | Current |
+| `docs/studio-guide.md` | Comprehensive Studio guide: quick start, components, background lifecycle, reference | Current |
 | `docs/opencode-integration-plan.md` | Plan: OpenCode backbone, block-aware MCP, sandboxed runs | Draft (Phase 1 implemented) |
 | `index.html` | Vite entry (redirects to `dist/index.html` on `file://`) | Current |
 | `vite.config.ts` | Vite config (relative base) | Current |
