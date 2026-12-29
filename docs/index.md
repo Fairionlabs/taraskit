@@ -8,6 +8,7 @@ Routing table: if a task mentions… → go to.
 | How to run / build the prototype | `../README.md` |
 | **Studio guide — quick start, components, background flows, reference** | `docs/studio-guide.md` |
 | Open format — workspace layout + contract spec | `spec/README.md` |
+| Examples to demo (simple → complex, Studio + CLI, control checkpoints) | `../examples/README.md` |
 | Example project to try + command-line OpenCode build instructions | `../examples/tool-library/README.md` |
 | Agent conventions, architecture map | `../AGENTS.md` |
 | Current status, decisions, learnings | `docs/project-log.md` |

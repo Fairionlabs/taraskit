@@ -141,6 +141,7 @@ npm run test:e2e   # Playwright (reuses dev server :5173, system Chrome, blocks 
 - **[Studio guide](docs/studio-guide.md)** — quick start, components, background flows, reference
 - **[Open format spec](spec/README.md)** — workspace layout + contract format
 - **[Orchestrator API](orchestrator/README.md)** — endpoints, modes, env vars
+- **[Examples](examples/README.md)** — 5 projects from simple to complex, with demo scripts + control checkpoints
 - **[Tool Library example](examples/tool-library/README.md)** — command-line OpenCode flow
 - **[Docs index](docs/index.md)** — routing table to everything
 
