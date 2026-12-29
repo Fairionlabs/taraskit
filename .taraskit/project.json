@@ -2,7 +2,7 @@
   "schemaVersion": "0.2.0",
   "brief": {
     "name": "TarasKit",
-    "idea": "TarasKit \u2014 an open-source, developer-first programming flow for building complex apps with AI without giving up control.",
+    "idea": "TarasKit — an open-source, developer-first programming flow for building complex apps with AI without giving up control.",
     "problem": "Developers want AI speed without losing control of architecture, code quality and system design.",
     "audience": "Senior engineers, juniors learning system design, and developers working with AI coding agents.",
     "directionCount": 3
@@ -16,7 +16,7 @@
     "formTitle": "Project Brief",
     "submitLabel": "Commit brief",
     "successTitle": "Blueprint committed",
-    "successBody": "Project {name} compiled \u2014 reference {reference}.",
+    "successBody": "Project {name} compiled — reference {reference}.",
     "itemsLabel": "Studio areas",
     "items": [
       {
@@ -66,7 +66,7 @@
       {
         "id": "config",
         "title": "Config",
-        "subtitle": "Env keys proposed per block \u2014 values never stored",
+        "subtitle": "Env keys proposed per block — values never stored",
         "meta": "Deck"
       },
       {
@@ -87,7 +87,7 @@
         "id": "name",
         "label": "App name",
         "type": "text",
-        "placeholder": "Optional \u2014 defaults to project ID",
+        "placeholder": "Optional — defaults to project ID",
         "required": false
       },
       {
@@ -115,7 +115,7 @@
         "id": "direction_count",
         "label": "Directions",
         "type": "number",
-        "placeholder": "0\u20135",
+        "placeholder": "0–5",
         "required": false
       }
     ],
@@ -127,7 +127,7 @@
     },
     "processing": {
       "verb": "compile",
-      "summary": "Turns the blueprint into graph, strategy, config, preview and test intent \u2014 deterministic, never calls a model.",
+      "summary": "Turns the blueprint into graph, strategy, config, preview and test intent — deterministic, never calls a model.",
       "rules": [
         "Same inputs compile to the same graph, code and strategy.",
         "App code is updated in place by the builder agent, never edited by Studio.",
@@ -278,7 +278,7 @@
         "id": "taraskit-mcp",
         "kind": "interface",
         "label": "TarasKit MCP",
-        "role": "MCP stdio server exposing contract tools (get_project, update_app, set_model, set_tests, set_design_directions, add_block, connect_blocks, validate, compile, run_tests, commit_snapshot\u2026).",
+        "role": "MCP stdio server exposing contract tools (get_project, update_app, set_model, set_tests, set_design_directions, add_block, connect_blocks, validate, compile, run_tests, commit_snapshot…).",
         "lane": "interfaces",
         "audience": "agent",
         "channel": "mcp",
@@ -715,7 +715,7 @@
         "contracts": [
           {
             "name": "Block Reference skill",
-            "behavior": "How the block language works \u2014 loaded before designing or validating."
+            "behavior": "How the block language works — loaded before designing or validating."
           }
         ]
       },
@@ -1956,7 +1956,7 @@
     "directions": [
       {
         "id": "studio-3001",
-        "name": "TarasKit Studio \u2014 Ink Shell",
+        "name": "TarasKit Studio — Ink Shell",
         "essence": "Dark ink developer shell with signal orange and a sage stage: the program graph and preview are the work; chrome stays thin, tools dock in the right deck and the inspector floats on selection.",
         "tags": [
           "Dark ink",
@@ -1986,12 +1986,12 @@
           "src/components/Stage.tsx"
         ],
         "prototype": {
-          "summary": "TarasKit Studio shell: dark top bar (project switch, Tests/Code/AI Co-op chips, \u2318K), left block rail + flyout, program graph canvas with floating inspector + Tune pill, bottom AI Co-op prompt bar, and a right deck with sage Preview/Designs stage + tool rail.",
+          "summary": "TarasKit Studio shell: dark top bar (project switch, Tests/Code/AI Co-op chips, ⌘K), left block rail + flyout, program graph canvas with floating inspector + Tune pill, bottom AI Co-op prompt bar, and a right deck with sage Preview/Designs stage + tool rail.",
           "primaryKind": "dashboard",
           "interaction": [
-            "Click a block on the graph \u2192 floating inspector; Esc closes the top layer",
+            "Click a block on the graph → floating inspector; Esc closes the top layer",
             "Right deck rail toggles the deck for Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config",
-            "\u2318K opens the command palette; ? shows shortcuts; G opens the Studio guide",
+            "⌘K opens the command palette; ? shows shortcuts; G opens the Studio guide",
             "AI Co-op prompt bar sends commands; /code updates app/ in place"
           ],
           "sections": [
@@ -2044,7 +2044,7 @@
                 {
                   "label": "Config",
                   "value": "Env keys",
-                  "hint": "keys per block \u2014 values never stored"
+                  "hint": "keys per block — values never stored"
                 }
               ]
             },
@@ -2052,7 +2052,7 @@
               "id": "areas",
               "kind": "cards",
               "title": "Studio areas",
-              "copy": "What the shell puts in front of you \u2014 graph, preview, tests, code, Co-op and project tools."
+              "copy": "What the shell puts in front of you — graph, preview, tests, code, Co-op and project tools."
             },
             {
               "id": "shell",
@@ -2062,7 +2062,7 @@
                 {
                   "label": "Top bar",
                   "value": "Project switch",
-                  "hint": "Tests \u00b7 Code \u00b7 AI Co-op \u00b7 \u2318K"
+                  "hint": "Tests · Code · AI Co-op · ⌘K"
                 },
                 {
                   "label": "Left rail",
@@ -2085,7 +2085,7 @@
               "id": "flow",
               "kind": "steps",
               "title": "Developer flow",
-              "copy": "Seed \u2192 Shape \u2192 Compile \u2192 Align \u2192 Run / test / ship.",
+              "copy": "Seed → Shape → Compile → Align → Run / test / ship.",
               "items": [
                 {
                   "label": "Seed",
@@ -2149,7 +2149,7 @@
           "summary": "Light paper variant of the Studio shell: same graph + deck structure on warm paper with serif headings and more breathing room.",
           "primaryKind": "dashboard",
           "interaction": [
-            "Same graph \u2192 inspector and deck rail interactions as Ink Shell"
+            "Same graph → inspector and deck rail interactions as Ink Shell"
           ],
           "sections": [
             {
@@ -2311,7 +2311,7 @@
               "id": "flow",
               "kind": "steps",
               "title": "Developer flow",
-              "copy": "Seed \u2192 Shape \u2192 Compile \u2192 Align \u2192 Run / test / ship.",
+              "copy": "Seed → Shape → Compile → Align → Run / test / ship.",
               "items": [
                 {
                   "label": "Seed",
@@ -2351,7 +2351,7 @@
     {
       "id": "config-studio-ui-public-api-url",
       "key": "PUBLIC_API_URL",
-      "provider": "React 19 + Vite \u00b7 Local browser",
+      "provider": "React 19 + Vite · Local browser",
       "env": "production",
       "note": "Studio UI: React 19 SPA: Project Brief, program graph, inspector, preview, designs, tests, code, docs, history, config and AI Co-op terminal.",
       "origin": "generated",
@@ -2360,7 +2360,7 @@
     {
       "id": "config-orchestrator-service-token",
       "key": "SERVICE_TOKEN",
-      "provider": "Node.js \u00b7 Local machine (127.0.0.1:4317)",
+      "provider": "Node.js · Local machine (127.0.0.1:4317)",
       "env": "production",
       "note": "Orchestrator: Local HTTP+SSE server on 127.0.0.1:4317: per-project sessions, OpenCode runs, contract sync, codegen, runner, tests, health, deploy.",
       "origin": "generated",
@@ -2369,7 +2369,7 @@
     {
       "id": "config-browser-storage-database-url",
       "key": "DATABASE_URL",
-      "provider": "Browser localStorage \u00b7 Browser",
+      "provider": "Browser localStorage · Browser",
       "env": "production",
       "note": "Browser storage: Studio persistence: project snapshot, layout, history, Co-op lines/window and projects registry; fail-soft.",
       "origin": "generated",
@@ -2383,7 +2383,7 @@
         "label": "Studio 3001 shell opens tools from deck rail and command palette",
         "target": "studio-ui",
         "kind": "e2e",
-        "expectation": "Deck rail and \u2318K palette open Tests/Code/Docs/History/Plan; G opens Studio guide; ? lists shortcuts.",
+        "expectation": "Deck rail and ⌘K palette open Tests/Code/Docs/History/Plan; G opens Studio guide; ? lists shortcuts.",
         "origin": "custom",
         "enabled": true
       },
