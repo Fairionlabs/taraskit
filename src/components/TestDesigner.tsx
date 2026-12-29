@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import type { CodeStatus } from '../lib/code';
+import type { AppTestRun } from '../lib/runner';
 import type { BlockDef, SetupStatus, TestCase, TestKind, TestRunMode, TestSignal, TestTarget } from '../types';
 import { BlockIcon, Icon } from './Icons';
 
@@ -18,6 +20,11 @@ interface TestDesignerProps {
   testCode?: (id: string) => string;
   setupStatus?: SetupStatus;
   setupStep?: string;
+  appTestRun?: AppTestRun | null;
+  appTestsBusy?: boolean;
+  onRunAppTests?: () => void;
+  orchestratorOnline?: boolean;
+  codeStatus?: CodeStatus;
 }
 
 const KINDS: { id: TestKind; label: string }[] = [
@@ -81,6 +88,11 @@ export function TestDesigner({
   testCode,
   setupStatus = 'ready',
   setupStep = '',
+  appTestRun = null,
+  appTestsBusy = false,
+  onRunAppTests,
+  orchestratorOnline = false,
+  codeStatus = 'none',
 }: TestDesignerProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -184,6 +196,90 @@ export function TestDesigner({
           <span>{cases.length - enabledCount} disabled</span>
           <span>{cases.filter((entry) => entry.origin === 'custom').length} custom</span>
         </div>
+      </section>
+
+      <section className="app-tests-card" data-testid="app-tests" aria-label="Generated app tests">
+        <div className="app-tests-head">
+          <div>
+            <span className="pipeline-title">
+              <Icon name="code" size={14} />
+              App tests
+            </span>
+            <span className="app-tests-hint">
+              Runs the generated app’s own test files against the real Worker + local D1.
+            </span>
+          </div>
+          <div className="app-tests-actions">
+            {appTestRun && !appTestRun.error && (
+              <span
+                className={`test-summary ${
+                  appTestRun.failed > 0 ? 'is-fail' : appTestRun.passed > 0 ? 'is-pass' : 'is-idle'
+                }`}
+              >
+                {appTestRun.passed}/{appTestRun.passed + appTestRun.failed + appTestRun.skipped} passed
+              </span>
+            )}
+            <button
+              type="button"
+              className="app-tests-run-btn"
+              onClick={onRunAppTests}
+              disabled={appTestsBusy || !orchestratorOnline || codeStatus === 'none' || codeStatus === 'generating'}
+              data-testid="run-app-tests"
+              title={
+                !orchestratorOnline
+                  ? 'Start the orchestrator to run the generated app tests'
+                  : codeStatus === 'none'
+                    ? 'Generate app code first (/code or tessera code)'
+                    : codeStatus === 'stale'
+                      ? 'Code not aligned — run /code to update the app before running its tests'
+                      : 'Run node --test on app/tests/*.test.mjs'
+              }
+            >
+              <Icon name="play" size={13} />
+              {appTestsBusy ? 'Running…' : 'Run app tests'}
+            </button>
+          </div>
+        </div>
+        {codeStatus === 'none' ? (
+          <p className="app-tests-note">No generated app yet — run /code (or `tessera code`) first.</p>
+        ) : codeStatus === 'stale' ? (
+          <p className="app-tests-note">Code not aligned — run /code before running the generated app tests.</p>
+        ) : appTestsBusy ? (
+          <p className="app-tests-note">
+            <span className="spinner spinner--small" aria-hidden="true" /> Running app tests…
+          </p>
+        ) : appTestRun ? (
+          <>
+            {appTestRun.error && (
+              <p className="app-tests-error" role="alert">
+                {appTestRun.error}
+              </p>
+            )}
+            {appTestRun.results.length > 0 && (
+              <ul className="app-tests-list">
+                {appTestRun.results.map((entry) => (
+                  <li key={entry.id} className={`app-test-row is-${entry.status}`}>
+                    <span className="app-test-dot" aria-hidden="true" />
+                    <span className="app-test-label">{entry.label}</span>
+                    {entry.detail && <span className="app-test-detail">{entry.detail}</span>}
+                    <span className="app-test-meta">
+                      {entry.status}
+                      {entry.durationMs !== undefined ? ` · ${entry.durationMs} ms` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {appTestRun.output && (
+              <details className="app-tests-output">
+                <summary>Test output ({appTestRun.command || 'node --test'})</summary>
+                <pre>{appTestRun.output}</pre>
+              </details>
+            )}
+          </>
+        ) : (
+          <p className="app-tests-note">Not run yet — press “Run app tests” to execute the generated test files.</p>
+        )}
       </section>
 
       <div className="tests-toolbar">

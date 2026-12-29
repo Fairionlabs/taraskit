@@ -747,3 +747,86 @@ test('AI Co-op system commands connect blocks, add constraints and override runt
   await coop(page, '/validate');
   await expect(page.locator('.coop-line--error')).toContainText('Database access only through backend');
 });
+
+test('live app preview runs the generated app and app tests are visible', async ({ page }) => {
+  const projectId = 'proj-live-test';
+  const runner = {
+    status: 'running',
+    port: 4999,
+    url: 'http://127.0.0.1:4999/',
+    apiUrl: 'http://127.0.0.1:4999/api',
+    mode: 'node',
+    logs: [{ time: Date.now(), stream: 'stdout', text: '[runner] listening on http://127.0.0.1:4999' }],
+  };
+  await page.route('http://127.0.0.1:4317/**', async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/health') {
+      return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    }
+    if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
+    if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: runner } });
+    if (url.pathname.endsWith('/run') && method === 'POST') return route.fulfill({ json: { ok: true, run: runner } });
+    if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
+    if (url.pathname.endsWith('/run/tests') && method === 'POST') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          run: {
+            ranAt: Date.now(),
+            passed: 2,
+            failed: 0,
+            skipped: 0,
+            command: 'node --test tests/model.test.mjs',
+            output: 'ok 1 - health\nok 2 - flow',
+            results: [
+              { id: 'app-health', label: 'Worker health endpoint responds', status: 'pass', durationMs: 12 },
+              { id: 'app-flow', label: 'Flow create_task works', status: 'pass', durationMs: 9 },
+            ],
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/code') && method === 'GET') {
+      return route.fulfill({
+        json: {
+          manifest: { status: 'ready', files: [{ path: 'backend/worker.js', size: 120 }], agent: 'scripted' },
+          contractHash: null,
+          files: [],
+        },
+      });
+    }
+    if (url.pathname.endsWith('/tests') && method === 'GET') return route.fulfill({ json: { tests: null } });
+    if (url.pathname.endsWith('/history') && method === 'GET') return route.fulfill({ json: { entries: [] } });
+    if (url.pathname.endsWith('/session') && method === 'GET') {
+      return route.fulfill({ json: { projectId, busy: false, events: [], metrics: null } });
+    }
+    if (url.pathname.endsWith('/contract') && method === 'GET') {
+      return route.fulfill({ status: 404, json: { error: 'no contract' } });
+    }
+    return route.fulfill({ status: 200, json: { ok: true } });
+  });
+  await page.route('http://127.0.0.1:4999/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><html><body><h1>Live generated app</h1><p id="status">real worker</p></body></html>',
+    }),
+  );
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+
+  await page.locator('[data-testid="preview-mode-live"]').click();
+  await expect(page.locator('[data-testid="live-app-frame"]')).toBeVisible({ timeout: 10_000 });
+  const frame = page.frameLocator('[data-testid="live-app-frame"]');
+  await expect(frame.locator('h1')).toHaveText('Live generated app');
+  await expect(page.locator('[data-testid="runner-logs"]')).toContainText('listening on http://127.0.0.1:4999');
+
+  await openProject(page, 'Tests');
+  await expect(page.locator('[data-testid="app-tests"]')).toContainText('App tests');
+  await page.locator('[data-testid="run-app-tests"]').click();
+  await expect(page.locator('[data-testid="app-tests"]')).toContainText('2/2 passed', { timeout: 10_000 });
+  await expect(page.locator('[data-testid="app-tests"]')).toContainText('Flow create_task works');
+});

@@ -25,6 +25,15 @@ service is not reachable.
   - `GET /api/projects/:id/code` → `{ manifest, contractHash, files[] }` (generated app code state + contents)
   - `POST /api/projects/:id/code` `{ contract? }` → 202; runs `tessera-builder` (or scripted fallback),
     writes `<workspace>/app/` + `.tessera/code.json`, streams `code` events
+  - `GET /api/projects/:id/run` → `{ run }` (local generated-app runner state: status, port, url, logs)
+  - `POST /api/projects/:id/run` `{ action: 'start' | 'stop' | 'restart' }` → starts/stops the generated app:
+    Node harness (`orchestrator/runner.mjs`) imports the generated Worker, serves its frontend, proxies
+    `/api/*` to the real Worker `fetch`, provides local D1 via `local-d1.js` + in-memory KV/R2/Queues,
+    and binds `127.0.0.1` on a free port; returns `{ ok, run }`
+  - `GET /api/projects/:id/run/tests` → last generated-app test run (`.tessera/app-tests.json`)
+  - `POST /api/projects/:id/run/tests` → runs `app/tests/*.test.mjs` (or `package.json` test script) with
+    `node --test --test-reporter=junit` against the generated app and returns `{ ok, run }` (results,
+    pass/fail/skipped, output, command)
   - `POST /api/design/reference` `{ url }` → fetches a shared inspiration page and returns
     `{ ok, url, host, title, description, themeColor, colors[], fonts[], layoutGuess, profile }`
   - `POST /api/projects/:id/reset` → clears session events + OpenCode session id

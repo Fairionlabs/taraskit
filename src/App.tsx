@@ -89,6 +89,16 @@ import {
   type WorkspaceTestsPayload,
 } from './lib/orchestrator';
 import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus } from './lib/code';
+import {
+  EMPTY_RUNNER,
+  controlRunner,
+  fetchAppTestRun,
+  fetchRunnerState,
+  runAppTests,
+  type AppTestRun,
+  type RunnerAction,
+  type RunnerState,
+} from './lib/runner';
 import { commitEntryFromWorkspace, snapshotFromContract } from './lib/workspace';
 import { loadProjects, newProjectId, saveProjects, upsertProject, type StoredProject } from './lib/projects';
 import { runResearch } from './lib/research';
@@ -540,6 +550,12 @@ export default function App() {
   const [codeBusy, setCodeBusy] = useState(false);
   const [currentCodeHash, setCurrentCodeHash] = useState('');
   const [codeFocus, setCodeFocus] = useState<{ blockId: string; at: number; view?: 'blueprint' | 'app' } | null>(null);
+  const [runner, setRunner] = useState<RunnerState>(EMPTY_RUNNER);
+  const [runnerBusy, setRunnerBusy] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'blueprint' | 'live'>('blueprint');
+  const [liveReloadKey, setLiveReloadKey] = useState(0);
+  const [appTestRun, setAppTestRun] = useState<AppTestRun | null>(null);
+  const [appTestsBusy, setAppTestsBusy] = useState(false);
   const [workspaceSynced, setWorkspaceSynced] = useState(false);
   const applyContractRef = useRef<(raw: unknown, command: string) => void>(() => undefined);
   const buildContractRef = useRef<() => unknown>(() => ({}));
@@ -2103,6 +2119,41 @@ export default function App() {
     };
   }, [orchestrator, projectId]);
 
+  // Local generated-app runner state (polled while the orchestrator is connected).
+  useEffect(() => {
+    if (!orchestrator) {
+      setRunner(EMPTY_RUNNER);
+      return undefined;
+    }
+    let alive = true;
+    const load = () => {
+      void fetchRunnerState(projectId).then((state) => {
+        if (alive && state) setRunner(state);
+      });
+    };
+    load();
+    const timer = window.setInterval(load, 1500);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, [orchestrator, projectId]);
+
+  useEffect(() => {
+    setPreviewMode('blueprint');
+    setLiveReloadKey(0);
+    setAppTestRun(null);
+    setAppTestsBusy(false);
+    if (!orchestrator) return undefined;
+    let alive = true;
+    void fetchAppTestRun(projectId).then((run) => {
+      if (alive) setAppTestRun(run);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [orchestrator, projectId]);
+
   useEffect(() => {
     if (!orchestrator) {
       setModelChoices([]);
@@ -2383,6 +2434,47 @@ export default function App() {
     setSetupStep('');
     handleBriefCommit();
   }, [handleBriefCommit]);
+
+  const handleRunnerAction = useCallback(
+    async (action: RunnerAction) => {
+      if (!orchestrator) {
+        showToast('Start the orchestrator to run the generated app');
+        return;
+      }
+      setRunnerBusy(true);
+      if (action === 'start' || action === 'restart') {
+        setRunner((previous) => ({ ...previous, status: 'starting', error: undefined }));
+      }
+      const next = await controlRunner(projectId, action);
+      setRunnerBusy(false);
+      if (next) {
+        setRunner(next);
+        if (next.status === 'error' && next.error) showToast(next.error);
+        if (next.status === 'running') setLiveReloadKey((value) => value + 1);
+      } else {
+        showToast('Runner request failed — is the orchestrator online?');
+      }
+    },
+    [orchestrator, projectId, showToast],
+  );
+
+  const handleRunAppTests = useCallback(async () => {
+    if (!orchestrator) {
+      showToast('Start the orchestrator to run the generated app tests');
+      return;
+    }
+    setAppTestsBusy(true);
+    const run = await runAppTests(projectId);
+    setAppTestsBusy(false);
+    if (run) {
+      setAppTestRun(run);
+      if (run.error && !run.results.length) showToast(run.error);
+      else if (run.failed > 0) showToast(`${run.failed} app test${run.failed === 1 ? '' : 's'} failed`);
+      else showToast(`App tests: ${run.passed} passed`);
+    } else {
+      showToast('Could not run app tests — is the orchestrator online?');
+    }
+  }, [orchestrator, projectId, showToast]);
 
   /** Whole-project code scaffold — triggered by the `/code` Co-op command or a chat request. */
   const startCodegen = useCallback(
@@ -3208,6 +3300,17 @@ export default function App() {
           setupStatus={setupStatus}
           setupStep={setupStep}
           onRetrySetup={retrySetup}
+          runner={runner}
+          runnerBusy={runnerBusy}
+          previewMode={previewMode}
+          onPreviewModeChange={setPreviewMode}
+          onRunnerAction={(action) => void handleRunnerAction(action)}
+          liveReloadKey={liveReloadKey}
+          onReloadLive={() => setLiveReloadKey((value) => value + 1)}
+          orchestratorOnline={Boolean(orchestrator)}
+          appTestRun={appTestRun}
+          appTestsBusy={appTestsBusy}
+          onRunAppTests={() => void handleRunAppTests()}
           design={activeDesign}
           designs={designs}
           designId={designId}

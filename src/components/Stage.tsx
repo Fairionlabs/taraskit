@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PALETTE } from '../data/config';
 import type { DesignTheme, ImageCue } from '../lib/designs';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
+import type { AppTestRun, RunnerState } from '../lib/runner';
 import { buildTests, initialResults, missingLabel, testCodeFor, type TestDef } from '../lib/tests';
 import type {
   AppDoc,
@@ -58,6 +59,17 @@ interface StageProps {
   setupStatus?: SetupStatus;
   setupStep?: string;
   onRetrySetup?: () => void;
+  runner?: RunnerState;
+  runnerBusy?: boolean;
+  previewMode?: 'blueprint' | 'live';
+  onPreviewModeChange?: (mode: 'blueprint' | 'live') => void;
+  onRunnerAction?: (action: 'start' | 'stop' | 'restart') => void;
+  liveReloadKey?: number;
+  onReloadLive?: () => void;
+  orchestratorOnline?: boolean;
+  appTestRun?: AppTestRun | null;
+  appTestsBusy?: boolean;
+  onRunAppTests?: () => void;
   design: DesignTheme;
   designs: DesignTheme[];
   designId: DesignId;
@@ -140,6 +152,17 @@ export function Stage({
   setupStatus = 'ready',
   setupStep = '',
   onRetrySetup,
+  runner = { status: 'stopped', logs: [] },
+  runnerBusy = false,
+  previewMode = 'blueprint',
+  onPreviewModeChange,
+  onRunnerAction,
+  liveReloadKey = 0,
+  onReloadLive,
+  orchestratorOnline = false,
+  appTestRun = null,
+  appTestsBusy = false,
+  onRunAppTests,
   design,
   designs,
   designId,
@@ -424,6 +447,11 @@ export function Stage({
               onClearFocus={onClearFocusTestCase}
               setupStatus={setupStatus}
               setupStep={setupStep}
+              appTestRun={appTestRun}
+              appTestsBusy={appTestsBusy}
+              onRunAppTests={onRunAppTests}
+              orchestratorOnline={orchestratorOnline}
+              codeStatus={codeStatus}
             />
           )}
           {projectModal === 'docs' && <Docs docs={docs} />}
@@ -580,6 +608,187 @@ export function Stage({
 
         {tab === 'preview' && !setupActive && (
           <div className="preview-panel">
+            <div className="preview-mode-bar" data-testid="preview-mode-bar">
+              <div className="preview-mode-switch" role="group" aria-label="Preview mode">
+                <button
+                  type="button"
+                  className={previewMode === 'blueprint' ? 'is-active' : ''}
+                  aria-pressed={previewMode === 'blueprint'}
+                  onClick={() => onPreviewModeChange?.('blueprint')}
+                  data-testid="preview-mode-blueprint"
+                >
+                  Blueprint preview
+                </button>
+                <button
+                  type="button"
+                  className={previewMode === 'live' ? 'is-active' : ''}
+                  aria-pressed={previewMode === 'live'}
+                  onClick={() => onPreviewModeChange?.('live')}
+                  data-testid="preview-mode-live"
+                >
+                  Live app
+                </button>
+              </div>
+              {previewMode === 'live' && (
+                <div className="runner-controls" data-testid="runner-controls">
+                  <span className={`runner-status runner-status--${runner.status}`} data-testid="runner-status">
+                    <span className="status-dot" aria-hidden="true" />
+                    {runner.status === 'running'
+                      ? `Running${runner.port ? ` · :${runner.port}` : ''}`
+                      : runner.status === 'starting'
+                        ? 'Starting…'
+                        : runner.status === 'error'
+                          ? 'Error'
+                          : 'Stopped'}
+                  </span>
+                  {runner.status === 'running' ? (
+                    <>
+                      <button type="button" onClick={() => onRunnerAction?.('restart')} disabled={runnerBusy}>
+                        Restart
+                      </button>
+                      <button type="button" onClick={() => onRunnerAction?.('stop')} disabled={runnerBusy}>
+                        Stop
+                      </button>
+                      {runner.url && (
+                        <a className="runner-link" href={runner.url} target="_blank" rel="noreferrer">
+                          Open ↗
+                        </a>
+                      )}
+                    </>
+                  ) : runner.status === 'starting' ? (
+                    <button type="button" onClick={() => onRunnerAction?.('stop')} disabled={runnerBusy}>
+                      Stop
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="runner-start"
+                      onClick={() => onRunnerAction?.('start')}
+                      disabled={runnerBusy || codeStatus !== 'ready' || !orchestratorOnline}
+                    >
+                      <Icon name="play" size={12} />
+                      Start app
+                    </button>
+                  )}
+                  {runner.status === 'running' && onReloadLive && (
+                    <button type="button" onClick={onReloadLive} title="Reload the live app iframe">
+                      Reload
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {previewMode === 'live' ? (
+              <div className="live-app-panel" data-testid="live-app-panel" data-runner-status={runner.status}>
+                {codeStatus !== 'ready' ? (
+                  <div className="live-app-message">
+                    <Icon name="code" size={22} />
+                    <strong>{codeStatus === 'stale' ? 'Code not aligned' : 'No generated app yet'}</strong>
+                    <span>
+                      {codeStatus === 'stale'
+                        ? 'The blueprint changed since the last scaffold. Run /code in AI Co-op (or `tessera code`) before running the live app.'
+                        : 'Run /code in AI Co-op (or `tessera code`) to scaffold the app before running it.'}
+                    </span>
+                  </div>
+                ) : !orchestratorOnline ? (
+                  <div className="live-app-message">
+                    <Icon name="play" size={22} />
+                    <strong>Orchestrator offline</strong>
+                    <span>Start the local orchestrator to run the generated app: `cd orchestrator && npm run dev`.</span>
+                  </div>
+                ) : runner.status === 'running' && runner.url ? (
+                  <div className={`browser-frame live-browser${mobile ? ' is-mobile' : ''}`}>
+                    <div className="browser-bar">
+                      <div className="browser-dots" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                      </div>
+                      <div className="browser-url" title={runner.url}>
+                        <Icon name="lock" size={10} />
+                        <span>{runner.url.replace(/^https?:\/\//, '')}</span>
+                      </div>
+                      <div className="browser-tools">
+                        <div className="device-toggle" role="group" aria-label="Live preview size">
+                          <button
+                            type="button"
+                            className={!mobile ? 'is-active' : ''}
+                            aria-pressed={!mobile}
+                            aria-label="Desktop live preview"
+                            onClick={() => setMobile(false)}
+                          >
+                            <Icon name="desktop" size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className={mobile ? 'is-active' : ''}
+                            aria-pressed={mobile}
+                            aria-label="Mobile live preview"
+                            onClick={() => setMobile(true)}
+                          >
+                            <Icon name="phone" size={14} />
+                          </button>
+                        </div>
+                        <a className="browser-expand" href={runner.url} target="_blank" rel="noreferrer" title="Open the live app in a new tab">
+                          <Icon name="arrow-up-right" size={13} />
+                        </a>
+                      </div>
+                    </div>
+                    <div className="browser-body browser-body--live">
+                      <iframe
+                        key={`${runner.url}-${liveReloadKey}`}
+                        src={runner.url}
+                        title="Live generated app"
+                        data-testid="live-app-frame"
+                      />
+                    </div>
+                  </div>
+                ) : runner.status === 'starting' ? (
+                  <div className="live-app-message">
+                    <span className="spinner spinner--large" aria-hidden="true" />
+                    <strong>Starting your app…</strong>
+                    <span>Booting the generated Worker, local D1 and frontend.</span>
+                  </div>
+                ) : runner.status === 'error' ? (
+                  <div className="live-app-message is-error">
+                    <Icon name="x" size={22} />
+                    <strong>App failed to start</strong>
+                    <span>{runner.error || 'Check the runner logs below.'}</span>
+                    <button type="button" className="setup-btn" onClick={() => onRunnerAction?.('start')} disabled={runnerBusy}>
+                      Try again
+                    </button>
+                  </div>
+                ) : (
+                  <div className="live-app-message">
+                    <Icon name="play" size={22} />
+                    <strong>App is stopped</strong>
+                    <span>Start the generated app to run the real frontend, Worker API and local D1.</span>
+                    <button type="button" className="setup-btn" onClick={() => onRunnerAction?.('start')} disabled={runnerBusy}>
+                      <Icon name="play" size={12} />
+                      Start app
+                    </button>
+                  </div>
+                )}
+                <details className="runner-logs" data-testid="runner-logs" open={runner.status === 'error' || runner.status === 'stopped'}>
+                  <summary>
+                    Runner logs <span>{runner.logs.length}</span>
+                  </summary>
+                  <pre>
+                    {runner.logs.length
+                      ? runner.logs
+                          .slice(-120)
+                          .map((line) => {
+                            const time = new Date(line.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                            const prefix = line.stream === 'stderr' ? 'ERR ' : line.stream === 'system' ? '• ' : '';
+                            return `[${time}] ${prefix}${line.text}`;
+                          })
+                          .join('\n')
+                      : 'No runner logs yet.'}
+                  </pre>
+                </details>
+              </div>
+            ) : (
+              <>
             {isDraft && !isGenerating && (
               <div className="stale-banner">
                 <Icon name="compass" size={15} />
@@ -661,6 +870,8 @@ export function Stage({
                 />
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 

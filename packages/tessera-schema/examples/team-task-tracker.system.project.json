@@ -9,7 +9,7 @@
   "app": {
     "title": "Taskboard",
     "kicker": "Team tasks",
-    "headline": "Know who owns what — and what is due.",
+    "headline": "Know who owns what \u2014 and what is due.",
     "description": "Projects, tasks, assignments and reminders for small teams.",
     "ctaLabel": "Create task",
     "formTitle": "New task",
@@ -302,14 +302,7 @@
       }
     ],
     "overrides": {},
-    "enabled": {
-      "auth": {
-        "source": "manual"
-      },
-      "queue": {
-        "source": "manual"
-      }
-    },
+    "enabled": {},
     "removed": [],
     "connections": [
       {
@@ -714,7 +707,7 @@
           "interaction": [
             "Tap a plan style tile (50/30/20, zero-based, pay-yourself-first) to choose it.",
             "Type take-home income and total expenses; savings goal and money worry are optional.",
-            "Press 'Propose my plan' — leftover and the coach card show the split plus one next move.",
+            "Press 'Propose my plan' \u2014 leftover and the coach card show the split plus one next move.",
             "Saved plans appear as tiles below so next month can be compared."
           ],
           "sections": [
@@ -722,7 +715,7 @@
               "id": "hero",
               "kind": "hero",
               "title": "Monthwise",
-              "copy": "See where your month goes — then plan it better.",
+              "copy": "See where your month goes \u2014 then plan it better.",
               "variant": "friendly-header"
             },
             {
@@ -733,7 +726,7 @@
               "items": [
                 {
                   "label": "50/30/20 plan",
-                  "value": "Half needs · 30% wants · 20% savings",
+                  "value": "Half needs \u00b7 30% wants \u00b7 20% savings",
                   "hint": "Simplest to remember"
                 },
                 {
@@ -822,11 +815,11 @@
               "variant": "cheer-tiles",
               "items": [
                 {
-                  "label": "BP-1042 · 50/30/20 plan",
+                  "label": "BP-1042 \u00b7 50/30/20 plan",
                   "value": "$900 left"
                 },
                 {
-                  "label": "BP-1038 · Pay-yourself-first",
+                  "label": "BP-1038 \u00b7 Pay-yourself-first",
                   "value": "$500 saved"
                 }
               ]
@@ -837,7 +830,7 @@
       {
         "id": "vault",
         "name": "Vault",
-        "essence": "A confident, premium split: income and spending sit large on the left, and a calm airy panel on the right reveals what's left and the plan to follow — flat surfaces, soft shapes, quiet motion.",
+        "essence": "A confident, premium split: income and spending sit large on the left, and a calm airy panel on the right reveals what's left and the plan to follow \u2014 flat surfaces, soft shapes, quiet motion.",
         "tags": [
           "Cobalt canvas",
           "Premium split",
@@ -859,7 +852,7 @@
         "source": "agent",
         "cueFrom": "hermesagent.com",
         "references": [
-          "hermesagent.com — dark cobalt canvas, confident and premium feel",
+          "hermesagent.com \u2014 dark cobalt canvas, confident and premium feel",
           "borrowed: airy split rhythm, soft shape language, flat minimal surfaces, restrained static motion, left-aligned hero"
         ],
         "prototype": {
@@ -876,7 +869,7 @@
               "id": "hero",
               "kind": "hero",
               "title": "Monthwise",
-              "copy": "See where your month goes — then plan it better.",
+              "copy": "See where your month goes \u2014 then plan it better.",
               "variant": "left-aligned-hero"
             },
             {
@@ -929,7 +922,7 @@
               "items": [
                 {
                   "label": "50/30/20 plan",
-                  "value": "Needs $2,100 · Wants $1,260 · Savings $840"
+                  "value": "Needs $2,100 \u00b7 Wants $1,260 \u00b7 Savings $840"
                 },
                 {
                   "label": "First cut",
@@ -946,11 +939,11 @@
               "items": [
                 {
                   "label": "BP-1042",
-                  "value": "50/30/20 · $900 left"
+                  "value": "50/30/20 \u00b7 $900 left"
                 },
                 {
                   "label": "BP-1038",
-                  "value": "Pay-yourself-first · $500 saved"
+                  "value": "Pay-yourself-first \u00b7 $500 saved"
                 }
               ]
             }
@@ -982,7 +975,7 @@
         "source": "agent",
         "cueFrom": "typesafe.ai",
         "references": [
-          "typesafe.ai — dark canvas, technical + editorial feel",
+          "typesafe.ai \u2014 dark canvas, technical + editorial feel",
           "borrowed: compact showcase rhythm, soft shapes, sans/mono type voice, flat surfaces, green accent, lively transitions"
         ],
         "prototype": {
@@ -990,7 +983,7 @@
           "primaryKind": "calculator",
           "interaction": [
             "Enter income and expenses in the quiet form under the hero.",
-            "The hero figure flips to what's left — green when positive, red when overspent.",
+            "The hero figure flips to what's left \u2014 green when positive, red when overspent.",
             "Choose a plan style to see its split readout and the first cut to make.",
             "Submit to save; the plan appears in the compact saved-plans readout."
           ],
@@ -1004,7 +997,7 @@
                 {
                   "label": "Left over",
                   "value": "$900",
-                  "hint": "healthy · 21% of income"
+                  "hint": "healthy \u00b7 21% of income"
                 }
               ]
             },
@@ -1060,19 +1053,19 @@
                 },
                 {
                   "label": "needs",
-                  "value": "$2,100 · 50%"
+                  "value": "$2,100 \u00b7 50%"
                 },
                 {
                   "label": "wants",
-                  "value": "$1,260 · 30%"
+                  "value": "$1,260 \u00b7 30%"
                 },
                 {
                   "label": "savings",
-                  "value": "$840 · 20%"
+                  "value": "$840 \u00b7 20%"
                 },
                 {
                   "label": "first_cut",
-                  "value": "eating_out −$120",
+                  "value": "eating_out \u2212$120",
                   "hint": "brings wants to target"
                 }
               ]
@@ -1085,11 +1078,11 @@
               "items": [
                 {
                   "label": "BP-1042",
-                  "value": "50/30/20 · $900 left"
+                  "value": "50/30/20 \u00b7 $900 left"
                 },
                 {
                   "label": "BP-1038",
-                  "value": "pay-yourself-first · $500 saved"
+                  "value": "pay-yourself-first \u00b7 $500 saved"
                 }
               ]
             }
@@ -1125,7 +1118,7 @@
           "interaction": [
             "Fill the masthead form: income, expenses and optional savings goal.",
             "The front-page figure updates to what's left; overspend prints as a red correction.",
-            "Pick a plan style — the columns below lay out needs, wants, savings and the first cut.",
+            "Pick a plan style \u2014 the columns below lay out needs, wants, savings and the first cut.",
             "Submit to print a BP reference and file it in the back-page index."
           ],
           "sections": [
@@ -1202,7 +1195,7 @@
                 {
                   "label": "This month's move",
                   "value": "Cap eating out at $180",
-                  "hint": "amber headline · saves $120"
+                  "hint": "amber headline \u00b7 saves $120"
                 }
               ]
             },
@@ -1214,11 +1207,11 @@
               "items": [
                 {
                   "label": "BP-1042",
-                  "value": "50/30/20 · $900 left"
+                  "value": "50/30/20 \u00b7 $900 left"
                 },
                 {
                   "label": "BP-1038",
-                  "value": "Pay-yourself-first · $500 saved"
+                  "value": "Pay-yourself-first \u00b7 $500 saved"
                 }
               ]
             }
@@ -1238,7 +1231,7 @@
         },
         "profile": {
           "feel": "dark canvas, technical and precise + editorial and craft-led",
-          "typography": "sans · Fragment Mono, JetBrains Mono, sans-serif",
+          "typography": "sans \u00b7 Fragment Mono, JetBrains Mono, sans-serif",
           "layout": "showcase",
           "surfaces": "flat, minimal surfaces",
           "motion": "lively motion and transitions",
@@ -1253,8 +1246,8 @@
           ]
         },
         "notes": [
-          "read from typesafe.ai — “Home - TypeSafe AI”",
-          "profile: dark canvas, technical and precise + editorial and craft-led · sans · Fragment Mono, JetBrains Mono, sans-serif · centred hero moments, split flex layouts · compact · soft",
+          "read from typesafe.ai \u2014 \u201cHome - TypeSafe AI\u201d",
+          "profile: dark canvas, technical and precise + editorial and craft-led \u00b7 sans \u00b7 Fragment Mono, JetBrains Mono, sans-serif \u00b7 centred hero moments, split flex layouts \u00b7 compact \u00b7 soft",
           "type hints: Fragment Mono, JetBrains Mono, sans-serif"
         ]
       },
@@ -1269,7 +1262,7 @@
         },
         "profile": {
           "feel": "dark canvas, confident and premium",
-          "typography": "sans · var(--font-heading), var(--font-body), var(--hpv2-font-meta)",
+          "typography": "sans \u00b7 var(--font-heading), var(--font-body), var(--hpv2-font-meta)",
           "layout": "split",
           "surfaces": "flat, minimal surfaces",
           "motion": "static, restrained",
@@ -1284,8 +1277,8 @@
           ]
         },
         "notes": [
-          "read from hermesagent.com — “Hermes AI Agent by Nous Research | Official Site”",
-          "profile: dark canvas, confident and premium · sans · var(--font-heading), var(--font-body), var(--hpv2-font-meta) · left-aligned hero · airy · soft",
+          "read from hermesagent.com \u2014 \u201cHermes AI Agent by Nous Research | Official Site\u201d",
+          "profile: dark canvas, confident and premium \u00b7 sans \u00b7 var(--font-heading), var(--font-body), var(--hpv2-font-meta) \u00b7 left-aligned hero \u00b7 airy \u00b7 soft",
           "type hints: var(--font-heading), var(--font-body), var(--hpv2-font-meta)"
         ]
       }

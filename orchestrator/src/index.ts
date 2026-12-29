@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -7,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { contractFingerprint, summarizeContractChanges, type CodeBlockLocation, type CodeManifest } from '../../src/lib/code.ts';
+import type { AppTestResult, AppTestRun, RunnerLogLine, RunnerState } from '../../src/lib/runner.ts';
 
 /**
  * Tessera local orchestrator (Phase 1).
@@ -96,6 +98,8 @@ interface ProjectSession {
   subscribers: Set<ServerResponse>;
   /** Last seen workspace state for detecting external (side-by-side agent) edits. */
   watch?: { contractText: string; manifestText: string; appHash: string; historyText: string; testsText: string };
+  /** Local generated-app runner process state. */
+  runner?: { state: RunnerState; child?: ReturnType<typeof spawn>; stopping?: boolean };
 }
 
 const sessions = new Map<string, ProjectSession>();
@@ -406,6 +410,29 @@ function historyPath(session: ProjectSession): string {
 
 function testsPath(session: ProjectSession): string {
   return join(session.workspaceDir, '.tessera', 'tests.json');
+}
+
+function appTestsPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'app-tests.json');
+}
+
+function readAppTestRun(session: ProjectSession): AppTestRun | null {
+  try {
+    const path = appTestsPath(session);
+    if (!existsSync(path)) return null;
+    return JSON.parse(readFileSync(path, 'utf8')) as AppTestRun;
+  } catch {
+    return null;
+  }
+}
+
+function writeAppTestRun(session: ProjectSession, run: AppTestRun) {
+  try {
+    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    writeFileSync(appTestsPath(session), `${JSON.stringify(run, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
 }
 
 function writeContract(session: ProjectSession, contract: unknown) {
@@ -806,6 +833,433 @@ function syncModelMap(
     // best effort — manifest still carries the modelMap
   }
   return modelMap;
+}
+
+/* --------------------------------------------------------------------------
+   Local generated-app runner (Node harness: real Worker + D1 + static frontend)
+   -------------------------------------------------------------------------- */
+
+const RUNNER_SCRIPT = join(REPO_ROOT, 'orchestrator', 'runner.mjs');
+
+function runnerRuntime(session: ProjectSession): NonNullable<ProjectSession['runner']> {
+  if (!session.runner) {
+    session.runner = { state: { status: 'stopped', logs: [] } };
+  }
+  return session.runner;
+}
+
+function runnerStateOf(session: ProjectSession): RunnerState {
+  const state = session.runner?.state ?? { status: 'stopped' as const, logs: [] };
+  return { ...state, logs: state.logs.slice(-200) };
+}
+
+function appendRunnerLog(session: ProjectSession, stream: RunnerLogLine['stream'], text: string) {
+  const runtime = runnerRuntime(session);
+  const lines = text.split(/\r?\n/).filter((line) => line.length > 0);
+  for (const line of lines) {
+    runtime.state.logs.push({ time: Date.now(), stream, text: line.slice(0, 500) });
+  }
+  if (runtime.state.logs.length > 600) runtime.state.logs.splice(0, runtime.state.logs.length - 600);
+}
+
+function parentAppDir(rel: string): string {
+  const index = rel.lastIndexOf('/');
+  return index >= 0 ? rel.slice(0, index) : '';
+}
+
+function joinAppPath(dir: string, file: string): string {
+  const clean = file.replace(/^\.\//, '');
+  if (!dir || dir === '.') return clean;
+  if (clean.startsWith(`${dir}/`)) return clean;
+  return `${dir}/${clean}`;
+}
+
+function findRunnerTargets(
+  session: ProjectSession,
+): { appDir: string; workerRel: string; frontendRel: string | null; schemaRel: string | null; localD1Rel: string | null } | { error: string } {
+  const appDir = codeDirPath(session);
+  const files = listAppFiles(appDir).map((file) => file.path);
+  if (!files.length) return { error: 'No app code yet — run /code in AI Co-op (or `tessera code`) first.' };
+  const wranglerRel = files.find((path) => /(^|\/)wrangler\.(jsonc|json|toml)$/.test(path));
+  let workerRel = '';
+  if (wranglerRel) {
+    const configDir = parentAppDir(wranglerRel);
+    try {
+      const text = readFileSync(join(appDir, wranglerRel), 'utf8');
+      const mainMatch = text.match(/"main"\s*:\s*"([^"]+)"/);
+      workerRel = joinAppPath(configDir, mainMatch ? mainMatch[1] : 'worker.js');
+    } catch {
+      // fall through to candidate scan
+    }
+  }
+  if (!workerRel || !files.includes(workerRel)) {
+    const candidates = files.filter(
+      (path) =>
+        /(^|\/)(worker|server)\.(js|mjs)$/.test(path) &&
+        !path.includes('frontend/') &&
+        !path.includes('tests/') &&
+        !path.includes('shared/'),
+    );
+    const score = (path: string) => {
+      const dir = parentAppDir(path);
+      return (
+        (path.includes('backend/') ? 3 : 0) +
+        (files.some((file) => file === joinAppPath(dir, 'local-d1.js')) ? 2 : 0) +
+        (path === 'worker.js' ? 1 : 0)
+      );
+    };
+    candidates.sort((a, b) => score(b) - score(a));
+    workerRel = candidates[0] ?? '';
+  }
+  if (!workerRel) return { error: 'No Worker entry found in app/ — expected backend/worker.js or worker.js.' };
+  const workerDir = parentAppDir(workerRel);
+  const htmls = files.filter((path) => /(^|\/)index\.html$/.test(path));
+  const preferredHtml =
+    htmls.find((path) => path.startsWith('frontend/')) ?? htmls.find((path) => !path.includes('/')) ?? htmls[0];
+  const frontendRel = preferredHtml ? parentAppDir(preferredHtml) || '.' : null;
+  const schemaRel =
+    files.find((path) => /(^|\/)schema\.sql$/i.test(path)) ?? files.find((path) => path.endsWith('.sql')) ?? null;
+  const localD1Rel =
+    files.find((path) => path === joinAppPath(workerDir, 'local-d1.js')) ??
+    files.find((path) => /local-d1\.(js|mjs)$/.test(path)) ??
+    null;
+  return { appDir, workerRel, frontendRel, schemaRel, localD1Rel };
+}
+
+function freePort(): Promise<number> {
+  return new Promise((resolvePromise, reject) => {
+    const server = createNetServer();
+    server.unref();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => resolvePromise(port));
+    });
+  });
+}
+
+async function waitForRunnerHealth(port: number, session: ProjectSession, timeoutMs = 9000): Promise<boolean> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (!session.runner?.child) return false;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 800);
+      const response = await fetch(`http://127.0.0.1:${port}/__tessera/health`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (response.ok) return true;
+    } catch {
+      // not up yet
+    }
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, 180));
+  }
+  return false;
+}
+
+async function stopRunner(session: ProjectSession): Promise<RunnerState> {
+  const runtime = session.runner;
+  if (!runtime) return runnerStateOf(session);
+  runtime.stopping = true;
+  const child = runtime.child;
+  if (child && child.exitCode === null) {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    const closed = await new Promise<boolean>((resolvePromise) => {
+      const timer = setTimeout(() => resolvePromise(false), 1400);
+      child.once('close', () => {
+        clearTimeout(timer);
+        resolvePromise(true);
+      });
+    });
+    if (!closed) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }
+  }
+  runtime.child = undefined;
+  runtime.stopping = false;
+  runtime.state = {
+    ...runtime.state,
+    status: 'stopped',
+    port: undefined,
+    url: undefined,
+    apiUrl: undefined,
+    startedAt: undefined,
+    error: undefined,
+    logs: runtime.state.logs.slice(-200),
+  };
+  return runnerStateOf(session);
+}
+
+async function startRunner(session: ProjectSession): Promise<RunnerState> {
+  const runtime = runnerRuntime(session);
+  if (runtime.child && runtime.state.status === 'running') return runnerStateOf(session);
+  if (runtime.child) await stopRunner(session);
+  const targets = findRunnerTargets(session);
+  if ('error' in targets) {
+    runtime.state = { status: 'error', error: targets.error, logs: [] };
+    return runnerStateOf(session);
+  }
+  const port = await freePort();
+  const contract = readContract(session) as any;
+  const envKeys = (Array.isArray(contract?.config) ? contract.config : [])
+    .map((item: any) => (typeof item?.key === 'string' ? item.key : ''))
+    .filter(Boolean);
+  const args = [
+    '--no-warnings',
+    RUNNER_SCRIPT,
+    '--app-dir',
+    targets.appDir,
+    '--port',
+    String(port),
+    '--worker',
+    targets.workerRel,
+    ...(targets.frontendRel ? ['--frontend', targets.frontendRel] : []),
+    ...(targets.schemaRel ? ['--schema', targets.schemaRel] : []),
+    ...(targets.localD1Rel ? ['--local-d1', targets.localD1Rel] : []),
+    '--env-keys',
+    envKeys.join(','),
+  ];
+  runtime.state = {
+    status: 'starting',
+    port,
+    mode: 'node',
+    worker: targets.workerRel,
+    frontend: targets.frontendRel,
+    logs: [],
+  };
+  runtime.stopping = false;
+  appendRunnerLog(session, 'system', `Starting generated app on http://127.0.0.1:${port} …`);
+  let child: ReturnType<typeof spawn>;
+  try {
+    child = spawn(process.execPath, args, {
+      cwd: targets.appDir,
+      env: { ...process.env, WORKER_ENV: 'local', PUBLIC_API_URL: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    runtime.state = {
+      ...runtime.state,
+      status: 'error',
+      error: error instanceof Error ? error.message : String(error),
+    };
+    return runnerStateOf(session);
+  }
+  runtime.child = child;
+  const outRl = createInterface({ input: child.stdout });
+  outRl.on('line', (line) => appendRunnerLog(session, 'stdout', line));
+  const errRl = createInterface({ input: child.stderr });
+  errRl.on('line', (line) => appendRunnerLog(session, 'stderr', line));
+  child.on('error', (error) => {
+    appendRunnerLog(session, 'stderr', error.message);
+    if (!runtime.stopping) {
+      runtime.state = { ...runtime.state, status: 'error', error: error.message };
+    }
+  });
+  child.on('close', (code) => {
+    runtime.child = undefined;
+    outRl.close();
+    errRl.close();
+    if (runtime.stopping) return;
+    if (runtime.state.status === 'starting' || runtime.state.status === 'running') {
+      const lastError = [...runtime.state.logs].reverse().find((line) => line.stream === 'stderr')?.text;
+      runtime.state = {
+        ...runtime.state,
+        status: code === 0 ? 'stopped' : 'error',
+        port: undefined,
+        url: undefined,
+        apiUrl: undefined,
+        error: code === 0 ? undefined : lastError ?? `Runner exited with code ${code ?? 'unknown'}`,
+      };
+    }
+  });
+  const healthy = await waitForRunnerHealth(port, session);
+  if (healthy) {
+    runtime.state = {
+      ...runtime.state,
+      status: 'running',
+      url: `http://127.0.0.1:${port}/`,
+      apiUrl: `http://127.0.0.1:${port}/api`,
+      startedAt: Date.now(),
+      error: undefined,
+    };
+  } else if (runtime.state.status === 'starting') {
+    await stopRunner(session);
+    runtime.state = {
+      ...runtime.state,
+      status: 'error',
+      error: 'App runner did not become healthy in time. Check the runner logs.',
+    };
+  }
+  return runnerStateOf(session);
+}
+
+/* --------------------------------------------------------------------------
+   Generated app tests — execute app/tests/*.test.mjs against the real app code
+   -------------------------------------------------------------------------- */
+
+function decodeXml(value: string): string {
+  return value
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function parseJunitResults(xml: string): AppTestResult[] {
+  const results: AppTestResult[] = [];
+  const seen = new Set<string>();
+  const testcaseRe = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+  let match: RegExpExecArray | null;
+  while ((match = testcaseRe.exec(xml))) {
+    const attrs = match[1] ?? '';
+    const body = match[2] ?? '';
+    const nameMatch = attrs.match(/\bname="([^"]*)"/);
+    const timeMatch = attrs.match(/\btime="([^"]*)"/);
+    const label = decodeXml(nameMatch ? nameMatch[1] : 'Unnamed test');
+    const baseId = `app-${label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 40) || 'test'}`;
+    let id = baseId;
+    let suffix = 2;
+    while (seen.has(id)) {
+      id = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    seen.add(id);
+    const failed = /<failure\b|<error\b/.test(body);
+    const skipped = /<skipped\b/.test(body);
+    let detail = '';
+    if (failed) {
+      const msgMatch = body.match(/\bmessage="([^"]*)"/);
+      const inner = body
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      detail = decodeXml(msgMatch ? msgMatch[1] : inner).slice(0, 400);
+    }
+    results.push({
+      id,
+      label,
+      status: failed ? 'fail' : skipped ? 'skipped' : 'pass',
+      ...(timeMatch && Number.isFinite(Number(timeMatch[1])) ? { durationMs: Math.round(Number(timeMatch[1]) * 1000) } : {}),
+      ...(detail ? { detail } : {}),
+    });
+  }
+  return results;
+}
+
+async function runAppTests(session: ProjectSession): Promise<AppTestRun> {
+  const appDir = codeDirPath(session);
+  const files = listAppFiles(appDir).map((file) => file.path);
+  const ranAt = Date.now();
+  if (!files.length) {
+    return {
+      ranAt,
+      passed: 0,
+      failed: 0,
+      skipped: 0,
+      results: [],
+      output: '',
+      command: '',
+      error: 'No app code yet — run /code (or `tessera code`) first.',
+    };
+  }
+  const testFiles = files.filter((path) => /(^|\/)tests?\/.*\.test\.(mjs|js|cjs)$/.test(path));
+  const rootPkg = files.includes('package.json') ? join(appDir, 'package.json') : '';
+  let command = '';
+  let args: string[] = [];
+  let cwd = appDir;
+  let displayCommand = '';
+  if (testFiles.length) {
+    args = ['--no-warnings', '--test', '--test-reporter=junit', ...testFiles];
+    command = process.execPath;
+    displayCommand = `node --test ${testFiles.join(' ')}`;
+  } else if (rootPkg) {
+    try {
+      const pkg = JSON.parse(readFileSync(rootPkg, 'utf8')) as { scripts?: Record<string, string> };
+      const testScript = pkg.scripts?.test;
+      if (testScript && !/no test specified/i.test(testScript)) {
+        command = 'npm';
+        args = ['test', '--silent'];
+        displayCommand = `npm test (${testScript})`;
+      }
+    } catch {
+      // ignore invalid package.json
+    }
+  }
+  if (!command) {
+    return {
+      ranAt,
+      passed: 0,
+      failed: 0,
+      skipped: 0,
+      results: [],
+      output: '',
+      command: '',
+      error: 'No generated app tests found (expected app/tests/*.test.mjs or a package.json test script).',
+    };
+  }
+  const result = await new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>((resolvePromise) => {
+    const child = spawn(command, args, { cwd, env: { ...process.env, WORKER_ENV: 'test' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }, 120000);
+    child.stdout?.on('data', (chunk) => {
+      stdout += chunk.toString();
+      if (stdout.length > 200000) stdout = stdout.slice(-200000);
+    });
+    child.stderr?.on('data', (chunk) => {
+      stderr += chunk.toString();
+      if (stderr.length > 200000) stderr = stderr.slice(-200000);
+    });
+    child.on('error', (error) => {
+      stderr += `${error.message}\n`;
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolvePromise({ code, stdout, stderr, timedOut });
+    });
+  });
+  const results = parseJunitResults(result.stdout);
+  const output = `${result.stdout}${result.stderr ? `\n${result.stderr}` : ''}`.trim().slice(-12000);
+  const failed = results.filter((entry) => entry.status === 'fail').length;
+  const skipped = results.filter((entry) => entry.status === 'skipped').length;
+  const passed = results.filter((entry) => entry.status === 'pass').length;
+  let error: string | undefined;
+  if (result.timedOut) error = 'App tests timed out after 120s.';
+  else if (!results.length && result.code !== 0) error = result.stderr.trim().split('\n').slice(-4).join(' ') || `Tests exited with code ${result.code ?? 'unknown'}.`;
+  else if (result.code !== 0 && failed === 0) error = `Tests exited with code ${result.code ?? 'unknown'}.`;
+  const run: AppTestRun = {
+    ranAt,
+    passed,
+    failed,
+    skipped,
+    results,
+    output,
+    command: displayCommand,
+    ...(error ? { error } : {}),
+  };
+  writeAppTestRun(session, run);
+  return run;
 }
 
 function selectedDirectionFromContract(contract: any): {
@@ -3624,7 +4078,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests))?$/);
+    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|run(?:\/tests)?))?$/);
     if (!match) {
       sendJson(res, 404, { error: 'not found' });
       return;
@@ -3639,6 +4093,7 @@ const server = createServer(async (req, res) => {
         sendJson(res, 409, { error: 'project is busy' });
         return;
       }
+      if (existing) await stopRunner(existing);
       try {
         rmSync(workspaceFor(projectId), { recursive: true, force: true });
       } catch {
@@ -3723,6 +4178,35 @@ const server = createServer(async (req, res) => {
       };
       writeTests(session, payload);
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (action === 'run/tests' && req.method === 'GET') {
+      sendJson(res, 200, { run: readAppTestRun(session) });
+      return;
+    }
+
+    if (action === 'run/tests' && req.method === 'POST') {
+      const run = await runAppTests(session);
+      sendJson(res, 200, { ok: true, run });
+      return;
+    }
+
+    if (action === 'run' && req.method === 'GET') {
+      sendJson(res, 200, { run: runnerStateOf(session) });
+      return;
+    }
+
+    if (action === 'run' && req.method === 'POST') {
+      const body = await readBody(req);
+      const verb = String(body?.action ?? 'start');
+      let state: RunnerState;
+      if (verb === 'stop') state = await stopRunner(session);
+      else if (verb === 'restart') {
+        await stopRunner(session);
+        state = await startRunner(session);
+      } else state = await startRunner(session);
+      sendJson(res, 200, { ok: true, run: state });
       return;
     }
 
@@ -3876,6 +4360,29 @@ const server = createServer(async (req, res) => {
 });
 
 setInterval(pollWorkspaceChanges, WATCH_INTERVAL_MS);
+
+function stopAllRunners() {
+  for (const session of sessions.values()) {
+    const child = session.runner?.child;
+    if (child && child.exitCode === null) {
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+process.on('exit', stopAllRunners);
+process.on('SIGTERM', () => {
+  stopAllRunners();
+  process.exit(0);
+});
+process.on('SIGINT', () => {
+  stopAllRunners();
+  process.exit(0);
+});
 
 server.listen(PORT, HOST, () => {
   const mode = opencodeAvailable ? `opencode (${COOP_AGENT})` : 'scripted';
