@@ -62,6 +62,7 @@ File map:
 | Path | What | State |
 |---|---|---|
 | `README.md` | Run/build instructions + feature tour | Current |
+| `LICENSE` | MIT license | Current |
 | `AGENTS.md` | Agent conventions + architecture map | Current |
 | `docs/index.md` | This routing table | Current |
 | `docs/project-log.md` | Status board + decisions | Current |

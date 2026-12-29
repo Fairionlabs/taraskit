@@ -143,3 +143,9 @@ npm run test:e2e   # Playwright (reuses dev server :5173, system Chrome, blocks 
 - **[Orchestrator API](orchestrator/README.md)** — endpoints, modes, env vars
 - **[Tool Library example](examples/tool-library/README.md)** — command-line OpenCode flow
 - **[Docs index](docs/index.md)** — routing table to everything
+
+---
+
+## 📄 License
+
+**MIT** — free to use, modify and distribute. See [LICENSE](LICENSE).

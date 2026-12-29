@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "TarasKit — a scripted prototype of a language made of AI-generated blocks.",
+  "description": "TarasKit \u2014 a scripted prototype of a language made of AI-generated blocks.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build && node scripts/inline-build.mjs",
@@ -26,5 +26,6 @@
     "@vitejs/plugin-react": "^6.4.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.6"
-  }
+  },
+  "license": "MIT"
 }

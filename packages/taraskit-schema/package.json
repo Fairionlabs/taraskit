@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Draft — the TarasKit block language contract: what a developer or agent may specify.",
+  "description": "Draft \u2014 the TarasKit block language contract: what a developer or agent may specify.",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -12,5 +12,6 @@
   },
   "dependencies": {
     "zod": "^4.0.0"
-  }
+  },
+  "license": "MIT"
 }
