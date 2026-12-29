@@ -33,7 +33,14 @@ export type IconName =
   | 'collapse'
   | 'palette'
   | 'link'
-  | 'history';
+  | 'history'
+  | 'grid'
+  | 'keyboard'
+  | 'terminal'
+  | 'refresh'
+  | 'branch'
+  | 'maximize'
+  | 'minimize';
 
 const PATHS: Record<IconName, ReactNode> = {
   sparkles: (
@@ -161,6 +168,52 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M3.2 10.8a8.8 8.8 0 1 1 2.1 6.6" />
       <path d="M3.2 10.8 1 8.6m2.2 2.2 2.4-2" />
       <path d="M12 7.5V12l3.2 1.9" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+    </>
+  ),
+  keyboard: (
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2.4" />
+      <path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M18 13.5h.01M9.5 14h5" />
+    </>
+  ),
+  terminal: (
+    <>
+      <path d="m4.5 7 4.5 4.5L4.5 16" />
+      <path d="M12 16h7.5" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" />
+      <path d="M4 4v4h4" />
+      <path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" />
+      <path d="M20 20v-4h-4" />
+    </>
+  ),
+  branch: (
+    <>
+      <circle cx="6" cy="5" r="2" />
+      <circle cx="6" cy="19" r="2" />
+      <circle cx="18" cy="8" r="2" />
+      <path d="M6 7v10M18 10c0 4-12 2-12 7" />
+    </>
+  ),
+  maximize: (
+    <>
+      <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
+    </>
+  ),
+  minimize: (
+    <>
+      <path d="M8 3v3a2 2 0 0 1-2 2H3M16 3v3a2 2 0 0 0 2 2h3M8 21v-3a2 2 0 0 0-2-2H3M16 21v-3a2 2 0 0 1 2-2h3" />
     </>
   ),
 };

@@ -36,6 +36,8 @@ test('right side is UI-only: preview and designs (no directions tab)', async ({ 
   // Per-app closure for the starter brief: UI + Messages + Logic + Store (no Response block).
   await expect(page.locator('.block-card')).toHaveCount(4);
   await expect(page.locator('.test-node')).toHaveCount(6);
+  // Studio 3001: blocks live in the left rail flyout.
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
   await expect(page.locator('.palette-group')).toHaveCount(3);
   await expect(page.locator('.palette-group-title', { hasText: 'Interfaces' })).toBeVisible();
   await expect(page.locator('.palette-group-title', { hasText: 'Core loop' })).toBeVisible();
@@ -123,6 +125,7 @@ test('block inspector shows ports, per-block code and opens the editor focused o
 
 test('double-click collapses and expands sections', async ({ page }) => {
   await resetStudio(page);
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
   await page.locator('.palette-head').dblclick();
   await expect(page.locator('.palette')).toHaveClass(/is-collapsed/);
   await page.locator('.palette-head').dblclick();
@@ -136,7 +139,9 @@ test('double-click collapses and expands sections', async ({ page }) => {
 
 test('interfaces can be added later from the palette and expose in/out ports', async ({ page }) => {
   await resetStudio(page);
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
   await page.locator('.palette-item', { hasText: 'API' }).click();
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
   await page.locator('.palette-item', { hasText: 'MCP' }).click();
   await expect(page.locator('[data-block="api"]')).toBeVisible();
   await expect(page.locator('[data-block="mcp"]')).toBeVisible();
@@ -902,4 +907,45 @@ test('system blocks are the single source of truth for target, strategy and conf
   await expect(page.locator('.project-modal')).toContainText('Single D1 database');
   await expect(page.locator('.project-modal')).not.toContainText('Time-partitioned + read replica');
   await closeProject(page);
+});
+
+test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async ({ page }) => {
+  await resetStudio(page);
+
+  // Deck rail opens existing tools inside the right deck pane (same content/controls).
+  await page.locator('.deck-rail-btn[aria-label="Tests"]').click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Tests');
+  await expect(page.locator('.test-case')).toHaveCount(6);
+  await closeProject(page);
+
+  await page.locator('.deck-rail-btn[aria-label="Project Brief"]').click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
+  await expect(page.locator('.brief-page')).toBeVisible();
+  await closeProject(page);
+
+  // Blocks live in the left rail flyout; closing it returns to the quiet canvas.
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
+  await expect(page.locator('.block-flyout .palette')).toBeVisible();
+  await page.locator('[aria-label="Toggle blocks palette"]').click();
+  await expect(page.locator('.block-flyout')).toHaveCount(0);
+
+  // Command palette (Ctrl/Cmd+K) runs existing tools.
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('[data-testid="command-palette"]')).toBeVisible();
+  await page.locator('#cmd-input').fill('Tests');
+  await page.locator('#cmd-input').press('Enter');
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Tests');
+  await closeProject(page);
+
+  // Shortcut sheet.
+  await page.keyboard.press('?');
+  await expect(page.locator('[data-testid="shortcut-sheet"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid="shortcut-sheet"]')).toHaveCount(0);
+
+  // Tuning pill opens the same full 8-bar bench.
+  await page.locator('[data-testid="tune-pill"]').click();
+  await expect(page.locator('[data-testid="tuning-panel"] .slider-row')).toHaveCount(8);
+  await page.locator('[aria-label="Close tuning bench"]').click();
+  await expect(page.locator('[data-testid="tune-pill"]')).toBeVisible();
 });

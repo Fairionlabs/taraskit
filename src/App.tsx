@@ -6,13 +6,16 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
+import { CommandPalette, type PaletteTool } from './components/CommandPalette';
 import { CoopTerminal } from './components/CoopTerminal';
 import { DesignFullPage } from './components/DesignFullPage';
 import { GraphFullscreen } from './components/GraphFullscreen';
 import { Header } from './components/Header';
+import { Icon } from './components/Icons';
 import { Palette } from './components/Palette';
 import { ProgramCanvas } from './components/ProgramCanvas';
 import { ResizeHandle } from './components/ResizeHandle';
+import { ShortcutSheet } from './components/ShortcutSheet';
 import { Stage } from './components/Stage';
 import { TuningBench } from './components/TuningBench';
 import {
@@ -20,6 +23,7 @@ import {
   DEFAULT_OPTION_COUNT,
   DEFAULT_PROBLEM,
   DEFAULT_SLIDERS,
+  PALETTE,
   PALETTE_BY_KEY,
   SLIDERS,
   isOptionalKey,
@@ -556,6 +560,11 @@ export default function App() {
   const [liveReloadKey, setLiveReloadKey] = useState(0);
   const [appTestRun, setAppTestRun] = useState<AppTestRun | null>(null);
   const [appTestsBusy, setAppTestsBusy] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [tuningOpen, setTuningOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [deckCollapsed, setDeckCollapsed] = useState(false);
   const [workspaceSynced, setWorkspaceSynced] = useState(false);
   const applyContractRef = useRef<(raw: unknown, command: string) => void>(() => undefined);
   const buildContractRef = useRef<() => unknown>(() => ({}));
@@ -2404,18 +2413,29 @@ export default function App() {
         };
         void (async () => {
           const pushed = await pushContract(projectId, contract);
-          const sent =
-            pushed &&
-            (await sendCoopCommand(
-              projectId,
-              command,
-              `Brief: ${trimmedIdea}${nextProblem ? ` · Problem: ${nextProblem}` : ''}${nextAudience ? ` · Audience: ${nextAudience}` : ''}`,
-            ));
-          if (!sent) {
+          if (!pushed) {
             pushCoop('error', 'Orchestrator unreachable — compiling locally with the scripted engine.');
             coopBusyRef.current = false;
             setCoopBusy(false);
             runLocalBriefCommit();
+            return;
+          }
+          const result = await sendCoopCommand(
+            projectId,
+            command,
+            `Brief: ${trimmedIdea}${nextProblem ? ` · Problem: ${nextProblem}` : ''}${nextAudience ? ` · Audience: ${nextAudience}` : ''}`,
+          );
+          if (!result.ok) {
+            const message = result.error || 'Orchestrator unreachable — compiling locally with the scripted engine.';
+            pushCoop('error', message);
+            coopBusyRef.current = false;
+            setCoopBusy(false);
+            if (result.error) {
+              setSetupStatus('error');
+              setSetupStep(result.error);
+            } else {
+              runLocalBriefCommit();
+            }
           }
         })();
         return;
@@ -2516,12 +2536,19 @@ export default function App() {
       const contract = buildContract();
       void (async () => {
         const pushed = await pushContract(projectId, contract);
-        const sent = pushed && (await generateAppCode(projectId, contract, instruction));
-        if (!sent) {
+        if (!pushed) {
           setCodeBusy(false);
           coopBusyRef.current = false;
           setCoopBusy(false);
           pushCoop('error', 'Could not start app code update — is the orchestrator online?');
+          return;
+        }
+        const result = await generateAppCode(projectId, contract, instruction);
+        if (!result.ok) {
+          setCodeBusy(false);
+          coopBusyRef.current = false;
+          setCoopBusy(false);
+          pushCoop('error', result.error || 'Could not start app code update — is the orchestrator online?');
         }
       })();
     },
@@ -2644,14 +2671,19 @@ export default function App() {
         coopLastCommandRef.current = input;
         try {
           const pushed = await pushContract(projectId, buildContract());
-          const sent =
-            pushed &&
-            (await sendCoopCommand(
+          if (pushed) {
+            const result = await sendCoopCommand(
               projectId,
               input,
               `Project: ${spec.title} · brief: ${idea}${problem ? ` · problem: ${problem}` : ''}${audience ? ` · audience: ${audience}` : ''}`,
-            ));
-          if (sent) return;
+            );
+            if (result.ok) return;
+            if (result.error) {
+              pushCoop('error', result.error);
+              finishLocal();
+              return;
+            }
+          }
         } catch {
           // fall through to the local scripted engine
         }
@@ -3113,20 +3145,6 @@ export default function App() {
     }));
   }, []);
 
-  const resizeBench = useCallback((delta: number) => {
-    const start = dragStartRef.current;
-    if (!start) return;
-    const max = Math.max(120, Math.min(380, start.workbenchH - 26 - 180));
-    setLayout((previous) => ({ ...previous, benchH: clampValue(start.benchH - delta, 120, max) }));
-  }, []);
-
-  const resizePalette = useCallback((delta: number) => {
-    const start = dragStartRef.current;
-    if (!start) return;
-    const max = Math.max(132, Math.min(300, start.bodyW - 280 - 9));
-    setLayout((previous) => ({ ...previous, paletteW: clampValue(start.paletteW + delta, 132, max) }));
-  }, []);
-
   const handleResizeKey = useCallback((kind: keyof LayoutState, direction: -1 | 1, coarse: boolean) => {
     const measured = measureLayout();
     const step = coarse ? 32 : 12;
@@ -3175,19 +3193,117 @@ export default function App() {
     });
   }, []);
 
+  const deckTools: PaletteTool[] = [
+    { id: 'preview', label: 'Preview', icon: 'play', shortcut: 'P' },
+    { id: 'designs', label: 'Designs', icon: 'palette', shortcut: 'D' },
+    { id: 'tests', label: 'Tests', icon: 'target', shortcut: 'T' },
+    { id: 'code', label: 'Code', icon: 'code', shortcut: 'C' },
+    { id: 'docs', label: 'Docs', icon: 'book' },
+    { id: 'history', label: 'History', icon: 'history', shortcut: 'H' },
+    { id: 'plan', label: 'Production plan', icon: 'layers' },
+    { id: 'brief', label: 'Project Brief', icon: 'compass', shortcut: 'B' },
+    { id: 'config', label: 'Config', icon: 'sliders' },
+  ];
+
+  const openTool = useCallback(
+    (toolId: string) => {
+      setDeckCollapsed(false);
+      if (toolId === 'preview' || toolId === 'designs') {
+        setProjectModal(null);
+        setTab(toolId);
+        return;
+      }
+      if (toolId === 'tests') setProjectModal('tests');
+      else if (toolId === 'code') {
+        setCodeFocus(null);
+        setProjectModal('editor');
+      } else if (toolId === 'docs') setProjectModal('docs');
+      else if (toolId === 'history') setProjectModal('history');
+      else if (toolId === 'plan') setProjectModal('runbook');
+      else if (toolId === 'brief') setProjectModal('brief');
+      else if (toolId === 'config') setProjectModal('config');
+      else if (toolId === 'projects') setProjectModal('projects');
+    },
+    [],
+  );
+
+  const activeDeckTool =
+    projectModal === 'editor'
+      ? 'code'
+      : projectModal === 'runbook'
+        ? 'plan'
+        : projectModal
+          ? projectModal
+          : tab;
+
+  // Keyboard: ⌘K/Ctrl+K palette, ? shortcuts, Escape dismiss, single keys switch tools.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing = target
+        ? target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable
+        : false;
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((open) => !open);
+        return;
+      }
+      if (event.key === 'Escape') {
+        if (commandOpen) {
+          setCommandOpen(false);
+          return;
+        }
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        return;
+      }
+      if (typing || commandOpen || shortcutsOpen) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === '?') {
+        event.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (projectModal) return;
+      const key = event.key.toLowerCase();
+      if (key === 'a') {
+        event.preventDefault();
+        setPaletteOpen((open) => !open);
+        return;
+      }
+      const map: Record<string, string> = {
+        p: 'preview',
+        d: 'designs',
+        t: 'tests',
+        c: 'code',
+        h: 'history',
+        b: 'brief',
+      };
+      if (map[key]) {
+        event.preventDefault();
+        openTool(map[key]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [commandOpen, shortcutsOpen, projectModal, openTool]);
+
   const studioStyle = layout.split !== null ? ({ ['--split' as string]: `${layout.split}%` } as CSSProperties) : undefined;
-  const workbenchStyle = {
-    ...(layout.benchH !== null ? { ['--bench-h' as string]: `${layout.benchH}px` } : {}),
-    ...(layout.paletteW !== null ? { ['--palette-w' as string]: `${layout.paletteW}px` } : {}),
-  } as CSSProperties;
   return (
-    <div className="app-shell">
+    <div className="app-shell app-shell--3001">
       <Header
         title={spec.title}
         revision={revision}
+        branch={commitBranch}
         testStatus={testStatus.suite}
         codeStatus={codeStatus}
         coopOpen={coopOpen}
+        onOpenPalette={() => setCommandOpen(true)}
         projects={projects.map((entry) => ({
           id: entry.id,
           title: entry.title || 'Untitled project',
@@ -3206,28 +3322,46 @@ export default function App() {
         onCopyMcpConfig={handleCopyMcpConfig}
       />
 
-      <main className={`studio${layout.stageCollapsed ? ' is-stage-collapsed' : ''}`} style={studioStyle}>
-        <section className="workbench" style={workbenchStyle} aria-label="Builder">
-          <div className="workbench-body">
+      <main className={`studio studio--deck${layout.stageCollapsed ? ' is-stage-collapsed' : ''}${deckCollapsed ? ' is-deck-collapsed' : ''}`} style={studioStyle}>
+        <nav className="block-rail" aria-label="Blocks">
+          <button
+            type="button"
+            className={`rail-btn${paletteOpen ? ' is-active' : ''}`}
+            onClick={() => setPaletteOpen((open) => !open)}
+            title="Blocks (A)"
+            aria-label="Toggle blocks palette"
+            aria-pressed={paletteOpen}
+          >
+            <Icon name="grid" size={16} />
+          </button>
+          <div className="rail-spacer" />
+          <button
+            type="button"
+            className="rail-btn"
+            onClick={() => setShortcutsOpen(true)}
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts"
+          >
+            <Icon name="keyboard" size={16} />
+          </button>
+        </nav>
+
+        {paletteOpen && (
+          <div className={`block-flyout${layout.paletteCollapsed ? ' is-collapsed' : ''}`}>
             <Palette
               present={present}
               collapsed={layout.paletteCollapsed}
               onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, paletteCollapsed: collapsed }))}
-              onAdd={addBlock}
+              onAdd={(key) => {
+                addBlock(key);
+                setPaletteOpen(false);
+              }}
             />
-            <ResizeHandle
-              orientation="vertical"
-              className="resize-handle--palette"
-              label="Resize block palette"
-              valueNow={layout.paletteW ?? undefined}
-              valueMin={132}
-              valueMax={300}
-              onStart={beginResize}
-              onMove={resizePalette}
-              onEnd={endResize}
-              onReset={() => resetLayoutField('paletteW')}
-              onKey={(direction, coarse) => handleResizeKey('paletteW', direction, coarse)}
-            />
+          </div>
+        )}
+
+        <section className="canvas-col" aria-label="Builder">
+          <div className="canvas-main">
             <ProgramCanvas
               program={program}
               spec={spec}
@@ -3244,7 +3378,10 @@ export default function App() {
               tests={tests}
               testStatusMap={testStatus.map}
               onOpenTest={openTestFromGraph}
-              onSelect={setSelectedBlock}
+              onSelect={(key) => {
+                setSelectedBlock(key);
+                if (key) setPaletteOpen(false);
+              }}
               onAdd={addBlock}
               onRemove={removeBlock}
               onUpdateBlockRuntime={updateBlockRuntime}
@@ -3264,35 +3401,98 @@ export default function App() {
               setupStep={setupStep}
               onRetrySetup={retrySetup}
             />
+            <div className={`tuning-dock${tuningOpen ? ' is-open' : ''}`}>
+              {tuningOpen ? (
+                <div className="tuning-panel" data-testid="tuning-panel">
+                  <button
+                    type="button"
+                    className="tuning-close icon-btn"
+                    onClick={() => setTuningOpen(false)}
+                    aria-label="Close tuning bench"
+                    title="Close tuning bench"
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                  <TuningBench
+                    sliders={sliders}
+                    isTuning={isTuning}
+                    collapsed={false}
+                    onToggleCollapse={(collapsed) => {
+                      if (collapsed) setTuningOpen(false);
+                    }}
+                    onChange={handleSliderChange}
+                  />
+                </div>
+              ) : setupStatus === 'ready' && briefCommitted ? (
+                <button
+                  type="button"
+                  className="tune-pill"
+                  onClick={() => setTuningOpen(true)}
+                  title="Open the tuning bench"
+                  data-testid="tune-pill"
+                >
+                  <Icon name="sliders" size={14} />
+                  Tune <span>8 bars</span>
+                </button>
+              ) : null}
+            </div>
           </div>
 
-          <ResizeHandle
-            orientation="horizontal"
-            className="resize-handle--bench"
-            label="Resize tuning bench"
-            valueNow={layout.benchH ?? undefined}
-            valueMin={120}
-            valueMax={380}
-            onStart={beginResize}
-            onMove={resizeBench}
-            onEnd={endResize}
-            onReset={() => resetLayoutField('benchH')}
-            onKey={(direction, coarse) => handleResizeKey('benchH', direction, coarse)}
-          />
+          {!coopOpen && (
+            <button
+              type="button"
+              className="coop-bar-collapsed"
+              onClick={() => setCoopOpen(true)}
+              aria-label="Open AI Co-op"
+            >
+              <span className="coop-prompt-icon" aria-hidden="true">
+                <Icon name="terminal" size={15} />
+              </span>
+              <span className="coop-bar-placeholder">Ask or /command…</span>
+              <span className="coop-bar-meta">
+                <span className="dot" aria-hidden="true" />
+                {orchestrator ? (orchestrator.mode === 'opencode' ? 'OpenCode' : 'scripted') : 'local'}
+              </span>
+              <Icon name="chevron-down" size={15} />
+            </button>
+          )}
 
-          <TuningBench
-            sliders={sliders}
-            isTuning={isTuning}
-            collapsed={layout.benchCollapsed}
-            onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, benchCollapsed: collapsed }))}
-            onChange={handleSliderChange}
+          <CoopTerminal
+            open={coopOpen}
+            expanded={coopExpanded}
+            height={coopHeight}
+            busy={coopBusy}
+            engine={orchestrator ? orchestrator.mode : 'local'}
+            metrics={coopMetrics}
+            lines={coopLines}
+            attachments={attachments}
+            links={links}
+            models={modelChoices}
+            modelPickerOpen={modelPickerOpen}
+            currentModel={modelCurrent}
+            onSelectModel={handleSelectModel}
+            onCloseModelPicker={() => setModelPickerOpen(false)}
+            onToggleExpanded={() => setCoopExpanded((expanded) => !expanded)}
+            onClose={() => {
+              setCoopOpen(false);
+              setCoopExpanded(false);
+            }}
+            onHeightChange={setCoopHeight}
+            onCommand={(input) => void runCoopCommand(input)}
+            onAddAttachments={(files) => {
+              pushCoop('info', `Attaching ${files.length} file${files.length === 1 ? '' : 's'} to context…`);
+              void addAttachments(files);
+            }}
+            onRemoveAttachment={removeAttachment}
+            onAddLink={addLink}
+            onRemoveLink={removeLink}
           />
         </section>
 
         <ResizeHandle
           orientation="vertical"
           className="resize-handle--split"
-          label="Resize builder and live stage"
+          label="Resize canvas and tools"
           valueNow={layout.split ?? 55}
           valueMin={40}
           valueMax={68}
@@ -3303,105 +3503,158 @@ export default function App() {
           onKey={(direction, coarse) => handleResizeKey('split', direction, coarse)}
         />
 
-        <Stage
-          program={program}
-          previousProgram={lastCommittedProgram}
-          spec={spec}
-          sliders={committedSliders}
-          selectedOptionId={selectedOptionId}
-          selectedBlock={selectedBlock}
-          tab={tab}
-          onTabChange={setTab}
-          onTestsRun={(payload) => {
-            void pushTestResults(projectId, payload as WorkspaceTestsPayload);
-          }}
-          isGenerating={isGenerating}
-          isTuning={isTuning}
-          setupStatus={setupStatus}
-          setupStep={setupStep}
-          onRetrySetup={retrySetup}
-          runner={runner}
-          runnerBusy={runnerBusy}
-          previewMode={previewMode}
-          onPreviewModeChange={setPreviewMode}
-          onRunnerAction={(action) => void handleRunnerAction(action)}
-          liveReloadKey={liveReloadKey}
-          onReloadLive={() => setLiveReloadKey((value) => value + 1)}
-          orchestratorOnline={Boolean(orchestrator)}
-          appTestRun={appTestRun}
-          appTestsBusy={appTestsBusy}
-          onRunAppTests={() => void handleRunAppTests()}
-          design={activeDesign}
-          designs={designs}
-          designId={designId}
-          hints={hints}
-          collapsed={layout.stageCollapsed}
-          onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, stageCollapsed: collapsed }))}
-          projectModal={projectModal}
-          onCloseProjectModal={() => setProjectModal(null)}
-          onOpenBrief={() => setProjectModal('brief')}
-          onTestSignalChange={setTestSignal}
-          testCases={tests}
-          testRunMode={testRunMode}
-          docs={docs}
-          focusTestCaseId={focusTestCaseId}
-          onTestRunModeChange={changeTestRunMode}
-          onUpdateTestCase={updateTestCase}
-          onRemoveTestCase={removeTestCase}
-          onAddTestCase={addTestCase}
-          onClearFocusTestCase={() => setFocusTestCaseId(null)}
-          commits={history}
-          commitBranch={commitBranch}
-          onSetBranch={changeCommitBranch}
-          onRestoreCommit={restoreCommit}
-          onManualCommit={handleManualCommit}
-          onCopied={handleCopied}
-          onSelectDesign={handleSelectDesign}
-          onHintsChange={handleHintsChange}
-          imageCues={imageCues}
-          siteReferences={siteReferences}
-          onRegenerateDesigns={handleRegenerateDesigns}
-          codeStatus={codeStatus}
-          codeManifest={codeManifest}
-          codeFiles={codeFiles}
-          focusCodeBlock={codeFocus}
-          onOpenFullPage={openFullPage}
-          onOpenPreviewFullPage={openPreviewFullPage}
-          projectList={projects.map((entry) => ({
-            id: entry.id,
-            title: entry.title || 'Untitled project',
-            active: entry.id === projectId,
-            updatedAt: entry.updatedAt,
-          }))}
-          onOpenProject={openProject}
-          onRemoveProject={(id) => void removeProject(id)}
-          brief={{
-            idea,
-            problem,
-            audience,
-            optionCount,
-            isGenerating,
-            locked: briefCommitted,
-            attachments,
-            hints,
-            onAddAttachments: (files) => void addAttachments(files),
-            onAddDesignImages: (files) => void addAttachments(files, 'design'),
-            onRemoveAttachment: removeAttachment,
-            onIdeaChange: setIdea,
-            onProblemChange: setProblem,
-            onAudienceChange: setAudience,
-            onCountChange: setOptionCount,
-            onApplyPreset: applyPreset,
-            onCommit: () => handleBriefCommit(),
-            onHintsChange: handleHintsChange,
-          }}
-          config={{
-            items: config,
-            onUpdate: updateConfigItem,
-            onRemove: removeConfigItem,
-            onAdd: addConfigItem,
-          }}
-        />
+        <aside className={`deck${deckCollapsed ? ' is-collapsed' : ''}`} aria-label="Tools">
+          <Stage
+            program={program}
+            previousProgram={lastCommittedProgram}
+            spec={spec}
+            sliders={committedSliders}
+            selectedOptionId={selectedOptionId}
+            selectedBlock={selectedBlock}
+            tab={tab}
+            onTabChange={setTab}
+            onTestsRun={(payload) => {
+              void pushTestResults(projectId, payload as WorkspaceTestsPayload);
+            }}
+            isGenerating={isGenerating}
+            isTuning={isTuning}
+            setupStatus={setupStatus}
+            setupStep={setupStep}
+            onRetrySetup={retrySetup}
+            runner={runner}
+            runnerBusy={runnerBusy}
+            previewMode={previewMode}
+            onPreviewModeChange={setPreviewMode}
+            onRunnerAction={(action) => void handleRunnerAction(action)}
+            liveReloadKey={liveReloadKey}
+            onReloadLive={() => setLiveReloadKey((value) => value + 1)}
+            orchestratorOnline={Boolean(orchestrator)}
+            appTestRun={appTestRun}
+            appTestsBusy={appTestsBusy}
+            onRunAppTests={() => void handleRunAppTests()}
+            design={activeDesign}
+            designs={designs}
+            designId={designId}
+            hints={hints}
+            collapsed={layout.stageCollapsed}
+            onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, stageCollapsed: collapsed }))}
+            projectModal={projectModal}
+            onCloseProjectModal={() => setProjectModal(null)}
+            onOpenBrief={() => setProjectModal('brief')}
+            onTestSignalChange={setTestSignal}
+            testCases={tests}
+            testRunMode={testRunMode}
+            docs={docs}
+            focusTestCaseId={focusTestCaseId}
+            onTestRunModeChange={changeTestRunMode}
+            onUpdateTestCase={updateTestCase}
+            onRemoveTestCase={removeTestCase}
+            onAddTestCase={addTestCase}
+            onClearFocusTestCase={() => setFocusTestCaseId(null)}
+            commits={history}
+            commitBranch={commitBranch}
+            onSetBranch={changeCommitBranch}
+            onRestoreCommit={restoreCommit}
+            onManualCommit={handleManualCommit}
+            onCopied={handleCopied}
+            onSelectDesign={handleSelectDesign}
+            onHintsChange={handleHintsChange}
+            imageCues={imageCues}
+            siteReferences={siteReferences}
+            onRegenerateDesigns={handleRegenerateDesigns}
+            codeStatus={codeStatus}
+            codeManifest={codeManifest}
+            codeFiles={codeFiles}
+            focusCodeBlock={codeFocus}
+            onOpenFullPage={openFullPage}
+            onOpenPreviewFullPage={openPreviewFullPage}
+            projectList={projects.map((entry) => ({
+              id: entry.id,
+              title: entry.title || 'Untitled project',
+              active: entry.id === projectId,
+              updatedAt: entry.updatedAt,
+            }))}
+            onOpenProject={openProject}
+            onRemoveProject={(id) => void removeProject(id)}
+            brief={{
+              idea,
+              problem,
+              audience,
+              optionCount,
+              isGenerating,
+              locked: briefCommitted,
+              attachments,
+              hints,
+              onAddAttachments: (files) => void addAttachments(files),
+              onAddDesignImages: (files) => void addAttachments(files, 'design'),
+              onRemoveAttachment: removeAttachment,
+              onIdeaChange: setIdea,
+              onProblemChange: setProblem,
+              onAudienceChange: setAudience,
+              onCountChange: setOptionCount,
+              onApplyPreset: applyPreset,
+              onCommit: () => handleBriefCommit(),
+              onHintsChange: handleHintsChange,
+            }}
+            config={{
+              items: config,
+              onUpdate: updateConfigItem,
+              onRemove: removeConfigItem,
+              onAdd: addConfigItem,
+            }}
+          />
+          <nav className="deck-rail" aria-label="Tools">
+            {deckTools.map((tool) => {
+              const isActive = activeDeckTool === tool.id && !deckCollapsed;
+              const badge =
+                tool.id === 'tests'
+                  ? testStatus.suite
+                  : tool.id === 'code'
+                    ? codeStatus === 'ready'
+                      ? 'ready'
+                      : codeStatus === 'stale'
+                        ? 'stale'
+                        : codeStatus === 'generating'
+                          ? 'working'
+                          : codeStatus === 'error'
+                            ? 'fail'
+                            : 'none'
+                    : null;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  className={`deck-rail-btn${isActive ? ' is-active' : ''}`}
+                  onClick={() => {
+                    if (activeDeckTool === tool.id && !deckCollapsed && tool.id !== 'preview' && tool.id !== 'designs') {
+                      setDeckCollapsed(true);
+                    } else {
+                      openTool(tool.id);
+                    }
+                  }}
+                  title={`${tool.label}${tool.shortcut ? ` (${tool.shortcut})` : ''}`}
+                  aria-label={tool.label}
+                  aria-pressed={isActive}
+                >
+                  <Icon name={tool.icon} size={16} />
+                  {badge ? <span className={`rail-badge rail-badge--${badge}`} aria-hidden="true" /> : null}
+                  {tool.shortcut ? <span className="rail-key">{tool.shortcut}</span> : null}
+                </button>
+              );
+            })}
+            {deckCollapsed ? (
+              <button
+                type="button"
+                className="deck-rail-btn deck-rail-reopen"
+                onClick={() => setDeckCollapsed(false)}
+                title="Show tools"
+                aria-label="Show tools"
+              >
+                <Icon name="chevron-left" size={16} />
+              </button>
+            ) : null}
+          </nav>
+        </aside>
       </main>
 
       {graphFullscreen && (
@@ -3459,36 +3712,34 @@ export default function App() {
         />
       )}
 
-      <CoopTerminal
-        open={coopOpen}
-        expanded={coopExpanded}
-        height={coopHeight}
-        busy={coopBusy}
-        engine={orchestrator ? orchestrator.mode : 'local'}
-        metrics={coopMetrics}
-        lines={coopLines}
-        attachments={attachments}
-        links={links}
-        models={modelChoices}
-        modelPickerOpen={modelPickerOpen}
-        currentModel={modelCurrent}
-        onSelectModel={handleSelectModel}
-        onCloseModelPicker={() => setModelPickerOpen(false)}
-        onToggleExpanded={() => setCoopExpanded((expanded) => !expanded)}
-        onClose={() => {
-          setCoopOpen(false);
-          setCoopExpanded(false);
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        tools={deckTools}
+        onOpenTool={openTool}
+        actions={[
+          { label: 'Open Project Brief', icon: 'compass', run: () => openTool('brief') },
+          { label: 'New project', icon: 'plus', run: newProject },
+          { label: 'Toggle AI Co-op', icon: 'terminal', hint: '/', run: () => setCoopOpen((open) => !open) },
+          { label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setShortcutsOpen(true) },
+          { label: 'Open project…', icon: 'search', run: () => openTool('projects') },
+          ...(handleCopyMcpConfig ? [{ label: 'Copy MCP snippet', icon: 'link' as const, run: handleCopyMcpConfig }] : []),
+          { label: 'Export .tsr', icon: 'download', run: handleExport },
+          { label: 'Commit snapshot', icon: 'history', run: () => handleManualCommit('Manual commit') },
+        ]}
+        blocks={PALETTE.filter((item) => !present.has(item.key)).map((item) => ({
+          key: item.key,
+          label: item.label,
+          hint: item.group,
+        }))}
+        onAddBlock={addBlock}
+        onAskAI={(query) => {
+          setCoopOpen(true);
+          void runCoopCommand(query);
         }}
-        onHeightChange={setCoopHeight}
-        onCommand={(input) => void runCoopCommand(input)}
-        onAddAttachments={(files) => {
-          pushCoop('info', `Attaching ${files.length} file${files.length === 1 ? '' : 's'} to context…`);
-          void addAttachments(files);
-        }}
-        onRemoveAttachment={removeAttachment}
-        onAddLink={addLink}
-        onRemoveLink={removeLink}
       />
+
+      <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

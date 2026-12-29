@@ -32,6 +32,8 @@ Routing table: if a task mentions… → go to.
 | Brief-first setup state (brief-only → working fuzzy skeleton → ready; no placeholders) | `../src/App.tsx` (`setupStatus`), `../src/components/ProgramCanvas.tsx`, `../src/components/Stage.tsx`, `../src/components/TestDesigner.tsx` |
 | Project-specific AI tests (`set_tests`), empty tests for new projects, test → code alignment | `../tessera-mcp/src/server.ts` (`set_tests`), `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx`, `../orchestrator/src/index.ts` |
 | Per-project workspace git repo + auto-commits | `../orchestrator/src/index.ts` (`ensureGitWorkspace`, `gitCommitWorkspace`) |
+| Studio 3001 shell layout (topbar chips, block rail + flyout, deck tool rail, command palette, shortcuts, tune pill) | `../src/App.tsx`, `../src/components/Header.tsx`, `../src/components/CommandPalette.tsx`, `../src/components/ShortcutSheet.tsx`, end of `../src/styles.css` |
+| Concurrent writer protection (workspace write lock, orphan OpenCode cleanup, watcher debounce) | `../orchestrator/src/index.ts` (`acquireWriteLock`, `killActiveAgent`, watcher) |
 | Live generated-app runner (start/stop/logs, local Worker + D1 + frontend, iframe preview) | `../orchestrator/runner.mjs`, `../orchestrator/src/index.ts` (`/run`), `../src/lib/runner.ts`, `../src/components/Stage.tsx` |
 | Generated app tests execution (`node --test` + JUnit parsing, Test window App tests section) | `../orchestrator/src/index.ts` (`/run/tests`, `runAppTests`), `../src/components/TestDesigner.tsx` |
 | Preview runtime shared with tests | `../src/lib/runtime.ts` |

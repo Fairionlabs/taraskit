@@ -6,9 +6,11 @@ import { Icon, LogoMark } from './Icons';
 interface HeaderProps {
   title: string;
   revision: number;
+  branch?: string;
   testStatus: TestSignal;
   codeStatus: CodeStatus;
   coopOpen: boolean;
+  onOpenPalette?: () => void;
   projects: { id: string; title: string; active: boolean; updatedAt?: number }[];
   onToggleCoop: () => void;
   onOpenProjectModal: (modal: ProjectModal) => void;
@@ -28,9 +30,11 @@ const STATUS_COLOR: Record<TestSignal, string> = {
 export function Header({
   title,
   revision,
+  branch,
   testStatus,
   codeStatus,
   coopOpen,
+  onOpenPalette,
   projects,
   onToggleCoop,
   onOpenProjectModal,
@@ -74,11 +78,19 @@ export function Header({
         <span className="brand-tag">studio</span>
       </div>
 
+      <div className="topbar-sep" aria-hidden="true" />
       <div className="topbar-project" aria-label="Current program">
         <span className="project-label">Program</span>
         <span className="project-name">{title}</span>
         <span className="project-rev">rev {revision}</span>
+        {branch && (
+          <span className="project-branch">
+            <Icon name="branch" size={12} />
+            {branch}
+          </span>
+        )}
       </div>
+      <div className="topbar-spacer" aria-hidden="true" />
 
       <div className="topbar-actions">
         <span className="engine-pill" title="Scripted stand-in for a Cloudflare Workers AI model." aria-label="AI engine: Cloudflare Workers AI, scripted">
@@ -86,6 +98,17 @@ export function Header({
           <span className="engine-name">Cloudflare Workers AI</span>
           <span className="engine-scripted">scripted</span>
         </span>
+
+        <button
+          type="button"
+          className={`topbar-btn topbar-tests topbar-tests--${testStatus}`}
+          onClick={() => onOpenProjectModal('tests')}
+          title="Open tests"
+          aria-label="Open tests"
+        >
+          <span className={`topbar-test-dot topbar-test-dot--${testStatus}`} aria-hidden="true" />
+          <span className="topbar-btn-label">Tests</span>
+        </button>
 
         <button
           type="button"
@@ -129,6 +152,19 @@ export function Header({
           <Icon name="code" size={15} />
           <span className="topbar-btn-label">AI Co-op</span>
         </button>
+
+        {onOpenPalette && (
+          <button
+            type="button"
+            className="topbar-btn topbar-kbd"
+            onClick={onOpenPalette}
+            title="Command palette (⌘K)"
+            aria-label="Open command palette"
+          >
+            <kbd>⌘</kbd>
+            <kbd>K</kbd>
+          </button>
+        )}
 
         <div className="project-menu" ref={menuRef}>
           <button

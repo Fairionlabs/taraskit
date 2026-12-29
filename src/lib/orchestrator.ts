@@ -146,16 +146,22 @@ export async function fetchCodeState(projectId: string): Promise<CodeState | nul
   }
 }
 
-export async function generateAppCode(projectId: string, contract: unknown, instruction?: string): Promise<boolean> {
+export async function generateAppCode(
+  projectId: string,
+  contract: unknown,
+  instruction?: string,
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/code`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ contract, ...(instruction ? { instruction } : {}) }),
     });
-    return response.ok;
+    if (response.ok) return { ok: true };
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data?.error || `HTTP ${response.status}` };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -219,16 +225,22 @@ export async function pushContract(projectId: string, contract: unknown): Promis
   }
 }
 
-export async function sendCoopCommand(projectId: string, command: string, context?: string): Promise<boolean> {
+export async function sendCoopCommand(
+  projectId: string,
+  command: string,
+  context?: string,
+): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/coop`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ command, context }),
     });
-    return response.ok;
+    if (response.ok) return { ok: true };
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data?.error || `HTTP ${response.status}` };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 

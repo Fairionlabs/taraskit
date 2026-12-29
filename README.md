@@ -82,7 +82,8 @@ node /home/rasha/tessera/scripts/tessera.mjs code
 
 ## Layout controls
 
-- The right side is UI-only: **Preview, Designs** (the stage has its own sage surface colour, distinct from the dark builder).
+- **Studio 3001 layout:** compact top bar (project switch/branch, Tests / Code / AI Co-op chips, ⌘K), left block rail with block flyout, quiet program-graph canvas with floating inspector + Tune pill, AI Co-op prompt bar, and a right deck with tool rail (Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config). All existing block details, View code / View in blueprint, live app runner and tests stay in place. `⌘K`/`Ctrl K` opens the command palette; `?` shows shortcuts.
+- The right side keeps **Preview, Designs** tabs inside the deck (the stage has its own sage surface colour, distinct from the dark builder).
 - **Project menu** (top right) holds **Project Brief**, Config, Tests, Docs, History, Production plan, Open in editor, the Projects list, **New project**, Export and Reset — all standalone windows that open even when the right side is collapsed.
 - Code lives per block: select a block to inspect its generated code and ports, or use **Open in editor** for the whole project.
 - Drag the **⇔ / ⇕ grips** to resize: builder vs stage, palette width, tuning bench.

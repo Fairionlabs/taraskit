@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createServer as createNetServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +100,10 @@ interface ProjectSession {
   watch?: { contractText: string; manifestText: string; appHash: string; historyText: string; testsText: string };
   /** Local generated-app runner process state. */
   runner?: { state: RunnerState; child?: ReturnType<typeof spawn>; stopping?: boolean };
+  /** Currently running OpenCode agent child (killed on orchestrator shutdown). */
+  activeOpencode?: ReturnType<typeof spawn>;
+  /** Pending external app change (debounced before marking manifest ready). */
+  pendingAppChange?: { hash: string; since: number };
 }
 
 const sessions = new Map<string, ProjectSession>();
@@ -343,13 +347,16 @@ function ensureWorkspace(session: ProjectSession) {
 }
 
 const GIT_BIN = process.env.TESSERA_GIT_BIN ?? 'git';
-const GITIGNORE = `.tessera/coop-session.json
-node_modules/
-.env
-.env.*
-*.local
-.DS_Store
-`;
+const GITIGNORE_LINES = [
+  '.tessera/coop-session.json',
+  '.tessera/write.lock',
+  '.tessera/app-tests.json',
+  'node_modules/',
+  '.env',
+  '.env.*',
+  '*.local',
+  '.DS_Store',
+];
 
 function runGit(dir: string, args: string[]) {
   try {
@@ -371,7 +378,10 @@ function ensureGitWorkspace(session: ProjectSession): boolean {
       runGit(dir, ['config', 'user.email', 'tessera@local']);
     }
     const ignorePath = join(dir, '.gitignore');
-    if (!existsSync(ignorePath)) writeFileSync(ignorePath, GITIGNORE);
+    const existing = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
+    const missing = GITIGNORE_LINES.filter((line) => !existing.split(/\r?\n/).includes(line));
+    if (!existsSync(ignorePath)) writeFileSync(ignorePath, `${GITIGNORE_LINES.join('\n')}\n`);
+    else if (missing.length) writeFileSync(ignorePath, `${existing.replace(/\s*$/, '')}\n${missing.join('\n')}\n`);
     return true;
   } catch {
     return false;
@@ -1260,6 +1270,150 @@ async function runAppTests(session: ProjectSession): Promise<AppTestRun> {
   };
   writeAppTestRun(session, run);
   return run;
+}
+
+/* --------------------------------------------------------------------------
+   Workspace write lock + concurrent writer guards
+   -------------------------------------------------------------------------- */
+
+interface WriteLockInfo {
+  pid: number;
+  childPid?: number;
+  owner: string;
+  tool: string;
+  startedAt: number;
+}
+
+function writeLockPath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'write.lock');
+}
+
+function pidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readWriteLock(session: ProjectSession): WriteLockInfo | null {
+  const path = writeLockPath(session);
+  if (!existsSync(path)) return null;
+  try {
+    const lock = JSON.parse(readFileSync(path, 'utf8')) as WriteLockInfo;
+    const orchestratorAlive = pidAlive(Number(lock.pid));
+    const childAlive = lock.childPid ? pidAlive(Number(lock.childPid)) : false;
+    if (!orchestratorAlive && !childAlive) {
+      try {
+        rmSync(path, { force: true });
+      } catch {
+        // ignore
+      }
+      return null;
+    }
+    return lock;
+  } catch {
+    try {
+      rmSync(path, { force: true });
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+}
+
+function writeLockInfo(session: ProjectSession, info: WriteLockInfo) {
+  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  writeFileSync(writeLockPath(session), `${JSON.stringify(info, null, 2)}\n`);
+}
+
+/** Live `opencode` processes whose cwd is inside this project workspace (e.g. direct CLI runs). */
+function workspaceOpencodeProcesses(session: ProjectSession): number[] {
+  const out: number[] = [];
+  try {
+    const root = session.workspaceDir.replace(/\/+$/, '');
+    for (const entry of readdirSync('/proc')) {
+      if (!/^\d+$/.test(entry)) continue;
+      const pid = Number(entry);
+      if (pid === process.pid) continue;
+      try {
+        const cwd = readlinkSync(`/proc/${pid}/cwd`);
+        if (!(cwd === root || cwd.startsWith(`${root}/`))) continue;
+        const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim();
+        if (!cmdline) continue;
+        if (/opencode\b/.test(cmdline) && !/tessera-mcp|runner\.mjs/.test(cmdline)) out.push(pid);
+      } catch {
+        // process exited or not readable
+      }
+    }
+  } catch {
+    // /proc unavailable (non-Linux) — fall back to lock file only
+  }
+  return out;
+}
+
+function acquireWriteLock(
+  session: ProjectSession,
+  owner: string,
+  tool: string,
+): { ok: true } | { ok: false; message: string; lock?: WriteLockInfo } {
+  const existing = readWriteLock(session);
+  if (existing) {
+    const who = existing.owner || existing.tool || 'another agent';
+    return {
+      ok: false,
+      message: `Workspace is busy — ${who} is already editing (pid ${existing.childPid ?? existing.pid}, tool ${existing.tool}). Wait for it to finish or stop it before starting another run.`,
+      lock: existing,
+    };
+  }
+  const ownChild = session.activeOpencode?.pid;
+  const external = workspaceOpencodeProcesses(session).filter((pid) => pid !== ownChild);
+  if (external.length) {
+    return {
+      ok: false,
+      message: `Workspace is busy — an OpenCode process (pid ${external[0]}) is already running in this workspace. Wait for it or stop it before starting ${tool}.`,
+    };
+  }
+  const info: WriteLockInfo = { pid: process.pid, owner, tool, startedAt: Date.now() };
+  writeLockInfo(session, info);
+  return { ok: true };
+}
+
+function updateWriteLockChild(session: ProjectSession, childPid: number | undefined) {
+  const lock = readWriteLock(session);
+  if (!lock || lock.pid !== process.pid) return;
+  writeLockInfo(session, { ...lock, childPid });
+}
+
+function releaseWriteLock(session: ProjectSession) {
+  try {
+    const lock = readWriteLock(session);
+    if (lock && lock.pid !== process.pid) return;
+    const path = writeLockPath(session);
+    if (existsSync(path)) rmSync(path, { force: true });
+  } catch {
+    // best effort
+  }
+}
+
+function killActiveAgent(session: ProjectSession) {
+  const child = session.activeOpencode;
+  if (child && child.exitCode === null) {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+    setTimeout(() => {
+      try {
+        if (child.exitCode === null) child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }, 1200).unref();
+  }
 }
 
 function selectedDirectionFromContract(contract: any): {
@@ -3238,30 +3392,38 @@ function pollWorkspaceChanges() {
           // ignore malformed manifest
         }
       } else if (appHash !== watch.appHash) {
-        watch.appHash = appHash;
-        const contract = readContract(session) as any;
-        if (appHash && contract) {
-          const files = listAppFiles(codeDirPath(session));
-          const blockMap = readBlockMap(session);
-          const modelMap = syncModelMap(session, contract, blockMap);
-          const manifest: CodeManifest = {
-            status: 'ready',
-            generatedAt: Date.now(),
-            contractHash: contractFingerprint(contract),
-            designId: contract?.design?.designId,
-            agent: 'external-agent',
-            files,
-            ...(blockMap ? { blockMap } : {}),
-            ...(modelMap ? { modelMap } : {}),
-            ...(computeOrphanFiles(files, blockMap).length
-              ? { orphanFiles: computeOrphanFiles(files, blockMap) }
-              : {}),
-          };
-          writeCodeManifest(session, manifest);
-          writeAlignedContract(session, contract);
-          emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, {
-            code: manifest,
-          });
+        // Debounce external app edits: wait for the workspace to stay quiet before
+        // marking code ready/aligned (prevents mid-run partial writes from a CLI agent).
+        if (!session.pendingAppChange || session.pendingAppChange.hash !== appHash) {
+          session.pendingAppChange = { hash: appHash, since: Date.now() };
+        } else if (Date.now() - session.pendingAppChange.since >= 2500) {
+          const settledHash = session.pendingAppChange.hash;
+          session.pendingAppChange = undefined;
+          watch.appHash = settledHash;
+          const contract = readContract(session) as any;
+          if (appHash && contract) {
+            const files = listAppFiles(codeDirPath(session));
+            const blockMap = readBlockMap(session);
+            const modelMap = syncModelMap(session, contract, blockMap);
+            const manifest: CodeManifest = {
+              status: 'ready',
+              generatedAt: Date.now(),
+              contractHash: contractFingerprint(contract),
+              designId: contract?.design?.designId,
+              agent: 'external-agent',
+              files,
+              ...(blockMap ? { blockMap } : {}),
+              ...(modelMap ? { modelMap } : {}),
+              ...(computeOrphanFiles(files, blockMap).length
+                ? { orphanFiles: computeOrphanFiles(files, blockMap) }
+                : {}),
+            };
+            writeCodeManifest(session, manifest);
+            writeAlignedContract(session, contract);
+            emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, {
+              code: manifest,
+            });
+          }
         }
       }
     } catch {
@@ -3663,6 +3825,8 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
     env: { ...process.env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  session.activeOpencode = child;
+  updateWriteLockChild(session, child.pid);
 
   const stderrLines: string[] = [];
   let timedOut = false;
@@ -3728,9 +3892,13 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   });
 
   await new Promise<void>((resolvePromise) => {
-    child.on('close', () => resolvePromise());
+    child.on('close', () => {
+      if (session.activeOpencode === child) session.activeOpencode = undefined;
+      resolvePromise();
+    });
     child.on('error', (error) => {
       stderrLines.push(error.message);
+      if (session.activeOpencode === child) session.activeOpencode = undefined;
       resolvePromise();
     });
   });
@@ -4241,6 +4409,11 @@ const server = createServer(async (req, res) => {
         sendJson(res, 409, { error: 'project session is busy' });
         return;
       }
+      const codeLock = acquireWriteLock(session, 'tessera-builder', 'code');
+      if (!codeLock.ok) {
+        sendJson(res, 409, { error: codeLock.message, lock: codeLock.lock });
+        return;
+      }
       session.busy = true;
       const instruction = typeof body?.instruction === 'string' ? body.instruction.trim().slice(0, 2000) : '';
       emit(session, 'input', instruction ? `Update app code: ${instruction}` : 'Update app code');
@@ -4253,6 +4426,7 @@ const server = createServer(async (req, res) => {
           writeCodeManifest(session, manifest);
           emit(session, 'code', message, { code: manifest });
         } finally {
+          releaseWriteLock(session);
           session.busy = false;
         }
       })();
@@ -4281,6 +4455,15 @@ const server = createServer(async (req, res) => {
       const contract = body?.contract ?? body;
       if (!contract || typeof contract !== 'object') {
         sendJson(res, 400, { error: 'contract object is required' });
+        return;
+      }
+      if (session.busy) {
+        sendJson(res, 409, { error: 'Workspace is busy — an agent is editing; blueprint sync paused.' });
+        return;
+      }
+      const activeLock = readWriteLock(session);
+      if (activeLock) {
+        sendJson(res, 409, { error: `Workspace is busy — ${activeLock.owner} is editing; blueprint sync paused.` });
         return;
       }
       writeContract(session, contract);
@@ -4331,6 +4514,11 @@ const server = createServer(async (req, res) => {
         sendJson(res, 409, { error: 'project session is busy' });
         return;
       }
+      const coopLock = acquireWriteLock(session, COOP_AGENT, 'coop');
+      if (!coopLock.ok) {
+        sendJson(res, 409, { error: coopLock.message, lock: coopLock.lock });
+        return;
+      }
       if (body?.contract && typeof body.contract === 'object') writeContract(session, body.contract);
       session.busy = true;
       emit(session, 'input', command);
@@ -4346,6 +4534,7 @@ const server = createServer(async (req, res) => {
         } catch (error) {
           emit(session, 'error', error instanceof Error ? error.message : String(error));
         } finally {
+          releaseWriteLock(session);
           session.busy = false;
         }
       })();
@@ -4371,18 +4560,18 @@ function stopAllRunners() {
         // ignore
       }
     }
+    killActiveAgent(session);
+    releaseWriteLock(session);
   }
 }
 
 process.on('exit', stopAllRunners);
-process.on('SIGTERM', () => {
+const gracefulShutdown = () => {
   stopAllRunners();
-  process.exit(0);
-});
-process.on('SIGINT', () => {
-  stopAllRunners();
-  process.exit(0);
-});
+  setTimeout(() => process.exit(0), 400).unref();
+};
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);
 
 server.listen(PORT, HOST, () => {
   const mode = opencodeAvailable ? `opencode (${COOP_AGENT})` : 'scripted';
