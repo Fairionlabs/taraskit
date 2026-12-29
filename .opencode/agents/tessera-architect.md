@@ -25,7 +25,10 @@ Given a brief or chosen direction:
    package, multi-tenant, jobs…), author system blocks with `runtime`, `hosting`, `owns`,
    `rules`, `contracts`, optional `parent` children and `appliesTo` modifiers, connect
    them with `connect_blocks` (REST / SQL / import / event) and record constraints with
-   `add_constraint`. Keep the top-level system small; split only complex blocks.
+   `add_constraint`. Keep the top-level system small; split only complex blocks. System
+   blocks are the single source of truth for runtime — the store block's runtime/hosting
+   drives the compile target, strategy and config keys (D1 → `D1_DATABASE_ID`, external
+   PostgreSQL → `DATABASE_URL`).
 5. Honour developer-authored intent: existing `blocks.custom` and `blocks.overrides`
    are the developer's decisions — keep them unless explicitly asked to change them.
 6. When the app needs more than one simple form (multiple entities/relations, multi-step

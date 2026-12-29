@@ -1,5 +1,5 @@
 import type { AppSpec, BlockKey, CompiledProgram, ConfigItem, Sliders } from '../types';
-import { runtimeConfigKeys } from './strategy';
+import { resolveRuntimeFacts, runtimeConfigKeys } from './strategy';
 
 interface GeneratedConfigInput {
   spec: AppSpec;
@@ -15,8 +15,13 @@ function item(id: string, key: string, provider: string, note: string, env: Conf
 export function buildGeneratedConfig({ spec, program, sliders }: GeneratedConfigInput): ConfigItem[] {
   const present = new Set<BlockKey>(program.blocks.map((block) => block.id));
   const items: ConfigItem[] = [];
+  const runtimeFacts = resolveRuntimeFacts(program.blocks);
+  const systemStore = runtimeFacts.system && Boolean(runtimeFacts.storeRuntime);
 
-  if (present.has('storage')) {
+  // Simple apps keep the legacy Neon/Postgres default; when a system store block
+  // exists its resolved runtime is the single source of truth (D1 → D1_DATABASE_ID,
+  // external PostgreSQL → DATABASE_URL), generated below from the block itself.
+  if (present.has('storage') && !systemStore) {
     items.push(
       item(
         'config-database',

@@ -830,3 +830,76 @@ test('live app preview runs the generated app and app tests are visible', async 
   await expect(page.locator('[data-testid="app-tests"]')).toContainText('2/2 passed', { timeout: 10_000 });
   await expect(page.locator('[data-testid="app-tests"]')).toContainText('Flow create_task works');
 });
+
+test('system blocks are the single source of truth for target, strategy and config', async ({ page }) => {
+  await resetStudio(page);
+  await page.evaluate(() => {
+    const snap = JSON.parse(localStorage.getItem('tessera:project:v1') || '{}');
+    snap.customBlocks = [
+      {
+        id: 'frontend',
+        kind: 'interface',
+        label: 'Frontend',
+        role: 'Web app',
+        audience: 'human',
+        channel: 'ui',
+        runtime: 'React',
+        hosting: 'Cloudflare Pages',
+        owns: ['UI'],
+        rules: [],
+        ports: [],
+      },
+      {
+        id: 'backend',
+        kind: 'processor',
+        label: 'Backend',
+        role: 'API',
+        runtime: 'Node.js',
+        hosting: 'Cloudflare Workers',
+        owns: ['logic'],
+        rules: [],
+        ports: [],
+      },
+      {
+        id: 'database',
+        kind: 'store',
+        label: 'Database',
+        role: 'Data',
+        runtime: 'SQLite',
+        hosting: 'Cloudflare D1',
+        owns: ['data'],
+        rules: [],
+        ports: [],
+      },
+    ];
+    snap.config = [
+      ...(snap.config || []),
+      {
+        id: 'config-database',
+        key: 'DATABASE_URL',
+        provider: 'Neon Postgres',
+        env: 'production',
+        note: 'stale generated key',
+        origin: 'generated',
+        edited: false,
+      },
+    ];
+    localStorage.setItem('tessera:project:v1', JSON.stringify(snap));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(500);
+
+  await openProject(page, 'Open in editor');
+  await expect(page.locator('.code-row', { hasText: '// target' }).first()).toContainText('workers · d1');
+  await closeProject(page);
+
+  await openProject(page, 'Config');
+  await expect(page.locator('.config-item', { hasText: 'D1_DATABASE_ID' })).toHaveCount(1);
+  await expect(page.locator('.config-item', { hasText: 'DATABASE_URL' })).toHaveCount(0);
+  await closeProject(page);
+
+  await openProject(page, 'Production plan');
+  await expect(page.locator('.project-modal')).toContainText('Single D1 database');
+  await expect(page.locator('.project-modal')).not.toContainText('Time-partitioned + read replica');
+  await closeProject(page);
+});

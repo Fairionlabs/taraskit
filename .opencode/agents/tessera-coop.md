@@ -60,4 +60,8 @@ Load the **Block Reference** skill before touching the project. Work through the
    `runtime`, `hosting`, `owns`, `rules`, `contracts`, optional `parent` decomposition
    and `appliesTo` modifiers, connect them with `connect_blocks` (REST / SQL / import /
    event) and record `add_constraint` rules. Keep the top-level system small and split a
-   complex block into children only when it needs it.
+   complex block into children only when it needs it. **System blocks are the single
+   source of truth** for runtime: the store block's resolved runtime/hosting drives the
+   compile target, strategy plan and config keys (SQLite · Cloudflare D1 →
+   `D1_DATABASE_ID`, external PostgreSQL → `DATABASE_URL`). If `compile`/config disagree
+   with the system blocks, fix the blocks/config (and run `validate`) instead of guessing.

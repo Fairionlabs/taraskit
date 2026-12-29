@@ -110,8 +110,12 @@ jobs…) is described by a small set of **system blocks** on top of the closure:
 
 Runtime/hosting are **recommended from the tuning bars** (`recommendedRuntime`) unless
 the developer sets them; changing runtime updates config keys and makes generated code
-**Code not aligned**. Connections carry the protocol; constraints state boundaries.
-The compiler emits system blocks, connections and constraints into `tessera.tsr`.
+**Code not aligned**. **System blocks are the single source of truth** once present: the
+compiler derives the `tessera.tsr` target, strategy/data plan and config keys from the
+resolved blocks (SQLite · Cloudflare D1 store → `D1_DATABASE_ID`, external PostgreSQL →
+`DATABASE_URL`; tuning heuristics only fill simple apps without system blocks). Connections
+carry the protocol; constraints state boundaries. The compiler emits system blocks,
+connections and constraints into `tessera.tsr`.
 
 AI Co-op command line (in the studio) creates these:
 

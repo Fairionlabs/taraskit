@@ -1,4 +1,5 @@
 import type { AppSpec, BlockConnection, BlockDef, CustomBlock } from '../types';
+import { resolveRuntimeFacts } from './strategy';
 
 export interface SystemSpec {
   blocks: CustomBlock[];
@@ -181,11 +182,15 @@ export function hasSystemView(program: { connections: BlockConnection[]; blocks:
  * connection endpoints exist, no self-links, and boundary constraints like
  * "Database access only through backend" are respected.
  */
-export function validateSystem(program: {
-  blocks: Pick<BlockDef, 'id' | 'kind'>[];
-  connections: BlockConnection[];
-  constraints: string[];
-}): string[] {
+export function validateSystem(
+  program: {
+    blocks: Pick<BlockDef, 'id' | 'kind' | 'name' | 'runtime' | 'hosting' | 'custom' | 'jobs' | 'appliesTo' | 'parent' | 'owns' | 'rules' | 'contracts'>[];
+    connections: BlockConnection[];
+    constraints: string[];
+    target?: string;
+  },
+  config?: { key?: string }[],
+): string[] {
   const errors: string[] = [];
   const byId = new Map(program.blocks.map((block) => [block.id, block]));
   const rootOf = (endpoint: string): string => endpoint.split('.')[0] ?? endpoint;
@@ -217,6 +222,32 @@ export function validateSystem(program: {
       }
     });
   });
+
+  // System blocks are the source of truth: catch stale config keys or a compile target
+  // that contradicts the resolved store runtime (e.g. D1 store + DATABASE_URL / postgres target).
+  const facts = resolveRuntimeFacts(program.blocks);
+  if (facts.system && facts.storeKind) {
+    const keys = new Set((config ?? []).map((entry) => String(entry?.key ?? '')));
+    const storeLabel = `${facts.storeRuntime ?? (facts.storeKind === 'd1' ? 'SQLite' : 'PostgreSQL')} · ${facts.storeHosting ?? (facts.storeKind === 'd1' ? 'Cloudflare D1' : 'External provider')}`;
+    const storeName = facts.storeId ?? 'database';
+    if (facts.storeKind === 'd1' && keys.has('DATABASE_URL')) {
+      errors.push(
+        `store block ${storeName} resolves to ${storeLabel}, but config still defines DATABASE_URL — use D1_DATABASE_ID instead`,
+      );
+    }
+    if (facts.storeKind === 'postgres' && keys.has('D1_DATABASE_ID')) {
+      errors.push(
+        `store block ${storeName} resolves to ${storeLabel}, but config still defines D1_DATABASE_ID — use DATABASE_URL instead`,
+      );
+    }
+    const target = (program.target ?? '').toLowerCase();
+    if (facts.storeKind === 'd1' && target.includes('postgres')) {
+      errors.push(`compile target “${program.target}” contradicts store block ${storeName} (${storeLabel})`);
+    }
+    if (facts.storeKind === 'postgres' && target.includes('d1')) {
+      errors.push(`compile target “${program.target}” contradicts store block ${storeName} (${storeLabel})`);
+    }
+  }
 
   return errors;
 }

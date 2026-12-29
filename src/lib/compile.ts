@@ -14,7 +14,16 @@ import type {
 } from '../types';
 import { computeClosure } from './closure';
 import { resolveModel } from './model';
-import { buildStrategy, cacheTtl, high, latencyTarget, maxed, recommendedRuntime, targetFor } from './strategy';
+import {
+  buildStrategy,
+  cacheTtl,
+  high,
+  latencyTarget,
+  maxed,
+  recommendedRuntime,
+  resolveRuntimeFacts,
+  targetForFacts,
+} from './strategy';
 
 /* ------------------------------------------------------------------ */
 /* Naming helpers                                                      */
@@ -860,7 +869,8 @@ export function compileProgram(
 
   const effectiveModel = resolveModel(model, spec);
   const modeledBlocks = blocks.map((block) => attachModel(block, effectiveModel));
-  const target = targetFor(sliders, optional);
+  const runtimeFacts = resolveRuntimeFacts(modeledBlocks, optional);
+  const target = targetForFacts(runtimeFacts, sliders, optional);
   const header: CodeLine[] = [
     { text: `// tessera.tsr · compiled ${clock(compiledAt)}` },
     { text: `// target  ${target}` },
@@ -896,7 +906,7 @@ export function compileProgram(
   lines.push({ text: '' }, { text: '}' });
 
   const code = lines.map((line) => line.text).join('\n');
-  const strategy = buildStrategy(spec, idea, sliders, optional, modeledBlocks.length);
+  const strategy = buildStrategy(spec, idea, sliders, optional, modeledBlocks.length, runtimeFacts);
 
   return {
     blocks: modeledBlocks,

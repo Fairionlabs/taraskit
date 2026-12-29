@@ -46,8 +46,12 @@ structure, comments and code-only work. Report conflicts instead of wiping work.
    R2 `ARCHIVE`, cron triggers from scheduled jobs, `vars` for config keys), a D1/SQLite
    schema, `<backend>/db.js` as the only module touching `env.DB`, and `<backend>/local-d1.js`
    (Node 22 `node:sqlite` D1-compatible shim) so `node --test` exercises the real Worker +
-   schema. If the contract explicitly names an external PostgreSQL provider, keep Postgres
-   DDL and wire `DATABASE_URL` instead. Simple form apps keep the static/local mode.
+   schema. **System blocks are the single source of truth**: the store block's resolved
+   runtime/hosting decides storage and config — SQLite · Cloudflare D1 → D1 schema +
+   `local-d1.js` + `D1_DATABASE_ID`; only when the store block explicitly resolves to
+   PostgreSQL / External provider use Postgres DDL + `DATABASE_URL`. `compile` target,
+   strategy and config follow the same resolved system blocks. Simple form apps keep the
+   static/local mode.
    **Tests:** write `app/tests/*.test.mjs` (`node:test` + `node:assert/strict`, runnable
    with `node --test`) covering contract invariants, health, entity CRUD (including tenant
    isolation), flows, role gates and job triggers; map each test block's line range to its

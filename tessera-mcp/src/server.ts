@@ -646,7 +646,7 @@ server.registerTool(
       const parsed = checkProject(readRaw());
       if (!parsed.success) return ok({ ok: false, issues: parsed.error.issues });
       const program = compile(parsed.data);
-      const systemIssues = validateSystem(program);
+      const systemIssues = validateSystem(program, parsed.data.config);
       if (systemIssues.length) return ok({ ok: false, schemaVersion: parsed.data.schemaVersion, issues: systemIssues });
       return ok({ ok: true, schemaVersion: parsed.data.schemaVersion });
     } catch (error) {

@@ -1854,11 +1854,31 @@ export default function App() {
       const nextDesignId = keepLocalSelection
         ? designId
         : sameName?.id ?? normalizeDesignId(contract.design?.designId ?? designId, pool);
-      const nextConfig = contract.config ?? config;
       const nextTests = contract.tests?.cases ?? tests;
       const nextRunMode = contract.tests?.runMode ?? testRunMode;
       const nextAttachments = contract.context?.attachments ?? attachments;
       const nextLinks = contract.context?.links ?? links;
+
+      // Reconcile generated config with the resolved system blocks so stale keys
+      // (e.g. DATABASE_URL next to a D1 store) never survive a contract sync.
+      const nextProgramForConfig = compileProgram(
+        nextSpec,
+        nextIdea,
+        nextSliders,
+        nextEnabled,
+        nextRemoved,
+        revision + 1,
+        Date.now(),
+        nextCustom,
+        nextOverrides,
+        nextConnections,
+        nextConstraints,
+        nextModel,
+      );
+      const nextConfig = mergeGeneratedConfig(
+        contract.config ?? config,
+        buildGeneratedConfig({ spec: nextSpec, program: nextProgramForConfig, sliders: nextSliders }),
+      );
 
       setIdea(nextIdea);
       setProblem(nextProblem);
@@ -2674,7 +2694,7 @@ export default function App() {
           }
           case 'validate': {
             await thinkCoop(['validating block graph against schema…']);
-            const errors = validateProject(program, customBlocks);
+            const errors = validateProject(program, customBlocks, config);
             if (errors.length) errors.forEach((error) => pushCoop('error', error));
             else pushCoop('success', `Schema valid · ${program.blocks.length} blocks`);
             break;

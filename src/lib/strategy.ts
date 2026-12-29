@@ -61,6 +61,115 @@ export function targetFor(sliders: Sliders, optional: OptionalMap): string {
   return [compute, data, ...extras].join(' · ');
 }
 
+/** Runtime facts resolved from system blocks — the single source of truth for target/strategy/config. */
+export interface ResolvedRuntime {
+  system: boolean;
+  storeRuntime?: string;
+  storeHosting?: string;
+  storeKind?: 'd1' | 'postgres' | 'other';
+  storeId?: string;
+  processorRuntime?: string;
+  processorHosting?: string;
+  interfaceRuntime?: string;
+  interfaceHosting?: string;
+  queue: boolean;
+  cache: boolean;
+  jobs: boolean;
+  telemetry: boolean;
+  auth: boolean;
+  modifiers: string[];
+}
+
+export function resolveRuntimeFacts(
+  blocks: Array<{
+    id?: string;
+    kind: BlockKind;
+    name?: string;
+    runtime?: string;
+    hosting?: string;
+    custom?: boolean;
+    jobs?: unknown[];
+    appliesTo?: string[];
+    parent?: string;
+    owns?: string[];
+    rules?: string[];
+    contracts?: unknown[];
+  }>,
+  optional?: OptionalMap,
+): ResolvedRuntime {
+  const custom = blocks.filter((block) => block.custom);
+  const systemBlocks = custom.filter(
+    (block) =>
+      block.kind === 'interface' ||
+      block.kind === 'processor' ||
+      block.kind === 'store' ||
+      block.kind === 'dependency' ||
+      Boolean(block.owns?.length || block.rules?.length || block.appliesTo?.length || block.parent || block.contracts?.length),
+  );
+  const system = systemBlocks.length > 0;
+  const store = custom.find((block) => block.kind === 'store' && Boolean(block.runtime || block.hosting));
+  const processor =
+    custom.find((block) => block.kind === 'processor' && !block.parent) ?? custom.find((block) => block.kind === 'processor');
+  const iface = custom.find((block) => block.kind === 'interface');
+  const storeText = `${store?.runtime ?? ''} ${store?.hosting ?? ''}`.toLowerCase();
+  const storeKind = store
+    ? storeText.includes('d1') || storeText.includes('sqlite')
+      ? 'd1'
+      : storeText.includes('postgres') || storeText.includes('external')
+        ? 'postgres'
+        : 'other'
+    : undefined;
+  const hasModifier = (pattern: RegExp) =>
+    blocks.some((block) => block.kind === 'modifier' && pattern.test(`${block.id ?? ''} ${block.name ?? ''}`));
+  const jobs = blocks.some((block) => Array.isArray(block.jobs) && block.jobs.length > 0);
+  const queue =
+    Boolean(optional?.queue) || hasModifier(/queue/i) || /queue/i.test(processor?.hosting ?? '') || jobs;
+  const cache = Boolean(optional?.cache) || hasModifier(/cache/i);
+  const telemetry = Boolean(optional?.telemetry) || hasModifier(/telemetry|observ/i);
+  const auth = Boolean(optional?.auth) || hasModifier(/auth/i);
+  const modifiers = blocks
+    .filter((block) => block.kind === 'modifier' && block.custom)
+    .map((block) => String(block.id ?? block.name ?? 'modifier'));
+  return {
+    system,
+    storeRuntime: store?.runtime,
+    storeHosting: store?.hosting,
+    storeKind,
+    storeId: store?.id,
+    processorRuntime: processor?.runtime,
+    processorHosting: processor?.hosting,
+    interfaceRuntime: iface?.runtime,
+    interfaceHosting: iface?.hosting,
+    queue,
+    cache,
+    jobs,
+    telemetry,
+    auth,
+    modifiers,
+  };
+}
+
+/** Target string derived from resolved system blocks (legacy tuning heuristic only for simple apps). */
+export function targetForFacts(facts: ResolvedRuntime, sliders: Sliders, optional: OptionalMap): string {
+  const legacy = targetFor(sliders, optional);
+  if (!facts.system) return legacy;
+  const legacyParts = legacy.split(' · ');
+  const procHost = (facts.processorHosting ?? '').toLowerCase();
+  let compute = 'workers';
+  if (procHost.includes('container')) compute = 'containers';
+  else if (!facts.processorRuntime && facts.interfaceRuntime && /static|html/i.test(facts.interfaceRuntime)) compute = 'static';
+  let data = legacyParts[1] ?? 'postgres';
+  if (facts.storeKind === 'd1') data = 'd1';
+  else if (facts.storeKind === 'postgres') data = 'postgres';
+  else if (facts.storeKind === 'other') data = 'custom-store';
+  const extras: string[] = [];
+  if (facts.cache) extras.push('kv');
+  if (facts.queue) extras.push('queues');
+  if (procHost.includes('durable')) extras.push('durable-objects');
+  if (facts.telemetry) extras.push('otel');
+  return [compute, data, ...extras].join(' · ');
+}
+
 /**
  * Recommended runtime + hosting for a system block, derived from the Tuning bench
  * bars and enabled modifiers. Developer-specified runtimes always win; this is the
@@ -153,6 +262,7 @@ export function buildStrategy(
   sliders: Sliders,
   optional: OptionalMap,
   blockCount: number,
+  facts?: ResolvedRuntime,
 ): Strategy {
   const has = (key: BlockKey): boolean => Boolean(optional[key]);
   const perf = sliders.performance;
@@ -567,6 +677,143 @@ export function buildStrategy(
     nextBody = 'Load-test the worker pool at 5× traffic, then add the read replica when reads pass 70% of queries.';
   }
 
+  const defaultRollout: Strategy['rollout'] = [
+    {
+      phase: 'Now',
+      title: 'Preview & invite',
+      body: `Ship to the preview URL, seed the store with real ${spec.itemsLabel.toLowerCase()}, and invite 20 people from the waitlist.`,
+    },
+    {
+      phase: 'Week 1',
+      title: 'Watch four numbers',
+      body: `Alert if p95 passes ${latencyMs} ms, errors pass 1%, or ${spec.storage.label} stalls for an hour.`,
+    },
+    { phase: 'Week 2–4', title: nextTitle, body: nextBody },
+  ];
+
+  if (facts?.system) {
+    const computeLabel = [facts.processorRuntime, facts.processorHosting].filter(Boolean).join(' · ') || computeChoice;
+    const storeLabel =
+      facts.storeKind === 'd1'
+        ? 'SQLite (D1)'
+        : facts.storeKind === 'postgres'
+          ? `PostgreSQL${facts.storeHosting ? ` · ${facts.storeHosting}` : ''}`
+          : facts.storeRuntime || facts.storeHosting
+            ? [facts.storeRuntime, facts.storeHosting].filter(Boolean).join(' · ')
+            : dataChoice;
+    const interfaceLabel = [facts.interfaceRuntime, facts.interfaceHosting].filter(Boolean).join(' · ');
+    const systemName =
+      facts.storeKind === 'd1'
+        ? 'Cloudflare Workers + D1'
+        : facts.storeKind === 'postgres'
+          ? 'Cloudflare Workers + PostgreSQL'
+          : 'System blocks';
+    const systemSummary = `Built from your brief, ${spec.title} runs from the contract's system blocks: ${interfaceLabel || 'frontend'} → ${computeLabel || 'backend'} → ${storeLabel}${facts.queue ? ' + queue' : ''}.`;
+    const systemArchitecture: StrategyDecision = {
+      key: 'architecture',
+      label: 'Architecture',
+      value: computeLabel || 'Backend service',
+      detail: `Resolved from the system blocks: ${[
+        interfaceLabel ? `frontend ${interfaceLabel}` : null,
+        computeLabel ? `backend ${computeLabel}` : null,
+        `store ${storeLabel}`,
+        facts.modifiers.length ? `modifiers ${facts.modifiers.join(', ')}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')}.`,
+      reason:
+        'System blocks are the single source of truth — developer runtimes and tuning recommendations resolve here, ahead of the tuning-bar heuristics.',
+    };
+    const systemData: StrategyDecision =
+      facts.storeKind === 'd1'
+        ? {
+            key: 'data',
+            label: 'Data & scaling',
+            value: 'Single D1 database, no sharding',
+            detail: `One SQLite (D1) database owned by the ${facts.storeId ?? 'database'} block; ${spec.storage.collection} records live in D1 with no Postgres partitioning or sharding.`,
+            reason: 'The store block resolves to SQLite · Cloudflare D1 — storage plans follow the block runtime, not tuning heuristics.',
+          }
+        : facts.storeKind === 'postgres'
+          ? {
+              key: 'data',
+              label: 'Data & scaling',
+              value: 'External PostgreSQL',
+              detail: `PostgreSQL (${facts.storeHosting ?? 'External provider'}) owned by the ${facts.storeId ?? 'database'} block; schema and connection string are wired through config.`,
+              reason: 'The store block explicitly resolves to PostgreSQL — storage plans follow the block runtime.',
+            }
+          : {
+              key: 'data',
+              label: 'Data & scaling',
+              value: storeLabel,
+              detail: `Store from the ${facts.storeId ?? 'store'} block: ${storeLabel}.`,
+              reason: 'The store block is the source of truth for storage.',
+            };
+    const systemDecisions: StrategyDecision[] = [systemArchitecture, systemData, telemetryPlan];
+    const systemStack: Strategy['stack'] = stack.map((row) => {
+      if (row.layer === 'Compute') return { layer: 'Compute', choice: computeLabel, why: 'Resolved from the backend block runtime/hosting.' };
+      if (row.layer === 'Architecture') return { layer: 'Architecture', choice: systemArchitecture.value, why: systemArchitecture.reason };
+      if (row.layer === 'Data') return { layer: 'Data', choice: storeLabel, why: 'Resolved from the store block runtime/hosting.' };
+      if (row.layer === 'Partitioning') return { layer: 'Partitioning', choice: systemData.value, why: systemData.detail };
+      if (row.layer === 'Cache')
+        return { layer: 'Cache', choice: facts.cache ? `Workers KV · ${cacheTtl(sliders)} TTL` : cacheChoice, why: cacheWhy };
+      if (row.layer === 'Messaging')
+        return {
+          layer: 'Messaging',
+          choice: facts.queue ? 'Cloudflare Queues · jobs + retries' : messagingChoice,
+          why: messagingWhy,
+        };
+      return row;
+    });
+    const systemTopology: Strategy['topology'] = [];
+    if (interfaceLabel) systemTopology.push({ label: 'Frontend', sub: interfaceLabel });
+    systemTopology.push({ label: 'Backend', sub: computeLabel, accent: true });
+    if (facts.cache) systemTopology.push({ label: 'Cache', sub: 'KV' });
+    if (facts.queue) systemTopology.push({ label: 'Queue', sub: 'jobs + retries' });
+    systemTopology.push({ label: 'Data', sub: storeLabel });
+    systemTopology.push({ label: 'Outbound', sub: outboundShort });
+    const filterStoreClaims = (line: string) =>
+      !(facts.storeKind === 'd1' && /partition|shard|postgres/i.test(line));
+    const systemOptimizations = optimizations.filter(filterStoreClaims);
+    if (!systemOptimizations.length) {
+      systemOptimizations.push('System blocks are the single source of truth for runtime, storage and config.');
+    }
+    const systemTradeoffs = tradeoffs.filter(filterStoreClaims);
+    if (!systemTradeoffs.length) {
+      systemTradeoffs.push('A single region and one managed database keep operations simple; revisit when traffic grows.');
+    }
+    const systemRollout: Strategy['rollout'] = [
+      defaultRollout[0],
+      defaultRollout[1],
+      {
+        phase: 'Week 2–4',
+        title: facts.storeKind === 'd1' ? 'Watch D1 size' : 'Review the store plan',
+        body:
+          facts.storeKind === 'd1'
+            ? 'Review D1 read/write volume and archive cold rows to R2 when the database grows.'
+            : 'Review the store connection pool and schema migrations with real traffic.',
+      },
+    ];
+    return {
+      name: systemName,
+      summary: systemSummary,
+      fit: trimFit(idea),
+      target: targetForFacts(facts, sliders, optional),
+      slos: {
+        latency: `${latencyMs} ms`,
+        availability: `${availability}%`,
+        throughput: `${throughput.toLocaleString('en-US')} req/s`,
+        recovery,
+      },
+      cost: costRange,
+      decisions: systemDecisions,
+      topology: systemTopology,
+      stack: systemStack,
+      optimizations: systemOptimizations,
+      tradeoffs: systemTradeoffs,
+      rollout: systemRollout,
+    };
+  }
+
   return {
     name,
     summary,
@@ -584,18 +831,6 @@ export function buildStrategy(
     stack,
     optimizations,
     tradeoffs,
-    rollout: [
-      {
-        phase: 'Now',
-        title: 'Preview & invite',
-        body: `Ship to the preview URL, seed the store with real ${spec.itemsLabel.toLowerCase()}, and invite 20 people from the waitlist.`,
-      },
-      {
-        phase: 'Week 1',
-        title: 'Watch four numbers',
-        body: `Alert if p95 passes ${latencyMs} ms, errors pass 1%, or ${spec.storage.label} stalls for an hour.`,
-      },
-      { phase: 'Week 2–4', title: nextTitle, body: nextBody },
-    ],
+    rollout: defaultRollout,
   };
 }

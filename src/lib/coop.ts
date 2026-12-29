@@ -379,7 +379,11 @@ export function describeBlocks(program: CompiledProgram): string[] {
   });
 }
 
-export function validateProject(program: CompiledProgram, customBlocks: CustomBlock[]): string[] {
+export function validateProject(
+  program: CompiledProgram,
+  customBlocks: CustomBlock[],
+  config?: { key?: string }[],
+): string[] {
   const errors: string[] = [];
   const ids = new Set<string>();
   program.blocks.forEach((block) => {
@@ -402,7 +406,7 @@ export function validateProject(program: CompiledProgram, customBlocks: CustomBl
     if (!custom.id.trim()) errors.push('custom block has no id');
     if (!custom.label.trim()) errors.push(`${custom.id}: missing label`);
   });
-  errors.push(...validateSystem(program));
+  errors.push(...validateSystem(program, config));
   errors.push(...validateModel(program.model));
   return errors;
 }

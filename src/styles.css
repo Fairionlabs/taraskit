@@ -13660,8 +13660,9 @@ body.has-overlay {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 10px;
+  min-height: 28px;
+  height: auto;
+  padding: 6px 12px;
   border-radius: 8px;
   border: 1px solid rgba(0, 0, 0, 0.12);
   background: transparent;
@@ -13669,8 +13670,19 @@ body.has-overlay {
   font: inherit;
   font-size: 10px;
   font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* Job runner buttons in the Jobs card wrap long labels inside the side panel. */
+.model-preview .mp-card .mp-btn {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 8px 12px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .model-preview .mp-btn--primary {
