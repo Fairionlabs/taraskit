@@ -25,6 +25,9 @@ Read `docs/index.md` first (it routes to everything), then `docs/project-log.md`
   (works from `file://`; `tsc --noEmit` runs first — there is no separate
   typecheck or lint script)
 - Serve build: `npm run preview` → http://localhost:4173
+- Node tests: `npm test` → `node --test tests/*.test.mjs` — contract invariants, compiler
+  engines, App Model, Studio 3001 UI contract, MCP tools, orchestrator workspace sync,
+  codegen + runner, CLI (zero dependencies; spawns the real orchestrator in scripted mode)
 - E2E: `npm run test:e2e` — needs system Chrome at `/usr/bin/google-chrome`;
   auto-starts the dev server on :5173 but **reuses one already running** (stale
   server = stale code under test; restart it after library-level changes)

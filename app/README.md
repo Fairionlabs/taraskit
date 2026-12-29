@@ -4,7 +4,7 @@
 
 # TarasKit
 
-### Build complex apps with AI. Stay in control.
+### Own the blueprint. Let AI move fast inside it.
 
 **TarasKit** is an open-source, developer-first programming flow for building complex apps with AI — without giving up control.
 
@@ -130,9 +130,14 @@ designs/                logo + Studio 3001 design study
 ## 🧪 Tests & build
 
 ```bash
+npm test           # node --test tests/*.test.mjs (contract, compiler, model, UI, MCP, orchestrator, CLI)
 npm run build      # tsc --noEmit + bundle + inline dist/index.html
 npm run test:e2e   # Playwright (reuses dev server :5173, system Chrome, blocks orchestrator)
 ```
+
+**Share a generated app:** Preview → **Share** deploys the generated app to Cloudflare Workers
+(`wrangler deploy --name taraskit-<slug>-<id>`) — install wrangler and sign in first, or set
+`TARASKIT_WRANGLER_BIN`.
 
 ---
 

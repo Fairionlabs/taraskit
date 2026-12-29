@@ -386,7 +386,7 @@ const wait = (ms: number) => new Promise<void>((resolvePromise) => setTimeout(re
 function ensureWorkspace(session: ProjectSession) {
   const dir = session.workspaceDir;
   migrateLegacyWorkspaceDir(dir);
-  mkdirSync(join(dir, '.taraskit'), { recursive: true });
+  mkdirSync(join(dir, '.taraskit'), { recursive: true }); mkdirSync(join(dir, 'app'), { recursive: true });
   const link = join(dir, '.opencode');
   if (!existsSync(link)) {
     try {

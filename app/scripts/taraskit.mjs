@@ -87,7 +87,7 @@ async function requireOrchestrator() {
     if (!health?.ok) throw new Error('not ok');
   } catch {
     console.error(`TarasKit orchestrator is not reachable at ${BASE}.`);
-    console.error('Start it in another terminal:  cd /home/rasha/tessera/orchestrator && npm run dev');
+    console.error('Start it in another terminal:  cd orchestrator && npm run dev');
     process.exit(1);
   }
 }
