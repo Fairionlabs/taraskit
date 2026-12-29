@@ -30,7 +30,7 @@ const SECTIONS: GuideSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Tessera is a programming flow for engineers who want AI speed without losing control. You design the blueprint: blocks, system boundaries, model, constraints, design, tests and tuning. AI works inside it. The compiler turns the blueprint into a plan, /code updates the real app in place, and every change stays visible, aligned, testable and reversible.',
+        text: 'Tessera is a programming flow for developers who want AI speed without losing control — senior engineers protecting architecture, and juniors learning system design by building it. You design the blueprint: blocks, system boundaries, model, constraints, design, tests and tuning. It stays visible and editable, so you can change one piece and see what it affects. AI works inside it; the compiler turns it into a plan; /code updates the real app in place.',
       },
       {
         kind: 'steps',
@@ -44,7 +44,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        text: 'Not another prompt-to-app generator. The brief is only the seed. You keep architecture, constraints, review and decisions — AI gives you speed.',
+        text: 'Not another prompt-to-app generator. The brief is only the seed. Start simple, ask AI to explain or propose, and grow into the system design yourself. You keep architecture, constraints, review and decisions — AI gives you speed.',
       },
       {
         kind: 'code',

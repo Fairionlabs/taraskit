@@ -3,11 +3,13 @@
 One place to understand **Tessera Studio**: a developer-first programming flow for building
 complex apps with AI without giving up control.
 
-**What Tessera is:** a control plane for senior engineers and developers. You author and
-steer the blueprint — blocks, system boundaries, App Model, constraints, design direction,
-tests, config and tuning. AI moves fast inside that blueprint. The compiler turns it into a
-plan; `/code` updates the real app in place; every change stays visible, aligned, testable,
-reversible and yours.
+**What Tessera is:** a control plane for developers — senior engineers who want to protect
+architecture and move faster, and juniors who want to learn system design by building it.
+You author and steer the blueprint — blocks, system boundaries, App Model, constraints,
+design direction, tests, config and tuning. The blueprint makes architecture visible:
+change one piece and see what it affects. AI moves fast inside that blueprint, can explain
+or propose next steps, and the compiler turns it into a plan; `/code` updates the real app
+in place; every change stays visible, aligned, testable, reversible and yours.
 
 **What Tessera is not:** another prompt-to-app generator. A brief is just the seed that
 starts a blueprint. The point is the flow: **engineer-owned architecture + AI speed +
@@ -66,7 +68,7 @@ cd /home/rasha/tessera && npm run dev
    - Offline: the scripted engine compiles blocks, preview, designs and docs immediately.
    - With orchestrator + OpenCode: Studio shows a working skeleton while the `tessera-coop`
      agent proposes the AppSpec, blocks, model, design directions and tests via MCP.
-4. **Shape it like an engineer**: inspect/edit blocks, add system connections and constraints,
+4. **Shape it like an engineer** (start small, grow as you learn): inspect/edit blocks, add system connections and constraints,
    adjust the App Model, tuning bars, tests and design direction in Studio or through AI Co-op
    (or your own MCP agent). You own the blueprint; AI edits go through validated tools.
 5. Run `/code` in AI Co-op. The builder updates the whole app in `app/` in place.

@@ -2,11 +2,13 @@
 
 **A developer-first programming flow for building complex apps with AI — without giving up control.**
 
-Tessera is for senior engineers and developers who want AI leverage **and** to stay the architect. You shape the blueprint: blocks, system boundaries, data model, constraints, design direction, tests and tuning. AI does the heavy lifting inside that blueprint at speed. A deterministic compiler turns it into a plan, the builder updates the real app in place, and every change stays visible, aligned, testable and reversible.
+Tessera is for developers who want AI leverage **and** to stay the architect. You shape the blueprint: blocks, system boundaries, data model, constraints, design direction, tests and tuning. AI does the heavy lifting inside that blueprint at speed. A deterministic compiler turns it into a plan, the builder updates the real app in place, and every change stays visible, aligned, testable and reversible.
+
+It works for **senior engineers** who want to protect architecture and move faster — and for **juniors** who want to learn system design by doing it. The blueprint makes architecture visible and editable: you can see the blocks, connections, roles, data model and trade-offs, change one thing, and watch what it affects. Start simple, ask AI to explain or propose, and grow into designing the system yourself.
 
 You keep your skills sharp because you are still designing systems, making trade-offs, reviewing diffs, writing tests and owning decisions — not prompting a black box and hoping.
 
-**Tessera is not another prompt-to-app generator.** The brief is only the seed that starts a blueprint. The product is the flow: engineer-authored architecture + AI speed + a compiler that disposes.
+**Tessera is not another prompt-to-app generator.** The brief is only the seed that starts a blueprint. The product is the flow: developer-authored architecture + AI speed + a compiler that disposes.
 
 **New here?** Read the [Studio guide](docs/studio-guide.md) for a quick start, a tour of every component, and what happens behind the scenes. In Studio, press `G` or click the book icon for the in-app guide.
 
@@ -16,15 +18,15 @@ Everything runs locally and works offline by default. With no orchestrator runni
 
 | You want… | Tessera gives you… |
 |---|---|
-| **Stay in control** | An explicit blueprint you own: blocks, system connections, constraints, App Model, design, tests, config and tuning. AI edits it only through validated tools. |
+| **Stay in control — and learn as you go** | An explicit blueprint you own: blocks, system connections, constraints, App Model, design, tests, config and tuning. It makes system design visible, so juniors can learn by changing one piece and seeing the effect, and seniors keep full control. AI edits it only through validated tools. |
 | **Move at AI speed** | `/code` updates the whole generated app in place, focused on what changed — never from scratch, never per block. |
 | **Build complex apps comfortably** | System blocks, D1/Postgres targets, roles, flows, jobs, tenant boundaries, app tests, live runner, health strip and deploy — all visible in one flow. |
-| **Keep your skills sharp** | You design architecture, steer trade-offs, review diffs and tests, and keep real code ownership instead of accepting a black-box output. |
+| **Keep your skills sharp** | You design architecture, steer trade-offs, review diffs and tests, and keep real code ownership. Ask AI to explain a block or connection, or propose the next step — then decide yourself. |
 | **Use the AI you prefer** | Built-in AI Co-op or any MCP-capable coding agent side by side (OpenCode, etc.) on the same workspace contract. |
 
 ## The flow
 
-1. **Seed** — start from a brief (idea, problem, audience, optional design references). It seeds the blueprint; it does not replace your judgement.
+1. **Seed** — start from a brief (idea, problem, audience, optional design references). It seeds the blueprint; it does not replace your judgement. Simple apps can stay simple; complex apps reveal their structure as you go.
 2. **Shape** — edit the program graph, system connections, constraints, App Model, tuning bars, design direction, tests and config in Studio, or direct an agent in AI Co-op / through MCP.
 3. **Compile** — the deterministic compiler turns the blueprint into the graph, strategy, config, preview and test intent. AI proposes; the compiler disposes.
 4. **Align** — `/code` updates `app/` in place. When the blueprint moves on, Studio shows **Code not aligned** and exactly what changed and which blocks are impacted.

@@ -1,7 +1,8 @@
 # Tessera format
 
-Tessera is a developer-first programming flow: the engineer owns the blueprint, AI works
-inside it under validation, and the compiler turns it into a plan. This spec defines the
+Tessera is a developer-first programming flow: the developer owns the blueprint (whether a
+senior protecting architecture or a junior learning system design), AI works inside it under
+validation, and the compiler turns it into a plan. This spec defines the
 **open format** that makes that flow portable — not a prompt-to-app pipeline.
 
 The open format is the **workspace**: one folder per app that any client (Studio, CLI, MCP
