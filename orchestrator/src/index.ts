@@ -881,7 +881,7 @@ function readBlockMap(session: ProjectSession): Record<string, CodeBlockLocation
         const symbol = typeof (entry as any).symbol === 'string' ? (entry as any).symbol.slice(0, 80) : undefined;
         locations.push({ file, start, end, ...(symbol ? { symbol } : {}) });
       }
-      if (locations.length) map[blockId] = locations.slice(0, 12);
+      if (locations.length) map[blockId] = locations.slice(0, 200);
     }
     return Object.keys(map).length ? map : undefined;
   } catch {
