@@ -1,7 +1,12 @@
 # Tessera format
 
+Tessera is a developer-first programming flow: the engineer owns the blueprint, AI works
+inside it under validation, and the compiler turns it into a plan. This spec defines the
+**open format** that makes that flow portable — not a prompt-to-app pipeline.
+
 The open format is the **workspace**: one folder per app that any client (Studio, CLI, MCP
-agent, or your own tool) can read and write.
+agent, or your own tool) can read and write. A brief is only the seed in
+`.tessera/project.json`; the blueprint is the shared contract between you and any agent.
 
 ```
 <workspace>/

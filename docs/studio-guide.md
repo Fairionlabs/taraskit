@@ -1,7 +1,18 @@
 # Tessera Studio — Guide
 
-One place to understand **Tessera Studio**: how to start it, what each part does, and what
-happens behind the scenes from a short brief to a running, tested, deployable app.
+One place to understand **Tessera Studio**: a developer-first programming flow for building
+complex apps with AI without giving up control.
+
+**What Tessera is:** a control plane for senior engineers and developers. You author and
+steer the blueprint — blocks, system boundaries, App Model, constraints, design direction,
+tests, config and tuning. AI moves fast inside that blueprint. The compiler turns it into a
+plan; `/code` updates the real app in place; every change stays visible, aligned, testable,
+reversible and yours.
+
+**What Tessera is not:** another prompt-to-app generator. A brief is just the seed that
+starts a blueprint. The point is the flow: **engineer-owned architecture + AI speed +
+compiler discipline**. Use the built-in AI Co-op or bring your own MCP agent — the
+blueprint is the shared contract.
 
 ---
 
@@ -44,21 +55,24 @@ cd /home/rasha/tessera && npm run dev
 - Force offline mode: `TESSERA_OPENCODE=off npm run dev` inside `orchestrator/`.
 - Studio automatically falls back to its scripted engine if the orchestrator is not running.
 
-### Make your first app
+### Your first blueprint → app
 1. Open Studio → click the project switch (top-left) → **New project**.
-2. Fill the **Project Brief**:
+2. **Seed** the **Project Brief** (the starting point, not the product):
    - **App name** (optional — leave blank to use the generated project ID)
    - **What should it do?** / **What problem does it solve?** / **Who is it for?**
    - **Directions** slider (0 = compile straight from the brief)
    - Optional context files, inspiration links and UI reference images
-3. Click **Commit brief**.
+3. Click **Commit brief** to create the first blueprint.
    - Offline: the scripted engine compiles blocks, preview, designs and docs immediately.
    - With orchestrator + OpenCode: Studio shows a working skeleton while the `tessera-coop`
-     agent builds the real blueprint, design directions and project-specific tests via MCP.
-4. In **AI Co-op** (bottom prompt bar) run `/code` to generate the whole app into `app/`.
-5. Open **Preview → Live app → Start app** to run the generated Worker + D1 + frontend.
-6. Open **Tests → App tests → Run** to execute the generated `app/tests/*.test.mjs`.
-7. In **Preview → Live app → Share**, deploy to Cloudflare Workers (needs wrangler login).
+     agent proposes the AppSpec, blocks, model, design directions and tests via MCP.
+4. **Shape it like an engineer**: inspect/edit blocks, add system connections and constraints,
+   adjust the App Model, tuning bars, tests and design direction in Studio or through AI Co-op
+   (or your own MCP agent). You own the blueprint; AI edits go through validated tools.
+5. Run `/code` in AI Co-op. The builder updates the whole app in `app/` in place.
+6. Open **Preview → Live app → Start app** to run the generated Worker + D1 + frontend.
+7. Open **Tests → App tests → Run** to execute the generated `app/tests/*.test.mjs`.
+8. In **Preview → Live app → Share**, deploy to Cloudflare Workers (needs wrangler login).
 
 ### Create a project from the terminal
 ```bash
@@ -79,10 +93,13 @@ workspace paths in `~/.tessera/workspaces.json`; Studio discovers them automatic
 
 ## Part 1 — The mental model
 
+Tessera is a **programming flow**, not an app generator. You own the blueprint; AI works
+inside it; the compiler keeps everyone honest.
+
 Tessera has one source of truth: the **contract** (also called the **blueprint**).
 
 ```
-Brief + developer edits + AI work
+Brief seed + developer edits + AI proposals
               │
               ▼
      Contract  (.tessera/project.json)   ← the blueprint
@@ -106,8 +123,9 @@ Brief + developer edits + AI work
 
 Three rules explain most of the system:
 
-1. **LLM proposes, compiler disposes.** Agents edit the contract through validated MCP tools;
-   the deterministic compiler turns it into blocks, strategy, design, tests and blueprint code.
+1. **You own the blueprint; LLM proposes, compiler disposes.** Agents edit the contract through
+   validated MCP tools; you shape it in Studio or via Co-op/MCP; the deterministic compiler
+   turns it into blocks, strategy, design, tests and blueprint code.
 2. **One whole-project scaffold, never per block.** `/code` updates `app/` in place, preserves
    unrelated work, and only edits what changed. `app/code-map.json` maps blocks to files/lines
    as metadata only.
@@ -130,13 +148,13 @@ to the local orchestrator (and falls back to the scripted engine).
 | **Canvas** (`ProgramCanvas.tsx`, `SystemGraph.tsx`) | Compiled program graph: closure blocks, modifiers, system blocks/connections/constraints, test nodes. Click a block → floating **Inspector**. |
 | **Inspector** (`Inspector.tsx`) | Block details, typed ports, runtime/hosting overrides, model sections, generated blueprint snippet, **View code** / **View in blueprint**. |
 | **Tuning bench** (`TuningBench.tsx`) | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Changing bars retunes blocks, code, strategy, config and tests. |
-| **AI Co-op** (`CoopTerminal.tsx`) | Bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. Tessera commands run locally; OpenCode commands go through the orchestrator. |
+| **AI Co-op** (`CoopTerminal.tsx`) | Developer authoring surface: bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. Tessera commands run locally; OpenCode commands go through the orchestrator. |
 | **Right deck** (`Stage.tsx`) | Tool rail toggles the deck for every tool: Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config. |
 | **Preview** | **Blueprint preview** (deterministic in-browser preview of the contract/model) and **Live app** (iframe of the real generated app). Shows app health strip and deploy/share controls. |
 | **Designs** (`Designs.tsx`, `PrototypeApp.tsx`) | Four distinct directions with palettes/layouts and project-specific clickable prototypes. Selection is explicit. |
 | **Project editor** (`CodeView.tsx`) | Blueprint (`tessera.tsr`) and **App code** file browser, status banner, misalignment details (changed lines, areas, impacted block chips), block highlight ranges. |
 | **Tests** (`TestDesigner.tsx`) | Test cases (intent), pipeline mode, **App tests** card (real `app/tests/*.test.mjs` results). |
-| **Project Brief** (`ProjectBrief.tsx`) | Optional app name + brief fields + direction count + context + UI design references. Locked after first commit. |
+| **Project Brief** (`ProjectBrief.tsx`) | Seed for the blueprint: optional app name + brief fields + direction count + context + UI design references. Locked after first commit; later steering goes through blocks, Co-op/MCP and tuning. |
 | **Docs / History / Production plan / Config** | AI docs, git-style snapshot history + restore, strategy/runbook, env config keys. |
 
 Layout: Studio 3001 shell — compact top bar, quiet canvas, floating inspector, right deck.
@@ -310,12 +328,12 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
 
 ## Part 3 — What happens in the background
 
-### 3.1 New project → brief commit
+### 3.1 New project → brief seed → blueprint
 1. **New project** creates a blank snapshot (`spec.title` empty, empty tests, `setupStatus:
    none`) and opens **Project Brief**. No placeholder graph/UI/tests are shown.
-2. User optionally enters **App name** (becomes `brief.name` + `app.title`; otherwise the
-   generated project ID is used) and fills the brief.
-3. **Commit brief**:
+2. The brief is the **seed** (idea, problem, audience, optional app name, context and design
+   references). App name becomes `brief.name` + `app.title`; otherwise the project ID is used.
+3. **Commit brief** starts the blueprint:
    - **Offline / scripted orchestrator**: runs `runResearch`, compiles the first option,
      infers system blocks for complex briefs (`inferSystem`), sets `setupStatus: working`
      briefly (blurred skeleton), then reveals the real graph/UI with **empty tests**.
@@ -328,6 +346,9 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
      working skeleton and applies the workspace contract when done (or shows error + Retry).
 4. Studio saves the project snapshot + registry entry; the workspace git repo gets its
    initial commit on first contract write.
+5. From here **you are in control**: change blocks, system connections/constraints, App
+   Model, tuning, tests, design and config directly in Studio or through AI Co-op / MCP.
+   AI works inside the blueprint — it does not replace your architecture decisions.
 
 ### 3.2 Blueprint sync (Studio ↔ workspace ↔ external agents)
 - Studio debounces `buildContract()` → `PUT /api/projects/:id/contract` (~600ms) whenever the

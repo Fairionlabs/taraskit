@@ -1123,7 +1123,7 @@ test('Studio guide icon opens ADHD-friendly docs and closes with Esc', async ({ 
 
   await page.locator('.guide-nav-btn', { hasText: 'Behind the scenes' }).click();
   await expect(page.locator('.guide-main-head h3')).toHaveText('Behind the scenes');
-  await expect(page.locator('.guide-cards')).toContainText('Commit brief');
+  await expect(page.locator('.guide-cards')).toContainText('Brief seed');
 
   await page.locator('.guide-next').click();
   await expect(page.locator('.guide-main-head h3')).toHaveText('Live app & tests');

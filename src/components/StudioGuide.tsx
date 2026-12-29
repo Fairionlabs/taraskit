@@ -26,25 +26,25 @@ const SECTIONS: GuideSection[] = [
   {
     id: 'start',
     title: 'Start here',
-    subtitle: 'What Tessera is and how to make your first app in 4 steps.',
+    subtitle: 'A developer-first flow: you own the blueprint. AI moves fast inside it.',
     blocks: [
       {
         kind: 'p',
-        text: 'Tessera turns a short brief into a real app. You describe the app. Tessera builds a blueprint, then generates code from that blueprint, runs it, tests it, and can share it.',
+        text: 'Tessera is a programming flow for engineers who want AI speed without losing control. You design the blueprint: blocks, system boundaries, model, constraints, design, tests and tuning. AI works inside it. The compiler turns the blueprint into a plan, /code updates the real app in place, and every change stays visible, aligned, testable and reversible.',
       },
       {
         kind: 'steps',
         items: [
           'Open the project switch (top-left) and click New project.',
-          'Fill the brief: what it does, the problem, the audience. Add an app name if you want one.',
-          'Click Commit brief. Tessera builds the blocks, preview, designs and tests.',
-          'In AI Co-op type /code. Then open Preview → Live app → Start app.',
+          'Seed the brief: what it does, the problem, the audience, optional app name. This is only the starting point.',
+          'Click Commit brief, then shape the blueprint: graph, system, model, tuning, tests, or direct AI Co-op / your MCP agent.',
+          'In AI Co-op type /code to update the real app in place. Then open Preview → Live app → Start app.',
         ],
       },
       {
         kind: 'callout',
         tone: 'tip',
-        text: 'No AI is needed to try it. If the orchestrator is offline, Tessera uses a deterministic scripted engine. Same input, same output.',
+        text: 'Not another prompt-to-app generator. The brief is only the seed. You keep architecture, constraints, review and decisions — AI gives you speed.',
       },
       {
         kind: 'code',
@@ -56,26 +56,27 @@ const SECTIONS: GuideSection[] = [
   {
     id: 'how',
     title: 'How it works',
-    subtitle: 'One blueprint. One fingerprint. One whole-app scaffold.',
+    subtitle: 'You own the blueprint. AI proposes. Compiler disposes. You review.',
     blocks: [
       {
         kind: 'cards',
         cards: [
-          { title: '1 · Brief', body: 'Your idea, problem and audience become a contract: the blueprint.' },
-          { title: '2 · Blueprint', body: 'The contract lists blocks, App Model, design, config, tests and tuning.' },
+          { title: '1 · Seed', body: 'A brief (idea, problem, audience) seeds the blueprint — it does not replace your judgement.' },
+          { title: '2 · Blueprint', body: 'Yours to shape: blocks, system, App Model, design, config, tests and tuning.' },
           { title: '3 · Compile', body: 'A deterministic compiler turns the blueprint into the graph, strategy and preview.' },
-          { title: '4 · Code', body: '/code tells the builder to write the whole app into app/ — never per block.' },
+          { title: '4 · Code', body: '/code updates the whole app in app/ in place — focused on what changed, never per block.' },
           { title: '5 · Align', body: 'The app remembers the blueprint hash it was built from. Any change makes it “not aligned”.' },
         ],
       },
       {
         kind: 'callout',
         tone: 'tip',
-        text: 'The AI proposes changes through validated MCP tools. The compiler decides what they mean. The AI cannot invent behaviour the compiler does not understand.',
+        text: 'The AI proposes changes through validated MCP tools. The compiler decides what they mean. AI cannot invent behaviour the compiler does not understand.',
       },
       {
         kind: 'bullets',
         items: [
+          'Use built-in AI Co-op or bring your own MCP agent — the blueprint is the shared contract.',
           'Code is always one whole project. Unrelated files and your edits are kept.',
           'app/code-map.json only maps blocks to files and lines. It is metadata.',
           'When the blueprint changes, the header shows Code not aligned until you run /code again.',
@@ -96,7 +97,7 @@ const SECTIONS: GuideSection[] = [
           'Canvas — the program graph. Click a block to inspect it. Test dots show pass / needs run / fail.',
           'Inspector (floating) — block details, ports, runtime, model, View code and View in blueprint.',
           'Tune pill (bottom-left) — 8 sliders that retune blocks, strategy, config and tests.',
-          'AI Co-op (bottom) — chat and commands. Type / for autocomplete. /code generates the app.',
+          'AI Co-op (bottom) — your developer authoring surface: chat, commands, /code. Type / for autocomplete.',
           'Right deck — Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config.',
           'Health strip (Preview) — aligned, boot, schema, tests, orphans, git at a glance.',
         ],
@@ -116,7 +117,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'cards',
         cards: [
-          { title: 'Commit brief', body: 'Offline: the scripted engine compiles the first option. With AI: tessera-coop fills the AppSpec, blocks, model, designs and tests through MCP. Studio shows a working skeleton, then reveals the real project.' },
+          { title: 'Brief seed', body: 'The brief seeds the blueprint. Offline: the scripted engine compiles the first option. With AI: tessera-coop proposes the AppSpec, blocks, model, designs and tests through MCP — you review and steer.' },
           { title: 'Blueprint sync', body: 'Studio pushes changes to .tessera/project.json in the workspace. The orchestrator watches that folder, so edits from any external agent appear live.' },
           { title: '/code', body: 'The builder gets the blueprint, the selected design, what changed since last time and your existing files. It updates app/ in place and writes the manifest + code map.' },
           { title: 'Not aligned', body: 'The blueprint hash changed. The Code view shows changed lines, changed areas and clickable impacted blocks. Run /code to align.' },

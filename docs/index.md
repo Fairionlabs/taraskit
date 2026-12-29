@@ -4,6 +4,7 @@ Routing table: if a task mentions… → go to.
 
 | Task mentions… | Go to |
 |---|---|
+| What Tessera is / positioning (developer-first flow, not prompt-to-app) | `../README.md` (Why Tessera + The flow), `docs/studio-guide.md` |
 | How to run / build the prototype | `../README.md` |
 | **Studio guide — quick start, components, background flows, reference** | `docs/studio-guide.md` |
 | Open format — workspace layout + contract spec | `spec/README.md` |
