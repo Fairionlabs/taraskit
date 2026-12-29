@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { highlightLine } from '../lib/highlight';
+import type { MisalignmentView } from '../lib/alignment';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
 import type { BlockKey, CompiledProgram } from '../types';
 import { Icon } from './Icons';
@@ -13,6 +14,9 @@ interface CodeViewProps {
   codeManifest?: CodeManifest;
   codeFiles?: CodeFile[];
   focusBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
+  misalignment?: MisalignmentView | null;
+  onSelectBlock?: (blockId: BlockKey) => void;
+  onFocusBlock?: (blockId: BlockKey, view?: 'blueprint' | 'app') => void;
 }
 
 function blockCode(lines: { text: string; blockId?: BlockKey }[], blockId: BlockKey): string {
@@ -64,6 +68,9 @@ export function CodeView({
   codeManifest,
   codeFiles = [],
   focusBlock = null,
+  misalignment = null,
+  onSelectBlock,
+  onFocusBlock,
 }: CodeViewProps) {
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState<'blueprint' | 'app'>('blueprint');
@@ -186,6 +193,69 @@ export function CodeView({
           <span>{statusDetail(codeStatus, codeManifest)}</span>
         </div>
       </div>
+
+      {codeStatus === 'stale' && (
+        <section className="misalignment" data-testid="misalignment">
+          <div className="misalignment-head">
+            <strong>What changed since the last aligned code</strong>
+            {misalignment ? (
+              <span>
+                {misalignment.lines.length} change{misalignment.lines.length === 1 ? '' : 's'}
+                {misalignment.blocks.length
+                  ? ` · ${misalignment.blocks.length} impacted block${misalignment.blocks.length === 1 ? '' : 's'}`
+                  : ''}
+              </span>
+            ) : (
+              <span>Checking the blueprint diff…</span>
+            )}
+          </div>
+          {misalignment ? (
+            <>
+              {misalignment.blocks.length > 0 && (
+                <div className="misalignment-blocks" data-testid="misalignment-blocks">
+                  <span className="misalignment-label">Impacted blocks</span>
+                  {misalignment.blocks.map((block) => (
+                    <button
+                      key={block.id}
+                      type="button"
+                      className="misalignment-block"
+                      data-impacted-block={block.id}
+                      title={`${block.kind} · ${block.areas.join(', ')}`}
+                      onClick={() => {
+                        onSelectBlock?.(block.id);
+                        onFocusBlock?.(block.id, 'app');
+                      }}
+                    >
+                      <span className="misalignment-dot" aria-hidden="true" />
+                      {block.name}
+                      <code>{block.id}</code>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {misalignment.areas.length > 0 && (
+                <div className="misalignment-areas" aria-label="Changed blueprint areas">
+                  {misalignment.areas.map((area) => (
+                    <code key={area}>{area}</code>
+                  ))}
+                </div>
+              )}
+              <ul className="misalignment-lines">
+                {misalignment.lines.slice(0, 12).map((line, index) => (
+                  <li key={`${index}-${line}`}>{line}</li>
+                ))}
+                {misalignment.lines.length > 12 && (
+                  <li className="misalignment-more">+{misalignment.lines.length - 12} more changes</li>
+                )}
+              </ul>
+            </>
+          ) : (
+            <p className="misalignment-empty">
+              The blueprint moved on since the last scaffold. Run /code in AI Co-op (or `tessera code`) to align the app.
+            </p>
+          )}
+        </section>
+      )}
 
       {codeFiles.length > 0 && (
         <div className="code-tabs" role="tablist" aria-label="Blueprint or app code">

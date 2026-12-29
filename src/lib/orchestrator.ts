@@ -1,7 +1,7 @@
 /** Client for the local Tessera orchestrator (http://127.0.0.1:4317). */
 
 import type { SiteReference } from '../types';
-import type { CodeFile, CodeManifest } from './code';
+import type { CodeFile, CodeManifest, ContractChangeSummary } from './code';
 
 export const ORCHESTRATOR_URL = 'http://127.0.0.1:4317';
 
@@ -133,6 +133,7 @@ export interface CodeState {
   manifest: CodeManifest;
   contractHash: string | null;
   files: CodeFile[];
+  changes?: ContractChangeSummary | null;
 }
 
 export async function fetchCodeState(projectId: string): Promise<CodeState | null> {

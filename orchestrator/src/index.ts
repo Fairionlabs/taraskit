@@ -4395,10 +4395,13 @@ const server = createServer(async (req, res) => {
               return { ...file, ...(content !== undefined ? { content } : {}) };
             })
           : [];
+      const aligned = readAlignedContract(session);
+      const changes = aligned && contract ? summarizeContractChanges(aligned, contract) : null;
       sendJson(res, 200, {
         manifest,
         contractHash: contract ? contractFingerprint(contract) : null,
         files,
+        changes,
       });
       return;
     }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PALETTE } from '../data/config';
 import type { DesignTheme, ImageCue } from '../lib/designs';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
+import type { MisalignmentView } from '../lib/alignment';
 import type { AppTestRun, RunnerState } from '../lib/runner';
 import { buildTests, initialResults, missingLabel, testCodeFor, type TestDef } from '../lib/tests';
 import type {
@@ -70,6 +71,9 @@ interface StageProps {
   appTestRun?: AppTestRun | null;
   appTestsBusy?: boolean;
   onRunAppTests?: () => void;
+  misalignment?: MisalignmentView | null;
+  onSelectBlock?: (blockId: BlockKey) => void;
+  onFocusCodeBlock?: (blockId: BlockKey, view?: 'blueprint' | 'app') => void;
   design: DesignTheme;
   designs: DesignTheme[];
   designId: DesignId;
@@ -163,6 +167,9 @@ export function Stage({
   appTestRun = null,
   appTestsBusy = false,
   onRunAppTests,
+  misalignment = null,
+  onSelectBlock,
+  onFocusCodeBlock,
   design,
   designs,
   designId,
@@ -475,6 +482,9 @@ export function Stage({
               codeManifest={codeManifest}
               codeFiles={codeFiles}
               focusBlock={focusCodeBlock}
+              misalignment={misalignment}
+              onSelectBlock={onSelectBlock}
+              onFocusBlock={onFocusCodeBlock}
             />
           )}
         </div>

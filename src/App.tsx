@@ -92,7 +92,8 @@ import {
   type WorkspaceProjectSummary,
   type WorkspaceTestsPayload,
 } from './lib/orchestrator';
-import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus } from './lib/code';
+import { buildMisalignmentView, type MisalignmentView } from './lib/alignment';
+import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus, type ContractChangeSummary } from './lib/code';
 import {
   EMPTY_RUNNER,
   controlRunner,
@@ -183,6 +184,7 @@ interface LayoutState {
   paletteW: number | null;
   promptCollapsed: boolean;
   paletteCollapsed: boolean;
+  palettePinned: boolean;
   graphCollapsed: boolean;
   benchCollapsed: boolean;
   stageCollapsed: boolean;
@@ -205,6 +207,7 @@ const EMPTY_LAYOUT: LayoutState = {
   paletteW: null,
   promptCollapsed: false,
   paletteCollapsed: false,
+  palettePinned: false,
   graphCollapsed: false,
   benchCollapsed: false,
   stageCollapsed: false,
@@ -468,6 +471,7 @@ function loadLayout(): LayoutState {
       paletteW: num(parsed.paletteW, 132, 300),
       promptCollapsed: bool(parsed.promptCollapsed),
       paletteCollapsed: bool(parsed.paletteCollapsed),
+      palettePinned: bool(parsed.palettePinned),
       graphCollapsed: bool(parsed.graphCollapsed),
       benchCollapsed: bool(parsed.benchCollapsed),
       stageCollapsed: bool(parsed.stageCollapsed),
@@ -551,6 +555,7 @@ export default function App() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [codeManifest, setCodeManifest] = useState<CodeManifest>({ status: 'none', files: [] });
   const [codeFiles, setCodeFiles] = useState<CodeFile[]>([]);
+  const [codeChanges, setCodeChanges] = useState<ContractChangeSummary | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
   const [currentCodeHash, setCurrentCodeHash] = useState('');
   const [codeFocus, setCodeFocus] = useState<{ blockId: string; at: number; view?: 'blueprint' | 'app' } | null>(null);
@@ -669,6 +674,26 @@ export default function App() {
     }
     return status;
   }, [codeManifest, currentCodeHash]);
+
+  // While code is not aligned, refresh the blueprint diff (areas + impacted blocks).
+  useEffect(() => {
+    if (!orchestrator || codeStatus !== 'stale') return undefined;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void fetchCodeState(projectId).then((state) => {
+        if (alive && state) setCodeChanges(state.changes ?? null);
+      });
+    }, 350);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [orchestrator, projectId, codeStatus, currentCodeHash]);
+
+  const misalignment = useMemo<MisalignmentView | null>(() => {
+    if (codeStatus !== 'stale' || !codeChanges) return null;
+    return buildMisalignmentView(codeChanges, program, tests);
+  }, [codeStatus, codeChanges, program, tests]);
 
   // Read palettes from reference images (browser canvas, offline).
   const designImageKey = attachments
@@ -2062,7 +2087,10 @@ export default function App() {
           }
           if (event.code.status === 'ready') {
             void fetchCodeState(projectId).then((state) => {
-              if (state) setCodeFiles(state.files);
+              if (state) {
+                setCodeFiles(state.files);
+                setCodeChanges(state.changes ?? null);
+              }
             });
           }
           if (event.code.status === 'ready' || event.code.status === 'error') {
@@ -2134,6 +2162,7 @@ export default function App() {
     if (!orchestrator) {
       setCodeManifest({ status: 'none', files: [] });
       setCodeFiles([]);
+      setCodeChanges(null);
       return undefined;
     }
     let alive = true;
@@ -2141,6 +2170,7 @@ export default function App() {
       if (!alive || !state) return;
       setCodeManifest(state.manifest);
       setCodeFiles(state.files);
+      setCodeChanges(state.changes ?? null);
       if (state.manifest.status === 'generating') setCodeBusy(true);
     });
     return () => {
@@ -3316,7 +3346,18 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [commandOpen, shortcutsOpen, projectModal, tuningOpen, paletteOpen, selectedBlock, openTool]);
 
-  const studioStyle = layout.split !== null ? ({ ['--split' as string]: `${layout.split}%` } as CSSProperties) : undefined;
+  const palettePinnedOpen = paletteOpen && layout.palettePinned;
+  const splitBase = layout.split ?? 55;
+  const paletteWidth = layout.paletteCollapsed ? 56 : 264;
+  const studioStyle = {
+    ...(layout.split !== null ? { ['--split' as string]: `${layout.split}%` } : {}),
+    ...(palettePinnedOpen
+      ? {
+          ['--split' as string]: `calc(${splitBase}% - ${paletteWidth}px)`,
+          ['--palette-w' as string]: `${paletteWidth}px`,
+        }
+      : {}),
+  } as CSSProperties;
   return (
     <div className="app-shell app-shell--3001">
       <Header
@@ -3345,7 +3386,7 @@ export default function App() {
         onCopyMcpConfig={handleCopyMcpConfig}
       />
 
-      <main className={`studio studio--deck${layout.stageCollapsed ? ' is-stage-collapsed' : ''}${deckCollapsed ? ' is-deck-collapsed' : ''}`} style={studioStyle}>
+      <main className={`studio studio--deck${layout.stageCollapsed ? ' is-stage-collapsed' : ''}${deckCollapsed ? ' is-deck-collapsed' : ''}${palettePinnedOpen ? ' is-palette-pinned' : ''}${palettePinnedOpen && layout.paletteCollapsed ? ' is-palette-collapsed' : ''}`} style={studioStyle}>
         <nav className="block-rail" aria-label="Blocks">
           <button
             type="button"
@@ -3374,10 +3415,12 @@ export default function App() {
             <Palette
               present={present}
               collapsed={layout.paletteCollapsed}
+              pinned={layout.palettePinned}
+              onTogglePin={() => setLayout((previous) => ({ ...previous, palettePinned: !previous.palettePinned }))}
               onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, paletteCollapsed: collapsed }))}
               onAdd={(key) => {
                 addBlock(key);
-                setPaletteOpen(false);
+                if (!layout.palettePinned) setPaletteOpen(false);
               }}
             />
           </div>
@@ -3403,7 +3446,7 @@ export default function App() {
               onOpenTest={openTestFromGraph}
               onSelect={(key) => {
                 setSelectedBlock(key);
-                if (key) setPaletteOpen(false);
+                if (key && !layout.palettePinned) setPaletteOpen(false);
               }}
               onAdd={addBlock}
               onRemove={removeBlock}
@@ -3555,6 +3598,9 @@ export default function App() {
             appTestRun={appTestRun}
             appTestsBusy={appTestsBusy}
             onRunAppTests={() => void handleRunAppTests()}
+            misalignment={misalignment}
+            onSelectBlock={setSelectedBlock}
+            onFocusCodeBlock={(blockId, view) => setCodeFocus({ blockId, at: Date.now(), view: view ?? 'app' })}
             design={activeDesign}
             designs={designs}
             designId={designId}

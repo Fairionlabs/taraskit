@@ -943,9 +943,16 @@ test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async 
   await expect(page.locator('.brief-page')).toBeVisible();
   await closeProject(page);
 
-  // Blocks live in the left rail flyout; closing it returns to the quiet canvas.
+  // Blocks live in the left rail flyout; it can be pinned in-flow so it never covers the graph.
   await page.locator('[aria-label="Toggle blocks palette"]').click();
   await expect(page.locator('.block-flyout .palette')).toBeVisible();
+  await page.locator('[aria-label="Pin blocks menu"]').click();
+  await expect(page.locator('.studio')).toHaveClass(/is-palette-pinned/);
+  const pinnedFlyout = await page.locator('.block-flyout').boundingBox();
+  const pinnedCanvas = await page.locator('.canvas-col').boundingBox();
+  expect(pinnedFlyout && pinnedCanvas && pinnedFlyout.x + pinnedFlyout.width <= pinnedCanvas.x + 1).toBeTruthy();
+  await page.locator('[aria-label="Unpin blocks menu"]').click();
+  await expect(page.locator('.studio')).not.toHaveClass(/is-palette-pinned/);
   await page.locator('[aria-label="Toggle blocks palette"]').click();
   await expect(page.locator('.block-flyout')).toHaveCount(0);
 
@@ -999,4 +1006,74 @@ test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async 
   await expect(page.locator('[data-testid="tuning-panel"] .slider-row')).toHaveCount(8);
   await page.locator('[aria-label="Close tuning bench"]').click();
   await expect(page.locator('[data-testid="tune-pill"]')).toBeVisible();
+});
+
+
+test('code not aligned shows what changed and which blocks are impacted', async ({ page }) => {
+  const projectId = 'proj-misalign-test';
+  await page.route('http://127.0.0.1:4317/**', async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
+    if (url.pathname.endsWith('/code') && method === 'GET') {
+      return route.fulfill({
+        json: {
+          manifest: {
+            status: 'ready',
+            generatedAt: Date.now(),
+            contractHash: 'old-hash',
+            agent: 'tessera-builder',
+            files: [
+              { path: 'processing.js', size: 18 },
+              { path: 'storage.js', size: 18 },
+            ],
+            blockMap: {
+              processing: [{ file: 'processing.js', start: 1, end: 2, symbol: 'handler' }],
+              storage: [{ file: 'storage.js', start: 1, end: 2, symbol: 'store' }],
+            },
+          },
+          contractHash: 'current-hash',
+          files: [
+            { path: 'processing.js', size: 18, content: '// processing\nexport const ok = true;' },
+            { path: 'storage.js', size: 18, content: '// storage\nexport const rows = [];' },
+          ],
+          changes: {
+            changed: true,
+            lines: ['block processing changed: role', 'block storage changed: runtime'],
+            areas: ['blocks.processing', 'blocks.storage'],
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/models') && method === 'GET') return route.fulfill({ json: { models: [], current: null } });
+    if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: { status: 'stopped', logs: [] } } });
+    if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
+    if (url.pathname.endsWith('/tests') && method === 'GET') return route.fulfill({ json: { tests: null } });
+    if (url.pathname.endsWith('/history') && method === 'GET') return route.fulfill({ json: { entries: [] } });
+    if (url.pathname.endsWith('/session') && method === 'GET') {
+      return route.fulfill({ json: { projectId, busy: false, events: [], metrics: null } });
+    }
+    if (url.pathname.endsWith('/contract') && method === 'GET') return route.fulfill({ status: 404, json: { error: 'no contract' } });
+    return route.fulfill({ status: 200, json: { ok: true } });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+
+  await expect(page.locator('[data-testid="code-status-btn"]')).toContainText('Code not aligned');
+  await page.locator('[data-testid="code-status-btn"]').click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
+  await expect(page.locator('[data-testid="misalignment"]')).toBeVisible();
+  await expect(page.locator('[data-testid="misalignment"]')).toContainText('What changed since the last aligned code');
+  await expect(page.locator('[data-testid="misalignment"]')).toContainText('block processing changed: role');
+  await expect(page.locator('[data-testid="misalignment"]')).toContainText('blocks.storage');
+  await expect(page.locator('[data-impacted-block="processing"]')).toBeVisible();
+  await expect(page.locator('[data-impacted-block="storage"]')).toBeVisible();
+
+  await page.locator('[data-impacted-block="processing"]').click();
+  await expect(page.locator('[data-testid="app-code-view"]')).toBeVisible();
+  await expect(page.locator('.code-filename')).toContainText('processing.js');
 });

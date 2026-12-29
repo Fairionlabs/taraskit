@@ -15859,3 +15859,184 @@ body.has-overlay {
   right: 8px;
   z-index: 2;
 }
+
+/* Misalignment details in Code view (stale code) */
+.misalignment {
+  flex-shrink: 0;
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(242, 180, 92, 0.35);
+  background: rgba(242, 180, 92, 0.08);
+  color: #dfe8e3;
+  display: grid;
+  gap: 8px;
+}
+
+.misalignment-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.misalignment-head strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffe2b8;
+}
+
+.misalignment-head span {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-400);
+}
+
+.misalignment-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.misalignment-label {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-400);
+  margin-right: 2px;
+}
+
+.misalignment-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(242, 180, 92, 0.35);
+  background: rgba(242, 180, 92, 0.12);
+  color: #ffe2b8;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.misalignment-block:hover {
+  background: rgba(242, 180, 92, 0.22);
+  color: #fff;
+}
+
+.misalignment-block code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 500;
+  color: var(--ink-300);
+}
+
+.misalignment-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+
+.misalignment-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.misalignment-areas code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--ink-300);
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.misalignment-lines {
+  margin: 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 3px;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #cfd8d4;
+}
+
+.misalignment-lines li::marker {
+  color: var(--amber);
+}
+
+.misalignment-more {
+  list-style: none;
+  margin-left: -16px;
+  color: var(--ink-400);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.misalignment-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ink-300);
+  line-height: 1.5;
+}
+
+/* Pinned blocks flyout (in-flow, never covers the graph) */
+.studio--deck.is-palette-pinned {
+  grid-template-columns: 48px var(--palette-w, 264px) minmax(0, var(--split, 55%)) 8px minmax(0, 1fr);
+}
+
+.studio--deck.is-palette-pinned .block-flyout {
+  position: relative;
+  left: auto;
+  top: auto;
+  bottom: auto;
+  width: var(--palette-w, 264px);
+  height: auto;
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid var(--ink-800);
+  background: var(--ink-950);
+  box-shadow: none;
+  z-index: 20;
+}
+
+.studio--deck.is-palette-pinned.is-palette-collapsed .block-flyout {
+  width: 56px;
+}
+
+.palette-head {
+  align-items: center;
+}
+
+.palette-pin-btn {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-400);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.palette-pin-btn:hover {
+  background: var(--ink-800);
+  color: var(--paper);
+}
+
+.palette-pin-btn.is-pinned {
+  background: rgba(255, 107, 61, 0.15);
+  border-color: rgba(255, 107, 61, 0.45);
+  color: var(--orange);
+}

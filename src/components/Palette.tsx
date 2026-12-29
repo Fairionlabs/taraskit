@@ -8,6 +8,8 @@ interface PaletteProps {
   collapsed: boolean;
   onToggleCollapse: (collapsed: boolean) => void;
   onAdd: (key: BlockKey) => void;
+  pinned?: boolean;
+  onTogglePin?: () => void;
 }
 
 const GROUPS: { id: BlockGroup; title: string; note: string }[] = [
@@ -16,7 +18,7 @@ const GROUPS: { id: BlockGroup; title: string; note: string }[] = [
   { id: 'modifier', title: 'Modifiers', note: 'auto from bars' },
 ];
 
-export function Palette({ present, collapsed, onToggleCollapse, onAdd }: PaletteProps) {
+export function Palette({ present, collapsed, onToggleCollapse, onAdd, pinned = false, onTogglePin }: PaletteProps) {
   const startDrag = (event: DragEvent<HTMLButtonElement>, key: BlockKey) => {
     event.dataTransfer.setData('application/x-tessera-block', key);
     event.dataTransfer.setData('text/plain', key);
@@ -61,6 +63,22 @@ export function Palette({ present, collapsed, onToggleCollapse, onAdd }: Palette
         title={collapsed ? 'Double-click to expand the block palette' : 'Double-click to collapse the block palette to icons'}
       >
         <h2>Blocks</h2>
+        {onTogglePin && (
+          <button
+            type="button"
+            className={`palette-pin-btn${pinned ? ' is-pinned' : ''}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onTogglePin();
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+            title={pinned ? 'Unpin blocks menu (overlay)' : 'Pin blocks menu to the left side'}
+            aria-label={pinned ? 'Unpin blocks menu' : 'Pin blocks menu'}
+            aria-pressed={pinned}
+          >
+            <Icon name="pin" size={13} />
+          </button>
+        )}
       </div>
 
       {GROUPS.map((group) => {
