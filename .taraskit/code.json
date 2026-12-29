@@ -1,6 +1,6 @@
 {
   "status": "ready",
-  "generatedAt": 1798547087372,
+  "generatedAt": 1798547104516,
   "contractHash": "0nl8udv",
   "designId": "studio-3001",
   "agent": "adopted",
@@ -1745,10 +1745,18 @@
         "start": 1,
         "end": 64
       }
+    ],
+    "ui": [
+      {
+        "file": "LICENSE",
+        "start": 1,
+        "end": 201
+      },
+      {
+        "file": "NOTICE",
+        "start": 1,
+        "end": 4
+      }
     ]
-  },
-  "orphanFiles": [
-    "LICENSE",
-    "NOTICE"
-  ]
+  }
 }

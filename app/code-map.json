@@ -1042,6 +1042,18 @@
         "start": 1,
         "end": 64
       }
+    ],
+    "ui": [
+      {
+        "file": "LICENSE",
+        "start": 1,
+        "end": 201
+      },
+      {
+        "file": "NOTICE",
+        "start": 1,
+        "end": 4
+      }
     ]
   },
   "model": {
