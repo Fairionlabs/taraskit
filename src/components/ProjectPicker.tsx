@@ -12,6 +12,7 @@ interface ProjectPickerProps {
   projects: PickerProject[];
   onOpenProject: (id: string) => void;
   onRemoveProject?: (id: string) => void;
+  onOpenPath?: (path: string) => Promise<string | null>;
 }
 
 function formatDate(value?: number): string {
@@ -25,8 +26,11 @@ function formatDate(value?: number): string {
   return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-export function ProjectPicker({ projects, onOpenProject, onRemoveProject }: ProjectPickerProps) {
+export function ProjectPicker({ projects, onOpenProject, onRemoveProject, onOpenPath }: ProjectPickerProps) {
   const [query, setQuery] = useState('');
+  const [pathDraft, setPathDraft] = useState('');
+  const [pathBusy, setPathBusy] = useState(false);
+  const [pathError, setPathError] = useState<string | null>(null);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return [...projects]
@@ -52,6 +56,44 @@ export function ProjectPicker({ projects, onOpenProject, onRemoveProject }: Proj
           spellCheck={false}
         />
       </div>
+      {onOpenPath && (
+        <form
+          className="project-picker-open"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = pathDraft.trim();
+            if (!value || pathBusy) return;
+            setPathBusy(true);
+            setPathError(null);
+            void onOpenPath(value)
+              .then((error) => {
+                if (error) setPathError(error);
+                else setPathDraft('');
+              })
+              .finally(() => setPathBusy(false));
+          }}
+        >
+          <input
+            value={pathDraft}
+            onChange={(event) => {
+              setPathDraft(event.target.value);
+              if (pathError) setPathError(null);
+            }}
+            placeholder="Open workspace folder — /path/to/my-app"
+            aria-label="Workspace folder path"
+            spellCheck={false}
+            data-testid="workspace-path-input"
+          />
+          <button type="submit" disabled={!pathDraft.trim() || pathBusy} data-testid="workspace-path-open">
+            {pathBusy ? 'Opening…' : 'Open folder'}
+          </button>
+          {pathError && (
+            <p className="project-picker-path-error" role="alert">
+              {pathError}
+            </p>
+          )}
+        </form>
+      )}
       <div className="project-picker-list" role="list" aria-label="All projects">
         {filtered.map((project) => (
           <div className="project-picker-item" key={project.id} role="listitem">

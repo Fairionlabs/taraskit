@@ -68,8 +68,12 @@ npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
 npm run tessera -- list
 npm run tessera -- code <projectId>
 ```
-Each project gets a workspace at `~/.tessera/projects/<projectId>/` that Studio discovers
-automatically. See `examples/tool-library/README.md` for the full command-line OpenCode flow.
+By default `tessera new` creates a portable workspace folder in the current directory
+(`./<slug>/`, with its own git repo). Pass `--dir <path>` for another location or
+`--library` to create it under `~/.tessera/projects/<projectId>/`. The orchestrator records
+workspace paths in `~/.tessera/workspaces.json`; Studio discovers them automatically, and
+**Open project… → Open workspace folder** opens any existing workspace path on disk. See
+`examples/tool-library/README.md` for the full command-line OpenCode flow.
 
 ---
 
@@ -268,7 +272,11 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
 - `skills/block-reference/SKILL.md` — the Block Reference (language guide agents load first).
 
 ### 2.8 Workspace layout
-`~/.tessera/projects/<projectId>/` (`TESSERA_WORKSPACE_ROOT` overrides):
+Each project is a portable workspace folder (default `./<slug>/` from `tessera new`, or
+anywhere on disk via `--dir` / Open workspace folder; `--library` uses
+`~/.tessera/projects/<projectId>/`). Registered paths live in
+`~/.tessera/workspaces.json` (`TESSERA_WORKSPACE_ROOT` / `TESSERA_WORKSPACE_REGISTRY`
+override the library root and registry).
 
 ```
 .tessera/
@@ -406,8 +414,9 @@ Base URL override: `TESSERA_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
 | Method + path | Purpose |
 |---|---|
 | `GET /health` | Service health, mode (`scripted`/`opencode`), workspace root, sessions |
-| `GET /api/projects` | Workspace project scan |
-| `POST /api/projects` | Create workspace project (`{ name?, idea?, problem?, audience?, contract?, projectId? }`) |
+| `GET /api/projects` | Workspace project scan (library root + registered workspace paths) |
+| `POST /api/projects` | Create workspace project (`{ name?, idea?, problem?, audience?, contract?, projectId?, dir? }`) |
+| `POST /api/workspaces/register` | Register/open an existing workspace folder by path (`{ dir }`) |
 | `DELETE /api/projects/:id` | Delete project workspace (409 if busy) |
 | `GET /api/projects/:id/events` | SSE stream |
 | `GET/POST /api/projects/:id/coop` | Session info / send Co-op command |

@@ -18,8 +18,12 @@ service is not reachable.
   - `GET /api/projects/:id/mcp` → `{ workspaceDir, contractFile, mcpServer, mcpConfigPath, opencodeConfigPath, config }`
     for connecting any external MCP-capable coding agent harness
   - `GET /api/projects` → `{ projects: [{ projectId, title, updatedAt, contract }] }` (workspace scan)
-  - `POST /api/projects` `{ name, idea?, problem?, audience?, contract? }` → creates a workspace project
-    with a valid default contract + `.mcp.json` + `opencode.jsonc` + `AGENTS.md`
+  - `POST /api/projects` `{ name, idea?, problem?, audience?, contract?, dir? }` → creates a workspace project
+    with a valid default contract + `.mcp.json` + `opencode.jsonc` + `AGENTS.md`; with `dir` the
+    workspace is created at that path (project id defaults to the folder slug) and registered
+  - `POST /api/workspaces/register` `{ dir }` → registers an existing workspace folder (any path)
+    so Studio can open/discover it; returns `{ projectId, workspaceDir, title, contract }`
+  - `GET /api/projects/:id/health` → app health strip data; `GET/POST/DELETE /api/projects/:id/deploy` → Workers deploy/share
   - `GET/POST /api/projects/:id/history` → read/append shared `.tessera/history.jsonl`
   - `GET/POST /api/projects/:id/tests` → read/write shared `.tessera/tests.json`
   - `GET /api/projects/:id/code` → `{ manifest, contractHash, files[] }` (generated app code state + contents)
@@ -45,7 +49,9 @@ service is not reachable.
     `/models`, `/agents`, `/btw`, `/init`, `/mcps`, `/skills`, `/compact`, …) are handled
     locally. Metrics are parsed from `step_finish` events; model is detected from the
     OpenCode DB when unset.
-- **Workspace** (default `~/.tessera/projects/<projectId>`, override with `TESSERA_WORKSPACE_ROOT`):
+- **Workspace** (default library `~/.tessera/projects/<projectId>`, override with `TESSERA_WORKSPACE_ROOT`;
+  CLI-created workspaces default to `./<slug>/` and are recorded in `~/.tessera/workspaces.json`,
+  override registry with `TESSERA_WORKSPACE_REGISTRY`):
   - `.tessera/project.json` — project contract (also passed to `tessera-mcp` via `TESSERA_PROJECT_FILE`)
   - `.tessera/coop-session.json` — OpenCode session id, metrics, recent events
   - `.tessera/code.json` + `app/` — generated app manifest (status, contract fingerprint, files, blockMap) and the real app files

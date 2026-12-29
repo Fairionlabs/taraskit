@@ -23,6 +23,8 @@ cd /home/rasha/tessera && npm run dev
 
 ## 2. Create the workspace from the command line
 
+By default the workspace is created in the current directory. Pass `--dir <path>` for a custom location or `--library` to keep the old `~/.tessera/projects/<projectId>` location.
+
 In a new terminal:
 
 ```bash
@@ -30,10 +32,10 @@ cd /home/rasha/tessera
 npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
 ```
 
-Copy the printed `Workspace: /home/rasha/.tessera/projects/<projectId>` path and `cd` into it:
+The workspace is created in the current directory (`./tool-library/`). `cd` into it:
 
 ```bash
-cd ~/.tessera/projects/<projectId>
+cd tool-library
 ```
 
 The workspace already has `.tessera/project.json` (the brief), `opencode.jsonc` (registers the `tessera` MCP server), `.mcp.json`, `AGENTS.md` and a `.opencode` link to the Tessera agents/skill.

@@ -131,7 +131,76 @@ function safeProjectId(projectId: string): string {
   return projectId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'project';
 }
 
+const WORKSPACE_REGISTRY =
+  process.env.TESSERA_WORKSPACE_REGISTRY ?? join(dirname(WORKSPACE_ROOT), 'workspaces.json');
+
+function readWorkspaceRegistry(): Record<string, string> {
+  try {
+    if (!existsSync(WORKSPACE_REGISTRY)) return {};
+    const parsed = JSON.parse(readFileSync(WORKSPACE_REGISTRY, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' && value.trim()) out[key] = value;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeWorkspaceRegistry(registry: Record<string, string>) {
+  try {
+    mkdirSync(dirname(WORKSPACE_REGISTRY), { recursive: true });
+    writeFileSync(WORKSPACE_REGISTRY, `${JSON.stringify(registry, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
+}
+
+function registerWorkspace(projectId: string, dir: string) {
+  const registry = readWorkspaceRegistry();
+  registry[projectId] = dir;
+  writeWorkspaceRegistry(registry);
+}
+
+function unregisterWorkspace(projectId: string) {
+  const registry = readWorkspaceRegistry();
+  if (!(projectId in registry)) return;
+  delete registry[projectId];
+  writeWorkspaceRegistry(registry);
+}
+
+function slugFromDir(dir: string): string {
+  return (
+    dir
+      .split(/[\\/]/)
+      .filter(Boolean)
+      .pop()
+      ?.toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'tessera-app'
+  );
+}
+
+function uniqueProjectId(base: string, dir: string): string {
+  const registry = readWorkspaceRegistry();
+  let id = base;
+  let suffix = 2;
+  while (
+    (registry[id] && resolve(registry[id]) !== resolve(dir)) ||
+    (sessions.has(id) && resolve(sessions.get(id)!.workspaceDir) !== resolve(dir))
+  ) {
+    id = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  return id;
+}
+
 function workspaceFor(projectId: string): string {
+  const registry = readWorkspaceRegistry();
+  if (registry[projectId]) return registry[projectId];
   return join(WORKSPACE_ROOT, safeProjectId(projectId));
 }
 
@@ -566,28 +635,55 @@ function defaultContract(name: string): any {
   };
 }
 
-function listWorkspaceProjects(): { projectId: string; title: string; updatedAt: number; contract: unknown }[] {
-  const out: { projectId: string; title: string; updatedAt: number; contract: unknown }[] = [];
-  if (!existsSync(WORKSPACE_ROOT)) return out;
-  try {
-    for (const entry of readdirSync(WORKSPACE_ROOT, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const file = join(WORKSPACE_ROOT, entry.name, '.tessera', 'project.json');
-      if (!existsSync(file)) continue;
-      try {
-        const contract = JSON.parse(readFileSync(file, 'utf8'));
-        out.push({
-          projectId: entry.name,
-          title: String((contract as any)?.app?.title ?? entry.name),
-          updatedAt: statSync(file).mtimeMs,
-          contract,
-        });
-      } catch {
-        // skip corrupt workspace
+function listWorkspaceProjects(): {
+  projectId: string;
+  title: string;
+  updatedAt: number;
+  workspaceDir: string;
+  contract: unknown;
+}[] {
+  const out: {
+    projectId: string;
+    title: string;
+    updatedAt: number;
+    workspaceDir: string;
+    contract: unknown;
+  }[] = [];
+  const seen = new Set<string>();
+  const candidates = new Map<string, string>();
+  for (const [projectId, dir] of Object.entries(readWorkspaceRegistry())) {
+    if (!candidates.has(projectId)) candidates.set(projectId, dir);
+  }
+  if (existsSync(WORKSPACE_ROOT)) {
+    try {
+      for (const entry of readdirSync(WORKSPACE_ROOT, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        if (!candidates.has(entry.name)) candidates.set(entry.name, join(WORKSPACE_ROOT, entry.name));
       }
+    } catch {
+      // ignore unreadable workspace root
     }
-  } catch {
-    // ignore unreadable workspace root
+  }
+  for (const [projectId, dir] of candidates) {
+    if (seen.has(projectId)) continue;
+    const file = join(dir, '.tessera', 'project.json');
+    if (!existsSync(file)) continue;
+    try {
+      const contract = JSON.parse(readFileSync(file, 'utf8'));
+      const title = String(
+        (contract as any)?.brief?.name || (contract as any)?.app?.title || projectId,
+      );
+      out.push({
+        projectId,
+        title,
+        updatedAt: statSync(file).mtimeMs,
+        workspaceDir: dir,
+        contract,
+      });
+      seen.add(projectId);
+    } catch {
+      // skip corrupt workspace
+    }
   }
   return out.sort((a, b) => b.updatedAt - a.updatedAt);
 }
@@ -1811,7 +1907,7 @@ function workspaceOpencodeProcesses(session: ProjectSession): number[] {
         if (!(cwd === root || cwd.startsWith(`${root}/`))) continue;
         const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim();
         if (!cmdline) continue;
-        if (/opencode\b/.test(cmdline) && !/tessera-mcp|runner\.mjs/.test(cmdline)) out.push(pid);
+        if (/(?:^|\/|\s)opencode(?:\.exe)?(?:\s|$)/.test(cmdline) && !/tessera-mcp|runner\.mjs/.test(cmdline)) out.push(pid);
       } catch {
         // process exited or not readable
       }
@@ -4504,11 +4600,54 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/api/projects' && req.method === 'POST') {
       const body = await readBody(req);
       const providedName = typeof body?.name === 'string' && body.name.trim() ? body.name.trim() : '';
-      const projectId =
+      const rawDir =
+        typeof body?.dir === 'string' && body.dir.trim()
+          ? body.dir.trim()
+          : typeof body?.workspaceDir === 'string' && body.workspaceDir.trim()
+            ? body.workspaceDir.trim()
+            : '';
+      const customDir = rawDir
+        ? resolve(rawDir.startsWith('~/') ? join(homedir(), rawDir.slice(2)) : rawDir)
+        : '';
+      if (customDir) {
+        const contractFile = join(customDir, '.tessera', 'project.json');
+        if (existsSync(contractFile)) {
+          sendJson(res, 409, { error: `Folder is already a Tessera workspace: ${customDir}` });
+          return;
+        }
+        if (existsSync(customDir)) {
+          try {
+            if (readdirSync(customDir).length > 0) {
+              sendJson(res, 409, { error: `Workspace folder already exists and is not empty: ${customDir}` });
+              return;
+            }
+          } catch {
+            sendJson(res, 400, { error: `Cannot use workspace folder: ${customDir}` });
+            return;
+          }
+        }
+      }
+      const requestedId =
         typeof body?.projectId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(body.projectId)
           ? body.projectId
-          : `proj-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`;
+          : '';
+      if (customDir && requestedId) {
+        const existingDir = readWorkspaceRegistry()[requestedId];
+        if (existingDir && resolve(existingDir) !== customDir) {
+          sendJson(res, 409, { error: `Project id "${requestedId}" is already registered at ${existingDir}` });
+          return;
+        }
+      }
+      const projectId =
+        requestedId ||
+        (customDir
+          ? uniqueProjectId(slugFromDir(customDir), customDir)
+          : `proj-${Date.now().toString(36)}-${randomUUID().slice(0, 4)}`);
       const name = providedName || projectId;
+      if (customDir) {
+        mkdirSync(customDir, { recursive: true });
+        registerWorkspace(projectId, customDir);
+      }
       const session = sessionFor(projectId);
       ensureWorkspace(session);
       const contract = body?.contract && typeof body.contract === 'object' ? body.contract : defaultContract(name);
@@ -4529,6 +4668,50 @@ const server = createServer(async (req, res) => {
         mcpConfigPath: join(session.workspaceDir, '.mcp.json'),
         opencodeConfigPath: join(session.workspaceDir, 'opencode.jsonc'),
       });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/workspaces/register') {
+      const body = await readBody(req);
+      const rawDir = typeof body?.dir === 'string' ? body.dir.trim() : '';
+      if (!rawDir) {
+        sendJson(res, 400, { error: 'Workspace folder path is required.' });
+        return;
+      }
+      const dir = resolve(rawDir.startsWith('~/') ? join(homedir(), rawDir.slice(2)) : rawDir);
+      const contractFile = join(dir, '.tessera', 'project.json');
+      if (!existsSync(contractFile)) {
+        sendJson(res, 404, { error: `Not a Tessera workspace (no .tessera/project.json): ${dir}` });
+        return;
+      }
+      const registry = readWorkspaceRegistry();
+      const existingEntry = Object.entries(registry).find(([, value]) => resolve(value) === dir);
+      const requestedId =
+        typeof body?.projectId === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(body.projectId)
+          ? body.projectId
+          : '';
+      let projectId = existingEntry?.[0] || requestedId || slugFromDir(dir);
+      if (registry[projectId] && resolve(registry[projectId]) !== dir) {
+        if (requestedId || existingEntry) {
+          sendJson(res, 409, {
+            error: `Project id "${projectId}" is already registered at ${registry[projectId]}`,
+          });
+          return;
+        }
+        projectId = uniqueProjectId(projectId, dir);
+      }
+      registerWorkspace(projectId, dir);
+      const session = sessionFor(projectId);
+      ensureWorkspace(session);
+      let contract: unknown = null;
+      try {
+        contract = JSON.parse(readFileSync(contractFile, 'utf8'));
+      } catch {
+        sendJson(res, 400, { error: `Invalid contract JSON in ${contractFile}` });
+        return;
+      }
+      const title = String((contract as any)?.brief?.name || (contract as any)?.app?.title || projectId);
+      sendJson(res, 200, { ok: true, projectId, title, workspaceDir: dir, contract });
       return;
     }
 
@@ -4734,12 +4917,14 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (existing) await stopRunner(existing);
+      const dir = existing?.workspaceDir ?? workspaceFor(projectId);
       try {
-        rmSync(workspaceFor(projectId), { recursive: true, force: true });
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         // ignore
       }
       sessions.delete(projectId);
+      unregisterWorkspace(projectId);
       sendJson(res, 200, { ok: true });
       return;
     }

@@ -56,7 +56,33 @@ export interface WorkspaceProjectSummary {
   projectId: string;
   title: string;
   updatedAt: number;
+  workspaceDir?: string;
   contract: unknown;
+}
+
+export interface OpenWorkspaceResult {
+  ok: boolean;
+  projectId?: string;
+  title?: string;
+  workspaceDir?: string;
+  contract?: unknown;
+  error?: string;
+}
+
+/** Register an existing workspace folder (any path on disk) with the orchestrator and read its contract. */
+export async function openWorkspacePath(dir: string): Promise<OpenWorkspaceResult> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/workspaces/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dir }),
+    });
+    const data = (await response.json().catch(() => null)) as OpenWorkspaceResult | null;
+    if (!response.ok || !data?.ok) return { ok: false, error: data?.error || `Could not open workspace (${response.status})` };
+    return data;
+  } catch {
+    return { ok: false, error: 'Orchestrator unreachable — start it to open a workspace folder.' };
+  }
 }
 
 export async function fetchWorkspaceProjects(): Promise<WorkspaceProjectSummary[]> {

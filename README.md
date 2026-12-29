@@ -55,10 +55,15 @@ Try the **Tool Library** example end to end without using Studio Co-Op: see
 ```bash
 cd /home/rasha/tessera
 npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
-cd ~/.tessera/projects/<projectId>
+cd tool-library        # created in the current directory by default (use --dir or --library for ~/.tessera/projects)
 opencode run --agent tessera-coop --auto "$(cat /home/rasha/tessera/examples/tool-library/setup-prompt.md)"
 node /home/rasha/tessera/scripts/tessera.mjs code
 ```
+
+`tessera new` creates a portable workspace folder in the current directory (`./<slug>/`)
+with its own git repo, contract, MCP config and agents link. The orchestrator registers
+the path in `~/.tessera/workspaces.json` so Studio discovers it automatically; existing
+workspace folders can also be opened from **Open project… → Open workspace folder**.
 
 
 ## What’s inside

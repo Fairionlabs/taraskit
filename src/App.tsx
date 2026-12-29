@@ -81,6 +81,7 @@ import {
   fetchWorkspaceProjects,
   fetchWorkspaceTests,
   generateAppCode,
+  openWorkspacePath,
   pushContract,
   pushHistoryEntry,
   pushTestResults,
@@ -1611,6 +1612,41 @@ export default function App() {
       showToast(`Restored ${entry.id} · ${entry.message}`);
     },
     [applySnapshot, history, buildSnapshot, commit, projectId, showToast],
+  );
+
+  const openWorkspaceByPath = useCallback(
+    async (rawPath: string): Promise<string | null> => {
+      if (!orchestrator) return 'Start the orchestrator to open a workspace folder.';
+      const result = await openWorkspacePath(rawPath);
+      if (!result.ok || !result.projectId || !result.contract) {
+        return result.error || 'Could not open that workspace folder.';
+      }
+      const snapshot = snapshotFromContract(result.projectId, result.contract);
+      if (!snapshot) return 'That folder has a contract, but not a valid Tessera project contract.';
+      const stored: StoredProject = {
+        id: result.projectId,
+        title: snapshot.spec.title || result.title || result.projectId,
+        updatedAt: Date.now(),
+        snapshot,
+        history: [],
+      };
+      setProjects((previous) => {
+        const next = upsertProject(previous, stored);
+        saveProjects(next);
+        return next;
+      });
+      clearGenerateTimer();
+      applySnapshot({ ...snapshot, projectId: result.projectId });
+      setProjectId(result.projectId);
+      setHistory([]);
+      setIsGenerating(false);
+      setIsTuning(false);
+      setProjectModal(null);
+      setFocusTestCaseId(null);
+      showToast(`Opened ${stored.title}`);
+      return null;
+    },
+    [orchestrator, applySnapshot, clearGenerateTimer, showToast],
   );
 
   const openProject = useCallback(
@@ -3727,6 +3763,7 @@ export default function App() {
             }))}
             onOpenProject={openProject}
             onRemoveProject={(id) => void removeProject(id)}
+            onOpenWorkspacePath={openWorkspaceByPath}
             brief={{
               name: spec.title,
               idea,

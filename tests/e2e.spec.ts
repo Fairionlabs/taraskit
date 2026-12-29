@@ -712,6 +712,76 @@ test('AI Co-op /code command is offered by autocomplete', async ({ page }) => {
   await expect(page.locator('.coop-terminal')).toContainText('needs the orchestrator', { timeout: 10_000 });
 });
 
+test('Open project picker can open a workspace folder by path', async ({ page }) => {
+  const contract = {
+    schemaVersion: '0.2.0',
+    brief: { name: 'Local Folder App', idea: 'App from a folder on disk', problem: '', audience: '', directionCount: 3 },
+    app: {
+      title: 'Local Folder App',
+      kicker: 'Local',
+      headline: 'Local folder app',
+      description: 'Loaded from a workspace folder.',
+      ctaLabel: 'Go',
+      formTitle: 'Go',
+      submitLabel: 'Submit',
+      successTitle: 'Done',
+      successBody: 'Thanks {name} — {reference}.',
+      itemsLabel: 'Items',
+      items: [{ id: 'item-1', title: 'First item', subtitle: '', meta: '', price: 0, capacity: 5 }],
+      fields: [{ id: 'name', label: 'Name', type: 'text', required: true }],
+      storage: { collection: 'records', label: 'records', unit: 'records', seedCount: 0 },
+      processing: { verb: 'save', summary: 'Saves a record', rules: [], priceFromItem: false, capacityFromItem: true, referencePrefix: 'TS' },
+      io: { inbound: 'Form', outbound: 'Email', outboundDetail: 'Sent after submit' },
+      output: { kind: 'confirmation', label: 'Confirmation' },
+      theme: 'clay',
+      motif: 'spark',
+      tags: [],
+    },
+    blocks: { custom: [], overrides: {}, enabled: {}, removed: [] },
+    tuning: { performance: 50, speed: 50, reliability: 50, concurrency: 50, cost: 50, security: 50, observability: 50, consistency: 50 },
+    design: { designId: 'workbench', hints: { accent: null, background: null, text: null, surface: null, inspiration: [] }, directions: [], references: [] },
+    config: [],
+    tests: { cases: [], runMode: 'demand' },
+    context: { attachments: [], links: [] },
+  };
+  let openedDir = '';
+  await page.route('http://127.0.0.1:4317/**', async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/api/projects' && method === 'GET') return route.fulfill({ json: { projects: [] } });
+    if (url.pathname === '/api/workspaces/register' && method === 'POST') {
+      const body = route.request().postDataJSON() as { dir?: string };
+      openedDir = body?.dir ?? '';
+      return route.fulfill({
+        json: { ok: true, projectId: 'local-folder-app', title: 'Local Folder App', workspaceDir: openedDir, contract },
+      });
+    }
+    if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: { status: 'stopped', logs: [] } } });
+    if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
+    if (url.pathname.endsWith('/code') && method === 'GET') return route.fulfill({ json: { manifest: { status: 'none', files: [] }, contractHash: null, files: [] } });
+    if (url.pathname.endsWith('/tests') && method === 'GET') return route.fulfill({ json: { tests: null } });
+    if (url.pathname.endsWith('/history') && method === 'GET') return route.fulfill({ json: { entries: [] } });
+    if (url.pathname.endsWith('/session') && method === 'GET') return route.fulfill({ json: { projectId: 'local-folder-app', busy: false, events: [], metrics: null } });
+    if (url.pathname.endsWith('/contract') && method === 'GET') return route.fulfill({ status: 404, json: { error: 'no contract' } });
+    return route.fulfill({ status: 200, json: { ok: true } });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+
+  await page.locator('.project-switch-btn').click();
+  await page.locator('.project-popover button', { hasText: 'Open project…' }).click();
+  await expect(page.locator('[data-testid="project-picker"]')).toBeVisible();
+  await page.locator('[data-testid="workspace-path-input"]').fill('/tmp/my-local-app');
+  await page.locator('[data-testid="workspace-path-open"]').click();
+  await expect(page.locator('.project-modal')).toHaveCount(0);
+  await expect(page.locator('.topbar-project .project-name')).toHaveText('Local Folder App');
+  expect(openedDir).toBe('/tmp/my-local-app');
+});
+
 test('project switch popover shows projects and an Open project picker', async ({ page }) => {
   await resetStudio(page);
   await page.locator('.project-switch-btn').click();

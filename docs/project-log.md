@@ -93,6 +93,7 @@ back to the scripted engine automatically.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-29 | Open-source workspace flow: `tessera new` creates a portable workspace in the current directory (`./<slug>/`) by default (`--dir` custom path, `--library` keeps `~/.tessera/projects`); orchestrator workspace registry (`~/.tessera/workspaces.json`, `TESSERA_WORKSPACE_REGISTRY`) + `POST /api/workspaces/register`; Studio project picker **Open workspace folder** opens any existing workspace path; added `spec/README.md` workspace/contract format spec; docs updated | Portable workspace = open format |
 | 2026-12-29 | Comprehensive Studio guide added (`docs/studio-guide.md`): quick start, mental model, component series (UI, engines, schema, MCP, orchestrator, runner/health/deploy, agents, workspace), background lifecycle (brief setup, sync, alignment, `/code`, live run/tests, deploy, git), CLI/API/env reference, troubleshooting; linked from README + docs/index | User asked for comprehensive Studio documentation |
 | 2026-12-26 | Scripted prototype only, no real model calls | Deterministic, testable, zero cost; model can be swapped in later |
 | 2026-12-26 | React 19 + Vite + TypeScript | Fast iteration, typed state machine, easy local fonts |

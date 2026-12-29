@@ -9,15 +9,27 @@
  *
  * Run inside a project workspace to omit projectId for `code`.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const BASE = process.env.TESSERA_ORCHESTRATOR_URL ?? 'http://127.0.0.1:4317';
+const SELF = fileURLToPath(import.meta.url);
+
+function slugify(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'tessera-app';
+}
 
 function usage() {
   console.log(`Tessera CLI
 
-  tessera new [name] [--name "App name"] [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]   create a workspace project (name optional; defaults to project id)
+  tessera new [name] [--name "App name"] [--dir path] [--library] [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]
+                                                                            create a workspace project in ./<slug> (default) or --dir; --library uses ~/.tessera/projects
   tessera list                                                              list workspace projects
   tessera code [projectId] [--no-wait]                                      scaffold the whole app (builder agent)
 
@@ -39,10 +51,21 @@ async function jsonFetch(path, options) {
   return data;
 }
 
-function projectIdFromCwd() {
+async function projectIdFromCwd() {
   let dir = process.cwd();
   for (let depth = 0; depth < 8; depth += 1) {
-    if (existsSync(join(dir, '.tessera', 'project.json'))) return basename(dir);
+    if (existsSync(join(dir, '.tessera', 'project.json'))) {
+      try {
+        const result = await jsonFetch('/api/projects');
+        const match = (result?.projects ?? []).find(
+          (entry) => entry.workspaceDir && resolve(entry.workspaceDir) === resolve(dir),
+        );
+        if (match?.projectId) return match.projectId;
+      } catch {
+        // fall back to folder name
+      }
+      return basename(dir);
+    }
     const parent = dirname(dir);
     if (parent === dir) break;
     dir = parent;
@@ -85,18 +108,41 @@ async function cmdNew(args) {
   const idea = argValue(args, '--idea') ?? brief.idea;
   const problem = argValue(args, '--problem') ?? brief.problem;
   const audience = argValue(args, '--audience') ?? brief.audience;
+  const library = args.includes('--library') || args.includes('--global');
+  const dirArg = argValue(args, '--dir');
+  let targetDir = '';
+  if (dirArg) {
+    const expanded = dirArg.startsWith('~/') ? join(homedir(), dirArg.slice(2)) : dirArg;
+    targetDir = resolve(process.cwd(), expanded);
+  } else if (!library) {
+    targetDir = resolve(process.cwd(), slugify(name || brief.name || brief.title || String(brief.idea ?? '').slice(0, 40)));
+  }
+  if (targetDir && existsSync(targetDir)) {
+    try {
+      if (readdirSync(targetDir).length > 0) {
+        console.error(`Workspace folder already exists and is not empty: ${targetDir}`);
+        console.error('Pick another name, use --dir <path>, or pass --library to create it under ~/.tessera/projects.');
+        process.exit(1);
+      }
+    } catch {
+      console.error(`Cannot use workspace folder: ${targetDir}`);
+      process.exit(1);
+    }
+  }
   const result = await jsonFetch('/api/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, idea, problem, audience }),
+    body: JSON.stringify({ name, idea, problem, audience, ...(targetDir ? { dir: targetDir } : {}) }),
   });
+  const rel = relative(process.cwd(), result.workspaceDir);
+  const shown = rel && !rel.startsWith('..') ? rel : result.workspaceDir;
   console.log(`Created project ${result.projectId} — ${result.title || name || result.projectId}`);
   console.log(`Workspace: ${result.workspaceDir}`);
   console.log('');
   console.log('Next:');
-  console.log(`  cd ${result.workspaceDir}`);
+  console.log(`  cd ${shown}`);
   console.log('  opencode run --agent tessera-coop --auto "The brief is confirmed. Set up this project from scratch from the brief using the tessera MCP tools: replace the draft app, build blocks/model, design directions and project-specific tests, then validate + compile."');
-  console.log(`  node /home/rasha/tessera/scripts/tessera.mjs code   # scaffold the whole app from the blueprint`);
+  console.log(`  node ${SELF} code   # scaffold the whole app from the blueprint`);
   console.log('');
   console.log('Open Tessera Studio to see the project — it appears in the Project menu automatically.');
 }
@@ -110,14 +156,14 @@ async function cmdList() {
   }
   for (const project of projects) {
     const when = new Date(project.updatedAt || Date.now()).toLocaleString();
-    console.log(`${project.projectId}  ${project.title}  ·  updated ${when}`);
+    console.log(`${project.projectId}  ${project.title}  ·  updated ${when}${project.workspaceDir ? `  ·  ${project.workspaceDir}` : ''}`);
   }
 }
 
 async function cmdCode(args) {
   const noWait = args.includes('--no-wait');
   const positional = args.filter((arg) => !arg.startsWith('--'));
-  const projectId = positional[0] || projectIdFromCwd();
+  const projectId = positional[0] || (await projectIdFromCwd());
   if (!projectId) {
     console.error('No projectId given and no .tessera/project.json found in this folder.');
     console.error('Run inside a Tessera workspace or pass:  tessera code <projectId>');

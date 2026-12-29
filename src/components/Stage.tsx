@@ -115,6 +115,7 @@ interface StageProps {
   projectList?: PickerProject[];
   onOpenProject?: (id: string) => void;
   onRemoveProject?: (id: string) => void;
+  onOpenWorkspacePath?: (path: string) => Promise<string | null>;
   config: {
     items: ConfigItem[];
     onUpdate: (id: string, next: Partial<ConfigItem>) => void;
@@ -216,6 +217,7 @@ export function Stage({
   projectList,
   onOpenProject,
   onRemoveProject,
+  onOpenWorkspacePath,
   config,
 }: StageProps) {
   const [mobile, setMobile] = useState(
@@ -434,7 +436,12 @@ export function Stage({
         <div className="project-modal-body">
           {projectModal === 'brief' && <ProjectBrief {...brief} />}
           {projectModal === 'projects' && onOpenProject && (
-            <ProjectPicker projects={projectList ?? []} onOpenProject={onOpenProject} onRemoveProject={onRemoveProject} />
+            <ProjectPicker
+              projects={projectList ?? []}
+              onOpenProject={onOpenProject}
+              onRemoveProject={onRemoveProject}
+              onOpenPath={onOpenWorkspacePath}
+            />
           )}
           {projectModal === 'config' && (
             <ConfigSection
