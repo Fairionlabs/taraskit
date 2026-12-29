@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Local Tessera app runner (Node harness).
+ * Local TarasKit app runner (Node harness).
  *
  * Runs the generated app as a real local server:
  *   - imports the generated Worker (default export { fetch, scheduled, queue })
@@ -17,6 +17,14 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// Back-compat: accept legacy TESSERA_* env names for one release.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith('TESSERA_') && value !== undefined) {
+    const next = `TARASKIT_${key.slice('TESSERA_'.length)}`;
+    if (process.env[next] === undefined) process.env[next] = value;
+  }
+}
 
 function arg(name, fallback = '') {
   const index = process.argv.indexOf(`--${name}`);
@@ -244,7 +252,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
   const method = req.method ?? 'GET';
 
-  if (url.pathname === '/__tessera/health') {
+  if (url.pathname === '/__taraskit/health') {
     const payload = JSON.stringify({
       ok: true,
       mode: 'node',
@@ -259,7 +267,7 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  if (url.pathname === '/__tessera/trigger-scheduled' && method === 'POST') {
+  if (url.pathname === '/__taraskit/trigger-scheduled' && method === 'POST') {
     try {
       const result = typeof worker.scheduled === 'function'
         ? await worker.scheduled({ scheduledTime: Date.now(), cron: 'manual' }, env, { waitUntil() {} })

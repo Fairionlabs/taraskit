@@ -2,12 +2,12 @@
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "servers": {
-      "tessera": {
+      "taraskit": {
         "type": "local",
-        "command": ["node", "tessera-mcp/dist/server.js"],
+        "command": ["node", "taraskit-mcp/dist/server.js"],
         "cwd": ".",
         "environment": {
-          "TESSERA_PROJECT_FILE": "{env:TESSERA_PROJECT_FILE}"
+          "TARASKIT_PROJECT_FILE": "{env:TARASKIT_PROJECT_FILE}"
         }
       }
     }

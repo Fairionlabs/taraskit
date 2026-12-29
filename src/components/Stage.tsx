@@ -778,8 +778,8 @@ export function Stage({
                     <strong>{codeStatus === 'stale' ? 'Code not aligned' : 'No generated app yet'}</strong>
                     <span>
                       {codeStatus === 'stale'
-                        ? 'The blueprint changed since the last scaffold. Run /code in AI Co-op (or `tessera code`) before running the live app.'
-                        : 'Run /code in AI Co-op (or `tessera code`) to scaffold the app before running it.'}
+                        ? 'The blueprint changed since the last scaffold. Run /code in AI Co-op (or `taraskit code`) before running the live app.'
+                        : 'Run /code in AI Co-op (or `taraskit code`) to scaffold the app before running it.'}
                     </span>
                   </div>
                 ) : !orchestratorOnline ? (
@@ -897,9 +897,9 @@ export function Stage({
                   <span />
                   <span />
                 </div>
-                <div className="browser-url" title={`${slug}.tessera.app`}>
+                <div className="browser-url" title={`${slug}.taraskit.app`}>
                   <Icon name="lock" size={10} />
-                  <span>{slug}.tessera.app</span>
+                  <span>{slug}.taraskit.app</span>
                 </div>
                 <div className="browser-tools">
                   <div className="device-toggle" role="group" aria-label="Preview size">

@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createServer as createNetServer } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,29 +10,40 @@ import { createInterface } from 'node:readline';
 import { contractFingerprint, summarizeContractChanges, type CodeBlockLocation, type CodeManifest } from '../../src/lib/code.ts';
 import type { AppHealth, AppTestResult, AppTestRun, DeployState, RunnerLogLine, RunnerState } from '../../src/lib/runner.ts';
 
+// Back-compat: accept legacy TESSERA_* env names for one release.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith('TESSERA_') && value !== undefined) {
+    const next = `TARASKIT_${key.slice('TESSERA_'.length)}`;
+    if (process.env[next] === undefined) process.env[next] = value;
+  }
+}
+
 /**
- * Tessera local orchestrator (Phase 1).
+ * TarasKit local orchestrator (Phase 1).
  *
  * - One session + workspace per project id (multi-project: switching never drops work).
- * - Runs the local `opencode run --agent tessera-coop` per command in the project's
+ * - Runs the local `opencode run --agent taraskit-coop` per command in the project's
  *   workspace (contract file + opencode.jsonc + .opencode agents/skill).
  * - Handles OpenCode slash commands (/models, /agents, /status, /new, /btw, …) and
  *   streams Co-op events + metrics over SSE; returns the updated contract when changed.
  * - Falls back to a deterministic scripted mode when OpenCode is unavailable.
  */
 
-const PORT = Number(process.env.TESSERA_ORCHESTRATOR_PORT ?? 4317);
-const HOST = process.env.TESSERA_ORCHESTRATOR_HOST ?? '127.0.0.1';
-const ALLOWED_ORIGIN = process.env.TESSERA_STUDIO_ORIGIN ?? 'http://localhost:5173';
-const COOP_AGENT = process.env.TESSERA_AGENT ?? 'tessera-coop';
-const DEFAULT_MODEL = process.env.TESSERA_MODEL ?? '';
+const PORT = Number(process.env.TARASKIT_ORCHESTRATOR_PORT ?? 4317);
+const HOST = process.env.TARASKIT_ORCHESTRATOR_HOST ?? '127.0.0.1';
+const ALLOWED_ORIGIN = process.env.TARASKIT_STUDIO_ORIGIN ?? 'http://localhost:5173';
+const COOP_AGENT = process.env.TARASKIT_AGENT ?? 'taraskit-coop';
+const DEFAULT_MODEL = process.env.TARASKIT_MODEL ?? '';
 const OPENCODE_BIN = process.env.OPENCODE_BIN ?? 'opencode';
-const FORCE_SCRIPTED = process.env.TESSERA_OPENCODE === 'off';
-const RUN_TIMEOUT_MS = Number(process.env.TESSERA_RUN_TIMEOUT_MS ?? 240000);
+const FORCE_SCRIPTED = process.env.TARASKIT_OPENCODE === 'off';
+const RUN_TIMEOUT_MS = Number(process.env.TARASKIT_RUN_TIMEOUT_MS ?? 240000);
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const WORKSPACE_ROOT = process.env.TESSERA_WORKSPACE_ROOT ?? join(homedir(), '.tessera', 'projects');
-const MCP_SERVER = join(REPO_ROOT, 'tessera-mcp', 'dist', 'server.js');
+const WORKSPACE_ROOT = process.env.TARASKIT_WORKSPACE_ROOT ?? join(homedir(), '.taraskit', 'projects');
+const USE_LEGACY_WORKSPACE_PATHS = !process.env.TARASKIT_WORKSPACE_ROOT;
+const LEGACY_WORKSPACE_ROOT = USE_LEGACY_WORKSPACE_PATHS ? join(homedir(), '.tessera', 'projects') : '';
+const LEGACY_WORKSPACE_REGISTRY = USE_LEGACY_WORKSPACE_PATHS ? join(homedir(), '.tessera', 'workspaces.json') : '';
+const MCP_SERVER = join(REPO_ROOT, 'taraskit-mcp', 'dist', 'server.js');
 const OPENCODE_DB = join(homedir(), '.local', 'share', 'opencode', 'opencode.db');
 const MODELS_CACHE = join(homedir(), '.cache', 'opencode', 'models.json');
 
@@ -132,12 +143,12 @@ function safeProjectId(projectId: string): string {
 }
 
 const WORKSPACE_REGISTRY =
-  process.env.TESSERA_WORKSPACE_REGISTRY ?? join(dirname(WORKSPACE_ROOT), 'workspaces.json');
+  process.env.TARASKIT_WORKSPACE_REGISTRY ?? join(dirname(WORKSPACE_ROOT), 'workspaces.json');
 
-function readWorkspaceRegistry(): Record<string, string> {
+function readRegistryFile(path: string): Record<string, string> {
   try {
-    if (!existsSync(WORKSPACE_REGISTRY)) return {};
-    const parsed = JSON.parse(readFileSync(WORKSPACE_REGISTRY, 'utf8'));
+    if (!path || !existsSync(path)) return {};
+    const parsed = JSON.parse(readFileSync(path, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed)) {
@@ -149,10 +160,28 @@ function readWorkspaceRegistry(): Record<string, string> {
   }
 }
 
+function readWorkspaceRegistry(): Record<string, string> {
+  const out = readRegistryFile(LEGACY_WORKSPACE_REGISTRY);
+  Object.assign(out, readRegistryFile(WORKSPACE_REGISTRY));
+  return out;
+}
+
 function writeWorkspaceRegistry(registry: Record<string, string>) {
   try {
     mkdirSync(dirname(WORKSPACE_REGISTRY), { recursive: true });
     writeFileSync(WORKSPACE_REGISTRY, `${JSON.stringify(registry, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
+}
+
+function removeFromLegacyRegistry(projectId: string) {
+  try {
+    if (!LEGACY_WORKSPACE_REGISTRY || !existsSync(LEGACY_WORKSPACE_REGISTRY)) return;
+    const legacy = readRegistryFile(LEGACY_WORKSPACE_REGISTRY);
+    if (!(projectId in legacy)) return;
+    delete legacy[projectId];
+    writeFileSync(LEGACY_WORKSPACE_REGISTRY, `${JSON.stringify(legacy, null, 2)}\n`);
   } catch {
     // best effort
   }
@@ -169,6 +198,7 @@ function unregisterWorkspace(projectId: string) {
   if (!(projectId in registry)) return;
   delete registry[projectId];
   writeWorkspaceRegistry(registry);
+  removeFromLegacyRegistry(projectId);
 }
 
 function slugFromDir(dir: string): string {
@@ -180,7 +210,7 @@ function slugFromDir(dir: string): string {
       ?.toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'tessera-app'
+      .slice(0, 48) || 'taraskit-app'
   );
 }
 
@@ -198,19 +228,35 @@ function uniqueProjectId(base: string, dir: string): string {
   return id;
 }
 
+function migrateLegacyWorkspaceDir(dir: string) {
+  try {
+    const legacy = join(dir, '.tessera');
+    const current = join(dir, '.taraskit');
+    if (existsSync(legacy) && !existsSync(current)) renameSync(legacy, current);
+  } catch {
+    // best effort — legacy read paths still work if rename is not possible
+  }
+}
+
 function workspaceFor(projectId: string): string {
   const registry = readWorkspaceRegistry();
   if (registry[projectId]) return registry[projectId];
-  return join(WORKSPACE_ROOT, safeProjectId(projectId));
+  const current = join(WORKSPACE_ROOT, safeProjectId(projectId));
+  if (existsSync(current)) return current;
+  if (LEGACY_WORKSPACE_ROOT) {
+    const legacy = join(LEGACY_WORKSPACE_ROOT, safeProjectId(projectId));
+    if (existsSync(legacy)) return legacy;
+  }
+  return current;
 }
 
 function sessionFile(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'coop-session.json');
+  return join(session.workspaceDir, '.taraskit', 'coop-session.json');
 }
 
 function persistSession(session: ProjectSession) {
   try {
-    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     writeFileSync(
       sessionFile(session),
       `${JSON.stringify(
@@ -234,6 +280,7 @@ function sessionFor(projectId: string): ProjectSession {
   let session = sessions.get(projectId);
   if (!session) {
     const workspaceDir = workspaceFor(projectId);
+    migrateLegacyWorkspaceDir(workspaceDir);
     session = {
       projectId,
       workspaceDir,
@@ -246,7 +293,7 @@ function sessionFor(projectId: string): ProjectSession {
       subscribers: new Set(),
     };
     try {
-      const file = join(workspaceDir, '.tessera', 'coop-session.json');
+      const file = join(workspaceDir, '.taraskit', 'coop-session.json');
       if (existsSync(file)) {
         const stored = JSON.parse(readFileSync(file, 'utf8')) as {
           opencodeSessionId?: string | null;
@@ -338,7 +385,8 @@ const wait = (ms: number) => new Promise<void>((resolvePromise) => setTimeout(re
 
 function ensureWorkspace(session: ProjectSession) {
   const dir = session.workspaceDir;
-  mkdirSync(join(dir, '.tessera'), { recursive: true });
+  migrateLegacyWorkspaceDir(dir);
+  mkdirSync(join(dir, '.taraskit'), { recursive: true });
   const link = join(dir, '.opencode');
   if (!existsSync(link)) {
     try {
@@ -352,11 +400,11 @@ function ensureWorkspace(session: ProjectSession) {
     $schema: 'https://opencode.ai/config.json',
     mcp: {
       servers: {
-        tessera: {
+        taraskit: {
           type: 'local',
           command: ['node', MCP_SERVER],
           cwd: '.',
-          environment: { TESSERA_PROJECT_FILE: join(dir, '.tessera', 'project.json') },
+          environment: { TARASKIT_PROJECT_FILE: join(dir, '.taraskit', 'project.json') },
         },
       },
     },
@@ -367,10 +415,10 @@ function ensureWorkspace(session: ProjectSession) {
   const mcpPath = join(dir, '.mcp.json');
   const mcpConfig = {
     mcpServers: {
-      tessera: {
+      taraskit: {
         command: 'node',
         args: [MCP_SERVER],
-        env: { TESSERA_PROJECT_FILE: join(dir, '.tessera', 'project.json') },
+        env: { TARASKIT_PROJECT_FILE: join(dir, '.taraskit', 'project.json') },
       },
     },
   };
@@ -382,19 +430,19 @@ function ensureWorkspace(session: ProjectSession) {
     writeFileSync(
       guidePath,
       [
-        '# Tessera project workspace',
+        '# TarasKit project workspace',
         '',
-        'This workspace is shared by Tessera Studio and any MCP-capable coding agent.',
+        'This workspace is shared by TarasKit Studio and any MCP-capable coding agent.',
         '',
-        '- Blueprint (source of truth): `.tessera/project.json`',
+        '- Blueprint (source of truth): `.taraskit/project.json`',
         '- Generated app code: `app/` (scaffolded as one project, never per block)',
         '- Block → code locations: `app/code-map.json` (metadata only)',
-        '- Code manifest: `.tessera/code.json`',
+        '- Code manifest: `.taraskit/code.json`',
         '',
         '## MCP',
         '',
-        'Connect the `tessera` MCP server (see `opencode.jsonc` or `.mcp.json`) with',
-        '`TESSERA_PROJECT_FILE` pointing at `.tessera/project.json`.',
+        'Connect the `taraskit` MCP server (see `opencode.jsonc` or `.mcp.json`) with',
+        '`TARASKIT_PROJECT_FILE` pointing at `.taraskit/project.json`.',
         '',
         'Tools: get_project, get_spec, get_changes, update_app, set_model, set_tests, set_design_directions,',
         'list_blocks, add_block, update_block, add_modifier, remove_block, connect_blocks, remove_connection,',
@@ -407,7 +455,7 @@ function ensureWorkspace(session: ProjectSession) {
         '3. Keep code and blueprint aligned in the same run: whenever you change blocks, app or',
         '   design, update the existing files in `app/` IN PLACE (never delete app/ or start from',
         '   scratch) and refresh `app/code-map.json` line ranges. Preserve unrelated code.',
-        '   Tessera Studio watches the workspace and shows View code / Code not aligned.',
+        '   TarasKit Studio watches the workspace and shows View code / Code not aligned.',
         '4. Tests start empty; add project-specific tests with set_tests (no generic boilerplate).',
         '5. This workspace is a git repo — the orchestrator commits after AI/codegen changes.',
         '',
@@ -417,11 +465,11 @@ function ensureWorkspace(session: ProjectSession) {
   ensureGitWorkspace(session);
 }
 
-const GIT_BIN = process.env.TESSERA_GIT_BIN ?? 'git';
+const GIT_BIN = process.env.TARASKIT_GIT_BIN ?? 'git';
 const GITIGNORE_LINES = [
-  '.tessera/coop-session.json',
-  '.tessera/write.lock',
-  '.tessera/app-tests.json',
+  '.taraskit/coop-session.json',
+  '.taraskit/write.lock',
+  '.taraskit/app-tests.json',
   'node_modules/',
   '.env',
   '.env.*',
@@ -445,8 +493,8 @@ function ensureGitWorkspace(session: ProjectSession): boolean {
     if (!existsSync(join(dir, '.git'))) {
       const init = runGit(dir, ['init', '-q']);
       if (!init || init.status !== 0) return false;
-      runGit(dir, ['config', 'user.name', 'Tessera AI']);
-      runGit(dir, ['config', 'user.email', 'tessera@local']);
+      runGit(dir, ['config', 'user.name', 'TarasKit AI']);
+      runGit(dir, ['config', 'user.email', 'taraskit@local']);
     }
     const ignorePath = join(dir, '.gitignore');
     const existing = existsSync(ignorePath) ? readFileSync(ignorePath, 'utf8') : '';
@@ -482,19 +530,19 @@ function gitCommitWorkspace(session: ProjectSession, message: string): boolean {
 }
 
 function contractPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'project.json');
+  return join(session.workspaceDir, '.taraskit', 'project.json');
 }
 
 function historyPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'history.jsonl');
+  return join(session.workspaceDir, '.taraskit', 'history.jsonl');
 }
 
 function testsPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'tests.json');
+  return join(session.workspaceDir, '.taraskit', 'tests.json');
 }
 
 function appTestsPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'app-tests.json');
+  return join(session.workspaceDir, '.taraskit', 'app-tests.json');
 }
 
 function readAppTestRun(session: ProjectSession): AppTestRun | null {
@@ -509,7 +557,7 @@ function readAppTestRun(session: ProjectSession): AppTestRun | null {
 
 function writeAppTestRun(session: ProjectSession, run: AppTestRun) {
   try {
-    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     writeFileSync(appTestsPath(session), `${JSON.stringify(run, null, 2)}\n`);
   } catch {
     // best effort
@@ -524,7 +572,7 @@ function writeContract(session: ProjectSession, contract: unknown) {
   else session.watch = snapshotWatchState(session);
   // First contract write in a workspace creates the initial git commit.
   if (!hasGitHead(session.workspaceDir)) {
-    gitCommitWorkspace(session, 'chore: initial Tessera workspace + brief');
+    gitCommitWorkspace(session, 'chore: initial TarasKit workspace + brief');
   }
 }
 
@@ -554,7 +602,7 @@ function readHistoryEntries(session: ProjectSession): unknown[] {
 }
 
 function appendHistoryEntry(session: ProjectSession, entry: unknown) {
-  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
   const id = entry && typeof entry === 'object' ? (entry as { id?: unknown }).id : undefined;
   if (typeof id === 'string' && id) {
     const exists = readHistoryEntries(session).some((existing) => (existing as { id?: unknown })?.id === id);
@@ -578,7 +626,7 @@ function readTests(session: ProjectSession): unknown | null {
 }
 
 function writeTests(session: ProjectSession, payload: unknown) {
-  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
   const text = `${JSON.stringify(payload, null, 2)}\n`;
   writeFileSync(testsPath(session), text);
   if (session.watch) session.watch.testsText = text;
@@ -588,7 +636,7 @@ function defaultContract(name: string): any {
   const title = (name || 'Untitled project').trim().slice(0, 60) || 'Untitled project';
   return {
     schemaVersion: '0.1.0',
-    brief: { idea: `${title} — a new Tessera project.`, problem: '', audience: '', directionCount: 3 },
+    brief: { idea: `${title} — a new TarasKit project.`, problem: '', audience: '', directionCount: 3 },
     app: {
       title,
       kicker: 'New project',
@@ -654,11 +702,12 @@ function listWorkspaceProjects(): {
   for (const [projectId, dir] of Object.entries(readWorkspaceRegistry())) {
     if (!candidates.has(projectId)) candidates.set(projectId, dir);
   }
-  if (existsSync(WORKSPACE_ROOT)) {
+  for (const root of [LEGACY_WORKSPACE_ROOT, WORKSPACE_ROOT]) {
+    if (!root || !existsSync(root)) continue;
     try {
-      for (const entry of readdirSync(WORKSPACE_ROOT, { withFileTypes: true })) {
+      for (const entry of readdirSync(root, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
-        if (!candidates.has(entry.name)) candidates.set(entry.name, join(WORKSPACE_ROOT, entry.name));
+        if (!candidates.has(entry.name)) candidates.set(entry.name, join(root, entry.name));
       }
     } catch {
       // ignore unreadable workspace root
@@ -666,8 +715,10 @@ function listWorkspaceProjects(): {
   }
   for (const [projectId, dir] of candidates) {
     if (seen.has(projectId)) continue;
-    const file = join(dir, '.tessera', 'project.json');
-    if (!existsSync(file)) continue;
+    const file = [join(dir, '.taraskit', 'project.json'), join(dir, '.tessera', 'project.json')].find((candidate) =>
+      existsSync(candidate),
+    );
+    if (!file) continue;
     try {
       const contract = JSON.parse(readFileSync(file, 'utf8'));
       const title = String(
@@ -698,11 +749,11 @@ function codeDirPath(session: ProjectSession): string {
 }
 
 function codeManifestPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'code.json');
+  return join(session.workspaceDir, '.taraskit', 'code.json');
 }
 
 function alignedContractPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'aligned-contract.json');
+  return join(session.workspaceDir, '.taraskit', 'aligned-contract.json');
 }
 
 function readAlignedContract(session: ProjectSession): any | null {
@@ -717,7 +768,7 @@ function readAlignedContract(session: ProjectSession): any | null {
 
 function writeAlignedContract(session: ProjectSession, contract: unknown) {
   try {
-    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     writeFileSync(alignedContractPath(session), `${JSON.stringify(contract, null, 2)}\n`);
   } catch {
     // best effort
@@ -747,7 +798,7 @@ function readCodeManifest(session: ProjectSession): CodeManifest {
 
 function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
   try {
-    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     const text = `${JSON.stringify(manifest, null, 2)}\n`;
     writeFileSync(codeManifestPath(session), text);
     if (session.watch) {
@@ -878,7 +929,7 @@ function isRichModel(contract: any): boolean {
 
 /** Builder time budget: complex projects (system blocks / rich model) get a longer run. */
 function buildTimeoutFor(contract: any): number {
-  const configured = Number(process.env.TESSERA_BUILD_TIMEOUT_MS ?? 0);
+  const configured = Number(process.env.TARASKIT_BUILD_TIMEOUT_MS ?? 0);
   if (configured > 0) return configured;
   return systemBlocksOf(contract).length > 0 || isRichModel(contract) ? 900000 : 600000;
 }
@@ -1006,7 +1057,7 @@ function readJsonFile(path: string): any | null {
 function findRunnerTargets(session: ProjectSession): RunTargets | { error: string } {
   const appDir = codeDirPath(session);
   const files = listAppFiles(appDir).map((file) => file.path);
-  if (!files.length) return { error: 'No app code yet — run /code in AI Co-op (or `tessera code`) first.' };
+  if (!files.length) return { error: 'No app code yet — run /code in AI Co-op (or `taraskit code`) first.' };
 
   // Optional project run config: app/run.json (flexible run config) overrides auto-detection.
   const runJsonPath = join(appDir, 'run.json');
@@ -1078,7 +1129,7 @@ function findRunnerTargets(session: ProjectSession): RunTargets | { error: strin
   const modeArg =
     typeof runConfig?.mode === 'string' && runConfig.mode.trim()
       ? runConfig.mode.trim()
-      : (process.env.TESSERA_RUNNER_MODE ?? '').trim();
+      : (process.env.TARASKIT_RUNNER_MODE ?? '').trim();
   if (modeArg && modeArg !== 'node' && modeArg !== 'command' && modeArg !== 'wrangler') {
     return { error: `app/run.json mode must be "node", "command" or "wrangler" (got "${modeArg}").` };
   }
@@ -1159,7 +1210,7 @@ async function waitForRunnerHealth(
 ): Promise<boolean> {
   const started = Date.now();
   const url =
-    mode === 'node' ? `http://127.0.0.1:${port}/__tessera/health` : `http://127.0.0.1:${port}/`;
+    mode === 'node' ? `http://127.0.0.1:${port}/__taraskit/health` : `http://127.0.0.1:${port}/`;
   while (Date.now() - started < timeoutMs) {
     if (!session.runner?.child) return false;
     try {
@@ -1218,7 +1269,7 @@ async function stopRunner(session: ProjectSession): Promise<RunnerState> {
 }
 
 function wranglerBin(appDir: string): string | null {
-  const explicit = process.env.TESSERA_WRANGLER_BIN;
+  const explicit = process.env.TARASKIT_WRANGLER_BIN;
   if (explicit) {
     try {
       const probe = spawnSync(explicit, ['--version'], { encoding: 'utf8', timeout: 5000 });
@@ -1471,7 +1522,7 @@ async function runAppTests(session: ProjectSession): Promise<AppTestRun> {
       results: [],
       output: '',
       command: '',
-      error: 'No app code yet — run /code (or `tessera code`) first.',
+      error: 'No app code yet — run /code (or `taraskit code`) first.',
     };
   }
   const testFiles = files.filter((path) => /(^|\/)tests?\/.*\.test\.(mjs|js|cjs)$/.test(path));
@@ -1592,7 +1643,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
   const runner = session.runner?.state;
   let boot: AppHealth['boot'] = runner?.status ?? 'stopped';
   if (boot === 'running' && runner?.port) {
-    const probeUrl = runner.mode === 'node' ? `http://127.0.0.1:${runner.port}/__tessera/health` : `http://127.0.0.1:${runner.port}/`;
+    const probeUrl = runner.mode === 'node' ? `http://127.0.0.1:${runner.port}/__taraskit/health` : `http://127.0.0.1:${runner.port}/`;
     if (!(await probeRunning(probeUrl))) boot = 'error';
   }
 
@@ -1654,7 +1705,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
    -------------------------------------------------------------------------- */
 
 function deployStatePath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'deploy.json');
+  return join(session.workspaceDir, '.taraskit', 'deploy.json');
 }
 
 function readDeployState(session: ProjectSession): DeployState {
@@ -1677,7 +1728,7 @@ function readDeployState(session: ProjectSession): DeployState {
 function writeDeployState(session: ProjectSession, state: DeployState) {
   session.deploy = state;
   try {
-    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     writeFileSync(deployStatePath(session), `${JSON.stringify(state, null, 2)}\n`);
   } catch {
     // best effort
@@ -1698,12 +1749,12 @@ function workerNameFor(session: ProjectSession): string {
       .toLowerCase()
       .replace(/[^a-z0-9]/g, '')
       .slice(-4) || 'app';
-  return `tessera-${slug}-${suffix}`;
+  return `taraskit-${slug}-${suffix}`;
 }
 
 function ensureDeployWranglerConfig(session: ProjectSession, targets: RunTargets, workerName: string): string {
   if (targets.wranglerRel) return join(targets.appDir, targets.wranglerRel);
-  const path = join(session.workspaceDir, '.tessera', 'deploy-wrangler.jsonc');
+  const path = join(session.workspaceDir, '.taraskit', 'deploy-wrangler.jsonc');
   const config = {
     name: workerName,
     main: join(targets.appDir, targets.workerRel),
@@ -1712,7 +1763,7 @@ function ensureDeployWranglerConfig(session: ProjectSession, targets: RunTargets
       ? { assets: { directory: targets.frontendRel === '.' ? targets.appDir : join(targets.appDir, targets.frontendRel) } }
       : {}),
   };
-  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
   return path;
 }
@@ -1724,7 +1775,7 @@ async function runDeploy(session: ProjectSession): Promise<DeployState> {
   const contract = readContract(session) as any;
   const manifest = readCodeManifest(session);
   if (manifest.status !== 'ready' || !manifest.contractHash) {
-    return { status: 'error', error: 'No generated app yet — run /code in AI Co-op (or `tessera code`) first.' };
+    return { status: 'error', error: 'No generated app yet — run /code in AI Co-op (or `taraskit code`) first.' };
   }
   if (contract && manifest.contractHash !== contractFingerprint(contract)) {
     return { status: 'error', error: 'Code not aligned — run /code to align the app before sharing it.' };
@@ -1849,7 +1900,7 @@ interface WriteLockInfo {
 }
 
 function writeLockPath(session: ProjectSession): string {
-  return join(session.workspaceDir, '.tessera', 'write.lock');
+  return join(session.workspaceDir, '.taraskit', 'write.lock');
 }
 
 function pidAlive(pid: number): boolean {
@@ -1889,7 +1940,7 @@ function readWriteLock(session: ProjectSession): WriteLockInfo | null {
 }
 
 function writeLockInfo(session: ProjectSession, info: WriteLockInfo) {
-  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
   writeFileSync(writeLockPath(session), `${JSON.stringify(info, null, 2)}\n`);
 }
 
@@ -1907,7 +1958,7 @@ function workspaceOpencodeProcesses(session: ProjectSession): number[] {
         if (!(cwd === root || cwd.startsWith(`${root}/`))) continue;
         const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ').trim();
         if (!cmdline) continue;
-        if (/(?:^|\/|\s)opencode(?:\.exe)?(?:\s|$)/.test(cmdline) && !/tessera-mcp|runner\.mjs/.test(cmdline)) out.push(pid);
+        if (/(?:^|\/|\s)opencode(?:\.exe)?(?:\s|$)/.test(cmdline) && !/taraskit-mcp|runner\.mjs/.test(cmdline)) out.push(pid);
       } catch {
         // process exited or not readable
       }
@@ -2039,10 +2090,10 @@ function buildBuilderPrompt(
     : [];
   return [
     existing.length
-      ? 'Update the existing Tessera app in ./app/ in place (never per block, never from scratch).'
-      : 'Scaffold the whole app for this Tessera project as ONE project into ./app/ (never per block).',
+      ? 'Update the existing TarasKit app in ./app/ in place (never per block, never from scratch).'
+      : 'Scaffold the whole app for this TarasKit project as ONE project into ./app/ (never per block).',
     '',
-    'Read .tessera/project.json (use the tessera MCP tools get_project, get_spec, list_blocks, compile). It is the blueprint:',
+    'Read .taraskit/project.json (use the taraskit MCP tools get_project, get_spec, list_blocks, compile). It is the blueprint:',
     '- app: title, copy, items, form fields, storage, processing, io, output, theme',
     '- blocks: the program graph (interfaces, logic, store, modifiers) with typed ports',
     '- blocks.custom: system blocks (frontend, backend, database, shared package, children) with runtime, hosting, owns, rules, parent, appliesTo and contracts',
@@ -2067,10 +2118,10 @@ function buildBuilderPrompt(
     '- App Model implementation: entities → tables + db helpers; flows → handlers (e.g. POST /api/flows/<id>) executing every step in order with `when` conditions and input validation; roles → request role resolution + gates on views and flow actions (403 when denied); views → frontend pages/tabs filtered by role; jobs → Worker `scheduled`/`queue` handlers plus wrangler triggers; integrations → envKey config, never inline secrets; tenantScoped entities → every query filtered by tenant_id.',
     '- app/code-map.json — metadata mapping each block id (including child blocks) to where it lives across the files, e.g. {"blocks":{"ui":[{"file":"index.html","start":12,"end":48,"symbol":"hero + catalogue"}],"backend":[{"file":"backend/worker.js","start":1,"end":80,"symbol":"tenant-scoped routes"}]}}. Use paths relative to app/ and 1-based line ranges; include every compiled block id.',
     '- app/tests/*.test.mjs — generated tests using `node:test` + `node:assert/strict` that run with `node --test`: contract invariants; for complex projects import the Worker + local D1 adapter and test health, entity CRUD (including tenant isolation), every flow, role gates (allowed and denied) and job triggers; plus one test per App Model entity/flow/role/job. `tests.cases` is the project’s test intent — cover every enabled test case with a real assertion (named clearly from the case label) and never add generic boilerplate unrelated to this brief. Map each test block\'s line range to its target block id in app/code-map.json (entity test → store block, flow test → backend/processing block, role test → auth block, job test → queue block, worker smoke → backend block).',
-    '- app/README.md — one short file (run locally + deploy). Deploy/share uses wrangler (`wrangler deploy --name tessera-<slug>-<id>`); keep wrangler.jsonc accurate (main, assets, bindings, vars) so the generated app can be shared to *.workers.dev.',
+    '- app/README.md — one short file (run locally + deploy). Deploy/share uses wrangler (`wrangler deploy --name taraskit-<slug>-<id>`); keep wrangler.jsonc accurate (main, assets, bindings, vars) so the generated app can be shared to *.workers.dev.',
     '',
     'Work in stages within this single run: (1) schema + wrangler config + shared package, (2) backend db/flows/worker, (3) frontend views, (4) tests + code-map + README. Write complete files as you go so partial progress is preserved if the time limit is reached; never leave placeholder TODOs.',
-    'Rules: only create or edit files inside app/; never delete app/ or existing files you did not replace; do not edit .tessera/project.json; obey every constraint in blocks.constraints; never add routes, fields or blocks the contract does not contain; every code file must be owned by a block in app/code-map.json (cross-cutting modifiers such as telemetry/ratelimit/queue/auth live inside the deployable folder where they run, e.g. backend/telemetry.js, but must be mapped to the modifier block id — not to backend; only README and deploy config are project-level); use the exact selected design direction above for every visual choice; write complete files directly without long self-review. Report the files you created, changed or left untouched.',
+    'Rules: only create or edit files inside app/; never delete app/ or existing files you did not replace; do not edit .taraskit/project.json; obey every constraint in blocks.constraints; never add routes, fields or blocks the contract does not contain; every code file must be owned by a block in app/code-map.json (cross-cutting modifiers such as telemetry/ratelimit/queue/auth live inside the deployable folder where they run, e.g. backend/telemetry.js, but must be mapped to the modifier block id — not to backend; only README and deploy config are project-level); use the exact selected design direction above for every visual choice; write complete files directly without long self-review. Report the files you created, changed or left untouched.',
   ].join('\n');
 }
 
@@ -2085,7 +2136,7 @@ function escapeHtml(value: unknown): string {
 /** Deterministic fallback app when OpenCode is unavailable (offline/scripted mode). */
 function writeScriptedApp(contract: any, appDir: string) {
   const app = contract?.app ?? {};
-  const title = String(app.title ?? 'Tessera app');
+  const title = String(app.title ?? 'TarasKit app');
   const design = contract?.design ?? {};
   const { direction } = selectedDirectionFromContract(contract);
   const hints = design.hints ?? {};
@@ -2193,7 +2244,7 @@ form?.addEventListener('submit', (event) => {
 });
 `;
 
-  const workerJs = `// Cloudflare Workers entry for ${title} (generated from the Tessera blueprint).
+  const workerJs = `// Cloudflare Workers entry for ${title} (generated from the TarasKit blueprint).
 export default {
   async fetch(request) {
     const url = new URL(request.url);
@@ -2209,7 +2260,7 @@ export default {
 
   const readme = `# ${title} — generated app
 
-Generated by the Tessera builder from \`.tessera/project.json\`.
+Generated by the TarasKit builder from \`.taraskit/project.json\`.
 
 ## Files
 - \`index.html\`, \`styles.css\`, \`app.js\` — static UI
@@ -2320,7 +2371,7 @@ function systemBlocksOf(contract: any): any[] {
 /** Deterministic offline scaffold for complex projects: Cloudflare Workers + D1 target. */
 function writeScriptedSystemApp(contract: any, appDir: string) {
   const app = contract?.app ?? {};
-  const title = String(app.title ?? 'Tessera app');
+  const title = String(app.title ?? 'TarasKit app');
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app';
   const { direction } = selectedDirectionFromContract(contract);
   const hints = contract?.design?.hints ?? {};
@@ -2394,7 +2445,7 @@ function writeScriptedSystemApp(contract: any, appDir: string) {
 
   /* ---------------- shared model module / backend model ---------------- */
   const modelModuleRel = sharedRoot ? `../${sharedFolder}/index.js` : './model.js';
-  const modelSource = `// App Model shared by the Worker, frontend and tests (generated from the Tessera blueprint).
+  const modelSource = `// App Model shared by the Worker, frontend and tests (generated from the TarasKit blueprint).
 export const MODEL = ${JSON.stringify(effectiveModel, null, 2)};
 export const ENTITIES = MODEL.entities;
 export const FLOWS = MODEL.flows;
@@ -3223,7 +3274,7 @@ input, select { padding: 8px; border: 1px solid rgba(0,0,0,.15); border-radius: 
 .log { background: rgba(0,0,0,.06); padding: 10px; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; min-height: 44px; }
 `;
   const frontendJs = `// ${interfaceRoot.id} — role-aware views for the App Model.
-const API = window.TESSERA_API_URL || '';
+const API = window.TARASKIT_API_URL || '';
 const state = { model: null, role: '', tenant: 'default', viewId: '' };
 const logEl = document.getElementById('log');
 const roleSelect = document.getElementById('role-select');
@@ -3669,7 +3720,7 @@ boot();
   /* ---------------- README + code-map ---------------- */
   const readme = `# ${title}
 
-Offline scaffold generated from the Tessera blueprint (scripted fallback).
+Offline scaffold generated from the TarasKit blueprint (scripted fallback).
 Complex apps target **Cloudflare Workers + D1 (SQLite) + KV + R2 + Queues**.
 
 Components:
@@ -3685,7 +3736,7 @@ Model: ${entities.length} entities · ${flows.length} flows · ${views.length} v
 
 ## Run locally
 - Backend Worker: \`cd ${backendFolder} && wrangler dev\` (uses local D1 via the \`DB\` binding; apply \`${storeFolder}/schema.sql\` first with \`wrangler d1 execute ${slug}-db --local --file=../${storeFolder}/schema.sql\`).
-- Frontend: serve \`${frontendFolder}/\` with any static server and point \`window.TESSERA_API_URL\` at the Worker if they run on different origins.
+- Frontend: serve \`${frontendFolder}/\` with any static server and point \`window.TARASKIT_API_URL\` at the Worker if they run on different origins.
 - Tests (Node 22+, no install needed): \`node --test tests/model.test.mjs\` — uses the local D1 adapter (\`node:sqlite\`) against the real Worker.
 
 Bindings in \`${backendFolder}/wrangler.jsonc\`: D1 \`DB\`, R2 \`ARCHIVE\`${hasCache ? ', KV `CACHE`' : ''}${hasQueue ? ', Queues `JOBS`' : ''}${crons.length ? `, cron ${crons.join(' / ')}` : ''}.
@@ -3808,7 +3859,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
       fileHints,
     });
     const result = await runOpencode(session, prompt, undefined, {
-      agent: 'tessera-builder',
+      agent: 'taraskit-builder',
       adoptSession: false,
       codegen: true,
       timeoutMs: buildTimeoutFor(contract),
@@ -3850,7 +3901,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
       generatedAt: Date.now(),
       contractHash: previousManifest.contractHash,
       designId: previousManifest.designId,
-      agent: 'tessera-builder',
+      agent: 'taraskit-builder',
       files: partialFiles,
       ...(blockMap ? { blockMap } : {}),
       ...(modelMap ? { modelMap } : {}),
@@ -3872,7 +3923,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
     generatedAt: Date.now(),
     contractHash: contractFingerprint(finalContract),
     designId: finalContract?.design?.designId,
-    agent: opencodeAvailable ? 'tessera-builder' : 'scripted',
+    agent: opencodeAvailable ? 'taraskit-builder' : 'scripted',
     files,
     ...(blockMap ? { blockMap } : {}),
     ...(modelMap ? { modelMap } : {}),
@@ -3900,7 +3951,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
    Side-by-side sync: watch workspace files changed by an external agent harness
    -------------------------------------------------------------------------- */
 
-const WATCH_INTERVAL_MS = Number(process.env.TESSERA_WATCH_MS ?? 1500);
+const WATCH_INTERVAL_MS = Number(process.env.TARASKIT_WATCH_MS ?? 1500);
 
 function pollWorkspaceChanges() {
   for (const session of sessions.values()) {
@@ -3908,7 +3959,7 @@ function pollWorkspaceChanges() {
     if (!session.watch) session.watch = snapshotWatchState(session);
     const watch = session.watch;
     try {
-      // 1. External edit of the blueprint contract (via tessera-mcp or editor).
+      // 1. External edit of the blueprint contract (via taraskit-mcp or editor).
       const contractText = readTextIfExists(contractPath(session));
       if (contractText && contractText !== watch.contractText) {
         watch.contractText = contractText;
@@ -4173,7 +4224,7 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
     case '?': {
       output(
         [
-          'Tessera: /add /move /role /port /unport /remove /blocks /validate /context /commit',
+          'TarasKit: /add /move /role /port /unport /remove /blocks /validate /context /commit',
           'Session: /new /sessions /status /models [provider/model] /agents [name] /btw <question> /init',
           'Inspect: /mcps /skills /compact',
           'Window: /clear /copy /export /exit',
@@ -4300,12 +4351,12 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
         const contract = readContract(session) as any;
         const title = contract?.app?.title ?? session.projectId;
         const lines = [
-          `# ${title} — Tessera workspace`,
+          `# ${title} — TarasKit workspace`,
           '',
           `Project: ${session.projectId}`,
-          `Contract: .tessera/project.json (schemaVersion ${contract?.schemaVersion ?? '0.1.0'})`,
+          `Contract: .taraskit/project.json (schemaVersion ${contract?.schemaVersion ?? '0.1.0'})`,
           '',
-          'Use the tessera MCP tools to read and change the contract: get_project, get_spec, update_app,',
+          'Use the taraskit MCP tools to read and change the contract: get_project, get_spec, update_app,',
           'set_design_directions, list_blocks, add_block, update_block, add_modifier, remove_block, validate, compile, run_tests, commit_snapshot.',
         ];
         writeFileSync(join(session.workspaceDir, 'AGENTS.md'), `${lines.join('\n')}\n`);
@@ -4610,9 +4661,9 @@ const server = createServer(async (req, res) => {
         ? resolve(rawDir.startsWith('~/') ? join(homedir(), rawDir.slice(2)) : rawDir)
         : '';
       if (customDir) {
-        const contractFile = join(customDir, '.tessera', 'project.json');
+        const contractFile = join(customDir, '.taraskit', 'project.json');
         if (existsSync(contractFile)) {
-          sendJson(res, 409, { error: `Folder is already a Tessera workspace: ${customDir}` });
+          sendJson(res, 409, { error: `Folder is already a TarasKit workspace: ${customDir}` });
           return;
         }
         if (existsSync(customDir)) {
@@ -4679,11 +4730,15 @@ const server = createServer(async (req, res) => {
         return;
       }
       const dir = resolve(rawDir.startsWith('~/') ? join(homedir(), rawDir.slice(2)) : rawDir);
-      const contractFile = join(dir, '.tessera', 'project.json');
-      if (!existsSync(contractFile)) {
-        sendJson(res, 404, { error: `Not a Tessera workspace (no .tessera/project.json): ${dir}` });
+      const contractFile = [join(dir, '.taraskit', 'project.json'), join(dir, '.tessera', 'project.json')].find(
+        (candidate) => existsSync(candidate),
+      );
+      if (!contractFile) {
+        sendJson(res, 404, { error: `Not a TarasKit workspace (no .taraskit/project.json): ${dir}` });
         return;
       }
+      migrateLegacyWorkspaceDir(dir);
+      const activeContractFile = join(dir, '.taraskit', 'project.json');
       const registry = readWorkspaceRegistry();
       const existingEntry = Object.entries(registry).find(([, value]) => resolve(value) === dir);
       const requestedId =
@@ -4705,7 +4760,7 @@ const server = createServer(async (req, res) => {
       ensureWorkspace(session);
       let contract: unknown = null;
       try {
-        contract = JSON.parse(readFileSync(contractFile, 'utf8'));
+        contract = JSON.parse(readFileSync(existsSync(activeContractFile) ? activeContractFile : contractFile, 'utf8'));
       } catch {
         sendJson(res, 400, { error: `Invalid contract JSON in ${contractFile}` });
         return;
@@ -4735,7 +4790,7 @@ const server = createServer(async (req, res) => {
         const response = await fetch(parsed.toString(), {
           signal: controller.signal,
           headers: {
-            'User-Agent': 'Mozilla/5.0 (compatible; TesseraDesignReference/0.1)',
+            'User-Agent': 'Mozilla/5.0 (compatible; TarasKitDesignReference/0.1)',
             Accept: 'text/html,application/xhtml+xml',
           },
         });
@@ -4949,10 +5004,10 @@ const server = createServer(async (req, res) => {
       const contractFile = contractPath(session);
       const config = {
         mcpServers: {
-          tessera: {
+          taraskit: {
             command: 'node',
             args: [MCP_SERVER],
-            env: { TESSERA_PROJECT_FILE: contractFile },
+            env: { TARASKIT_PROJECT_FILE: contractFile },
           },
         },
       };
@@ -5091,7 +5146,7 @@ const server = createServer(async (req, res) => {
         sendJson(res, 409, { error: 'project session is busy' });
         return;
       }
-      const codeLock = acquireWriteLock(session, 'tessera-builder', 'code');
+      const codeLock = acquireWriteLock(session, 'taraskit-builder', 'code');
       if (!codeLock.ok) {
         sendJson(res, 409, { error: codeLock.message, lock: codeLock.lock });
         return;
@@ -5257,5 +5312,5 @@ process.on('SIGINT', gracefulShutdown);
 
 server.listen(PORT, HOST, () => {
   const mode = opencodeAvailable ? `opencode (${COOP_AGENT})` : 'scripted';
-  console.log(`Tessera orchestrator listening on http://${HOST}:${PORT} · mode=${mode} · workspaces=${WORKSPACE_ROOT}`);
+  console.log(`TarasKit orchestrator listening on http://${HOST}:${PORT} · mode=${mode} · workspaces=${WORKSPACE_ROOT}`);
 });

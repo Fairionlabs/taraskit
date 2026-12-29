@@ -20,7 +20,7 @@ const GROUPS: { id: BlockGroup; title: string; note: string }[] = [
 
 export function Palette({ present, collapsed, onToggleCollapse, onAdd, pinned = false, onTogglePin }: PaletteProps) {
   const startDrag = (event: DragEvent<HTMLButtonElement>, key: BlockKey) => {
-    event.dataTransfer.setData('application/x-tessera-block', key);
+    event.dataTransfer.setData('application/x-taraskit-block', key);
     event.dataTransfer.setData('text/plain', key);
     event.dataTransfer.effectAllowed = 'copy';
   };

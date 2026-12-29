@@ -65,7 +65,7 @@ const KEYWORDS = new Set([
 const TOKEN_RE =
   /("(?:[^"\\]|\\.)*")|(\/\/.*$)|\b(block|program|tune|route|hero|options|fields|submit|in|out|carries|mode|engine|table|columns|seed|guard|input|price|capacity|id|emit|kind|result|title|body|includes|key|ttl|store|policy|purge|topic|consumer|retries|dead|channel|events|clients|gate|method|protect|binds|match|index|scope|limit|burst|action|traces|metrics|logs|sample|from|on|else|reject|true|false)\b|(@[a-z]+)|\b([a-z][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)\b|\b(\d+(?:\.\d+)?(?:s|ms|m|h|%)?)\b/g;
 
-/** Tokenises one line of Tessera source into coloured spans. */
+/** Tokenises one line of TarasKit source into coloured spans. */
 export function highlightLine(line: string): ReactNode {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;

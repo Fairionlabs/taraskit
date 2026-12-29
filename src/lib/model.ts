@@ -108,7 +108,7 @@ export function resolveModel(model: AppModel | undefined, spec: AppSpec): AppMod
   return hasModel(model) ? model! : deriveModelFromAppSpec(spec);
 }
 
-/** Semantic checks for the App Model (shape validation lives in tessera-schema). */
+/** Semantic checks for the App Model (shape validation lives in taraskit-schema). */
 export function validateModel(model: AppModel): string[] {
   const errors: string[] = [];
   const entityIds = new Set<string>();

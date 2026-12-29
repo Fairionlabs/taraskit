@@ -1,15 +1,15 @@
 {
-  "name": "tessera",
+  "name": "taraskit",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Tessera — a scripted prototype of a language made of AI-generated blocks.",
+  "description": "TarasKit — a scripted prototype of a language made of AI-generated blocks.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build && node scripts/inline-build.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test:e2e": "playwright test",
-    "tessera": "node scripts/tessera.mjs"
+    "taraskit": "node scripts/taraskit.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",

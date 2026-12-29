@@ -1,4 +1,4 @@
-# Plan — Wiring OpenCode as Tessera's Real AI Backbone
+# Plan — Wiring OpenCode as TarasKit's Real AI Backbone
 
 Updated: Sun Dec 27 2026
 Status: decided (MVP) · sandbox = Cloudflare Sandbox SDK, deploy = Cloudflare Workers
@@ -40,7 +40,7 @@ schema allows.
 
 Three design artifacts: the **schema**, the **Block Reference**, and the **shared package**.
 
-1. **Schema (`tessera-schema`)** — the contract for what a developer or agent may
+1. **Schema (`taraskit-schema`)** — the contract for what a developer or agent may
    specify. Modeled on the v2 block language, not the old fixed core list:
    - **`AppSpec`** — the app's content + rules: copy, items, form fields, storage,
      processing, io, output, theme/motif.
@@ -78,21 +78,21 @@ Three design artifacts: the **schema**, the **Block Reference**, and the **share
    block kind is, ports in/out, audiences, modifiers, closure, how a brief flows into an
    `AppSpec` + block graph, how custom blocks/overrides are authored (Co-op commands →
    structured data), valid combinations + examples.
-3. **Shared package** — `tessera-schema` imported by both the studio UI and agent
+3. **Shared package** — `taraskit-schema` imported by both the studio UI and agent
    tooling (single source of truth): exports types, validators (the runtime export
    the MCP `validate` tool calls), JSON Schemas and the schema version.
 
 ## Phase 1 — OpenCode backbone + block-aware MCP server
 
 > **Implemented 2026-12-28 (differs from the draft below):** the orchestrator spawns
-> `opencode run --agent tessera-coop --format json` per project workspace (CLI, not
+> `opencode run --agent taraskit-coop --format json` per project workspace (CLI, not
 > `opencode serve`/`@opencode-ai/sdk`), handles OpenCode slash commands itself, parses
 > `step_finish` metrics, and persists the contract + session under
-> `~/.tessera/projects/<projectId>/.tessera/`. The studio connects through
+> `~/.taraskit/projects/<projectId>/.taraskit/`. The studio connects through
 > `src/lib/orchestrator.ts` (SSE) and falls back to scripted mode when offline.
-> `tessera-mcp` (12 contract tools) is registered in `opencode.jsonc`.
+> `taraskit-mcp` (12 contract tools) is registered in `opencode.jsonc`.
 
-**Architecture (original draft):** Tessera UI → thin Node/TS orchestrator → `opencode serve` (SDK)
+**Architecture (original draft):** TarasKit UI → thin Node/TS orchestrator → `opencode serve` (SDK)
 → custom agents.
 
 1. **Orchestrator service** (new, small, local):
@@ -105,20 +105,20 @@ Three design artifacts: the **schema**, the **Block Reference**, and the **share
    - **Per-project sessions**: one OpenCode session + workspace per project id, so the
      developer can switch projects mid-run without losing in-flight work (multi-project goal).
 2. **Custom agents** in `opencode.jsonc`:
-   - `tessera-researcher` — brief → 2–4 `ResearchOption`s (real web search on
+   - `taraskit-researcher` — brief → 2–4 `ResearchOption`s (real web search on
      current libs/tech via a search MCP).
-   - `tessera-architect` — chosen direction → `AppSpec` + booster set.
-   - `tessera-tuner` — slider changes → strategy/retune proposals.
-   - `tessera-builder` — validated spec → generated app code (the only agent
+   - `taraskit-architect` — chosen direction → `AppSpec` + booster set.
+   - `taraskit-tuner` — slider changes → strategy/retune proposals.
+   - `taraskit-builder` — validated spec → generated app code (the only agent
      that writes code).
-   - `tessera-tester` — generates and runs test cases, reports back.
-3. **`tessera-mcp` server** — agents manipulate blocks as first-class tools
+   - `taraskit-tester` — generates and runs test cases, reports back.
+3. **`taraskit-mcp` server** — agents manipulate blocks as first-class tools
    instead of editing files blindly:
    - `get_project` / `get_spec` — current brief, context, attachments.
    - `list_blocks` / `update_block` / `add_block` / `add_modifier` / `remove_block` —
      mutate the graph through the schema (custom blocks + overrides included).
    - `validate` — zod validation; errors returned to the agent to fix.
-   - `compile` — runs the real `compile.ts`; returns `tessera.tsr` + code.
+   - `compile` — runs the real `compile.ts`; returns `taraskit.tsr` + code.
    - `run_tests`, `commit_snapshot`.
 4. **Skills**: the Phase 0 Block Reference loads into every session so all agents
    share the same understanding.
@@ -127,10 +127,10 @@ Three design artifacts: the **schema**, the **Block Reference**, and the **share
 
 | Stub (current) | Real replacement |
 |---|---|
-| `src/lib/research.ts` | `tessera-researcher` + search MCP |
-| `src/data/templates.ts` (spec presets) | `tessera-architect` |
+| `src/lib/research.ts` | `taraskit-researcher` + search MCP |
+| `src/data/templates.ts` (spec presets) | `taraskit-architect` |
 | `src/lib/strategy.ts` | stays deterministic; agents fill content, sliders drive structure |
-| `src/lib/tests.ts` | `tessera-tester` |
+| `src/lib/tests.ts` | `taraskit-tester` |
 | `src/lib/assistant.ts` | AI Co-op session agent (command line + context) |
 | `src/lib/history.ts` / `docs.ts` | orchestrator triggers them on agent completions |
 
@@ -161,7 +161,7 @@ Four tiers, in order:
    - **Flow:** a **Share** action (Preview / Designs) asks the orchestrator to
      compile the current program into one Worker bundle (static UI assets +
      `/api/v1/*` + `/mcp` routes when those interfaces exist) and deploy it with
-     a generated name (`tessera-<project-slug>-<shortid>`). The studio shows the
+     a generated name (`taraskit-<project-slug>-<shortid>`). The studio shows the
      public `workers.dev` URL with copy button; share metadata (URL, worker name,
      time, revision) is recorded as a doc + history commit.
    - **Preview vs ship:** each share is an immutable preview deployment (Worker
@@ -169,7 +169,7 @@ Four tiers, in order:
      A share can be torn down from the studio or auto-expired after N days.
      "Ship" reuses the same path with a production name.
    - **Config / secrets:** Config keys map onto Worker vars/secrets at deploy time
-     (values are never stored in Tessera); if the Auth block is present it gates
+     (values are never stored in TarasKit); if the Auth block is present it gates
      the routes; Cloudflare Access can wrap a private preview later.
    - **Prerequisites / guardrails:** one Cloudflare account with a `workers.dev`
      subdomain; auth via `wrangler login` or a scoped `CLOUDFLARE_API_TOKEN`;
@@ -188,9 +188,9 @@ chat context).
 
 | Step | Deliverable |
 |---|---|
-| 1 | `tessera-schema` package + Block Reference + JSON Schemas (Phase 0 design first) |
+| 1 | `taraskit-schema` package + Block Reference + JSON Schemas (Phase 0 design first) |
 | 2 | Orchestrator (per-project sessions) + OpenCode (`opencode run` CLI) + researcher agent (swap `research.ts`) |
-| 3 | `tessera-mcp` + architect agent (swap spec generation) |
+| 3 | `taraskit-mcp` + architect agent (swap spec generation) |
 | 4 | Browser interpreter preview |
 | 5 | Sandbox + tester agent |
 | 6 | Builder agent + deploy target |

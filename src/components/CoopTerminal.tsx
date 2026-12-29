@@ -41,7 +41,7 @@ export interface CoopTerminalProps {
 
 const MIN_HEIGHT = 170;
 const MAX_HEIGHT = 620;
-const WIN_KEY = 'tessera:coop-window:v1';
+const WIN_KEY = 'taraskit:coop-window:v1';
 
 interface WinRect {
   x: number;

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TesseraProjectSchema } from '../src/index.ts';
+import { TarasKitProjectSchema } from '../src/index.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const raw = readFileSync(join(root, 'examples/kiln-and-co.project.json'), 'utf8');
-const parsed = TesseraProjectSchema.safeParse(JSON.parse(raw));
+const parsed = TarasKitProjectSchema.safeParse(JSON.parse(raw));
 
 if (!parsed.success) {
   console.error('Sample project is NOT valid:');

@@ -1,22 +1,26 @@
-# Tessera Studio
+# TarasKit
 
-**A developer-first programming flow for building complex apps with AI — without giving up control.**
+**TarasKit is an open-source, developer-first programming flow for building complex apps with AI — without giving up control.**
 
-Tessera is for developers who want AI leverage **and** to stay the architect. You shape the blueprint: blocks, system boundaries, data model, constraints, design direction, tests and tuning. AI does the heavy lifting inside that blueprint at speed. A deterministic compiler turns it into a plan, the builder updates the real app in place, and every change stays visible, aligned, testable and reversible.
+This repo contains two layers:
+- **TarasKit (open source)** — the workspace + blueprint format, schema, CLI, MCP server, orchestrator and agents. A workspace is a portable folder you can commit, inspect and drive from any MCP-capable tool.
+- **TarasKit Studio** — the included visual client: one way to work with the open format. You can also use the CLI or bring your own coding agent.
+
+TarasKit is for developers who want AI leverage **and** to stay the architect. You shape the blueprint: blocks, system boundaries, data model, constraints, design direction, tests and tuning. AI does the heavy lifting inside that blueprint at speed. A deterministic compiler turns it into a plan, the builder updates the real app in place, and every change stays visible, aligned, testable and reversible.
 
 It works for **senior engineers** who want to protect architecture and move faster — and for **juniors** who want to learn system design by doing it. The blueprint makes architecture visible and editable: you can see the blocks, connections, roles, data model and trade-offs, change one thing, and watch what it affects. Start simple, ask AI to explain or propose, and grow into designing the system yourself.
 
 You keep your skills sharp because you are still designing systems, making trade-offs, reviewing diffs, writing tests and owning decisions — not prompting a black box and hoping.
 
-**Tessera is not another prompt-to-app generator.** The brief is only the seed that starts a blueprint. The product is the flow: developer-authored architecture + AI speed + a compiler that disposes.
+**TarasKit is not another prompt-to-app generator.** The brief is only the seed that starts a blueprint. The product is the flow: developer-authored architecture + AI speed + a compiler that disposes.
 
 **New here?** Read the [Studio guide](docs/studio-guide.md) for a quick start, a tour of every component, and what happens behind the scenes. In Studio, press `G` or click the book icon for the in-app guide.
 
 Everything runs locally and works offline by default. With no orchestrator running, the “AI” is deterministic so the flow is testable and repeatable. Optionally, start the local orchestrator to route AI Co-op and blueprint work through real OpenCode agents (see **Real AI (optional)** below). Bring your own MCP agent too — the blueprint is the shared contract.
 
-## Why Tessera
+## Why TarasKit
 
-| You want… | Tessera gives you… |
+| You want… | TarasKit gives you… |
 |---|---|
 | **Stay in control — and learn as you go** | An explicit blueprint you own: blocks, system connections, constraints, App Model, design, tests, config and tuning. It makes system design visible, so juniors can learn by changing one piece and seeing the effect, and seniors keep full control. AI edits it only through validated tools. |
 | **Move at AI speed** | `/code` updates the whole generated app in place, focused on what changed — never from scratch, never per block. |
@@ -59,16 +63,16 @@ If the page looks unchanged after pulling new work, run `npm run build` again (f
 
 The studio stays on the offline scripted engine unless the local orchestrator answers on `http://127.0.0.1:4317`.
 
-1. Build the MCP server (once, or after `tessera-mcp/` changes):
+1. Build the MCP server (once, or after `taraskit-mcp/` changes):
    ```bash
-   cd tessera-mcp && npm install && npm run build
+   cd taraskit-mcp && npm install && npm run build
    ```
 2. Start the orchestrator:
    ```bash
    cd orchestrator && npm install && npm run dev
    ```
-   When the `opencode` CLI is on your PATH, the orchestrator runs in **opencode** mode and spawns `opencode run --agent tessera-coop --format json` per project workspace. Set `TESSERA_OPENCODE=off` to force scripted mode (or if OpenCode is not installed).
-3. Keep the studio running on http://localhost:5173. When the orchestrator is online, brief commits and AI Co-op prompts go to it, and OpenCode can call the `tessera-mcp` contract tools (`get_project`, `update_app`, `set_model`, `set_tests`, `set_design_directions`, `add_block`, `validate`, `compile`, `run_tests`, `commit_snapshot`, …) via the workspace's generated `opencode.jsonc`. Each project gets a workspace at `~/.tessera/projects/<projectId>/` holding `.tessera/project.json` (the contract), `.tessera/coop-session.json` (session id, metrics, events), `.tessera/code.json` + `app/` (generated app files, manifest, optional `app/code-map.json`), a `.opencode` link to the repo agents/skill, plus `.mcp.json` + `AGENTS.md` for any external MCP harness. **`/code` in AI Co-op** (or chat “scaffold the app”) runs `tessera-builder` (or a deterministic fallback in scripted mode) and writes the whole app into `app/`; an external harness can do the same through MCP and Studio picks it up by watching the workspace.
+   When the `opencode` CLI is on your PATH, the orchestrator runs in **opencode** mode and spawns `opencode run --agent taraskit-coop --format json` per project workspace. Set `TARASKIT_OPENCODE=off` to force scripted mode (or if OpenCode is not installed).
+3. Keep the studio running on http://localhost:5173. When the orchestrator is online, brief commits and AI Co-op prompts go to it, and OpenCode can call the `taraskit-mcp` contract tools (`get_project`, `update_app`, `set_model`, `set_tests`, `set_design_directions`, `add_block`, `validate`, `compile`, `run_tests`, `commit_snapshot`, …) via the workspace's generated `opencode.jsonc`. Each project gets a workspace at `~/.taraskit/projects/<projectId>/` holding `.taraskit/project.json` (the contract), `.taraskit/coop-session.json` (session id, metrics, events), `.taraskit/code.json` + `app/` (generated app files, manifest, optional `app/code-map.json`), a `.opencode` link to the repo agents/skill, plus `.mcp.json` + `AGENTS.md` for any external MCP harness. **`/code` in AI Co-op** (or chat “scaffold the app”) runs `taraskit-builder` (or a deterministic fallback in scripted mode) and writes the whole app into `app/`; an external harness can do the same through MCP and Studio picks it up by watching the workspace.
 
 If the orchestrator is not running, the studio falls back to its scripted engine automatically; OpenCode-only slash commands show a hint.
 
@@ -80,15 +84,15 @@ Try the **Tool Library** example end to end without using Studio Co-Op: see
 
 ```bash
 cd /home/rasha/tessera
-npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
-cd tool-library        # created in the current directory by default (use --dir or --library for ~/.tessera/projects)
-opencode run --agent tessera-coop --auto "$(cat /home/rasha/tessera/examples/tool-library/setup-prompt.md)"
-node /home/rasha/tessera/scripts/tessera.mjs code
+npm run taraskit -- new "Tool Library" --brief examples/tool-library/brief.json
+cd tool-library        # created in the current directory by default (use --dir or --library for ~/.taraskit/projects)
+opencode run --agent taraskit-coop --auto "$(cat /home/rasha/tessera/examples/tool-library/setup-prompt.md)"
+node /home/rasha/tessera/scripts/taraskit.mjs code
 ```
 
-`tessera new` creates a portable workspace folder in the current directory (`./<slug>/`)
+`taraskit new` creates a portable workspace folder in the current directory (`./<slug>/`)
 with its own git repo, contract, MCP config and agents link. The orchestrator registers
-the path in `~/.tessera/workspaces.json` so Studio discovers it automatically; existing
+the path in `~/.taraskit/workspaces.json` so Studio discovers it automatically; existing
 workspace folders can also be opened from **Open project… → Open workspace folder**.
 
 
@@ -100,15 +104,15 @@ workspace folders can also be opened from **Open project… → Open workspace f
 | **Program graph** | Your architecture surface, built from a **per-app closure** — the minimum blocks this app needs on one machine: Interfaces (UI for people, API for programs, MCP for agents, Messages for email), Core loop (Logic, Store), and Modifiers (Cache, Queue, Realtime, Auth, Search, Rate limit, Telemetry). AI can propose blocks; you can add, remove, rewire, override runtime/hosting and inspect every block. Input/output are **port directions**, not blocks. |
 | **New project** | Project switch → **New project** creates a fresh blueprint and opens the Project Brief to seed it. Committing starts the compiled blueprint; you stay in control from there. Saved and on-disk workspaces can be reopened from the switch. |
 | **Tuning bench** | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Pausing a drag recompiles blocks, code, architecture, data plan and telemetry. |
-| **Live stage** | Working preview of the generated app (desktop/mobile), test bench with runtime log, generated `tessera.tsr` code, production runbook. A new project starts brief-only: after committing the brief the graph/UI/tests show a blurred working skeleton with AI progress until setup is ready (no placeholder content). Preview has **Blueprint preview** / **Live app** modes: Live app starts the generated Worker + local D1 + frontend on `127.0.0.1` via the orchestrator runner, embeds it in an iframe with Start/Stop/Restart/Reload, Open-in-new-tab and runner logs. |
+| **Live stage** | Working preview of the generated app (desktop/mobile), test bench with runtime log, generated `taraskit.tsr` code, production runbook. A new project starts brief-only: after committing the brief the graph/UI/tests show a blurred working skeleton with AI progress until setup is ready (no placeholder content). Preview has **Blueprint preview** / **Live app** modes: Live app starts the generated Worker + local D1 + frontend on `127.0.0.1` via the orchestrator runner, embeds it in an iframe with Start/Stop/Restart/Reload, Open-in-new-tab and runner logs. |
 | **Designs** | Four UI directions with live thumbnails, colour hints, inspiration links, and full-page desktop/mobile previews. |
 | **Config** | Lives in the **Project menu**. AI-proposed environment keys per block; add, edit, remove. Values are never stored. |
 | **Tests** | You own the test intent. AI can draft project-specific cases (MCP `set_tests`) from the blueprint/model — no generic defaults — and you edit, add or remove them in the Project menu. Choose on-demand / every-deploy pipeline and see tests as status-dot blocks in the graph. Changing tests flips code to **Code not aligned** so `/code` updates `app/tests/*.test.mjs`. **App tests** runs the generated app’s real `app/tests/*.test.mjs` with `node --test` against the Worker + local D1 and shows per-test pass/fail + output. |
 | **Docs** | The AI writes a doc for every research pass, direction choice, retune, design switch, config/test/interface change — committed with every snapshot and used as chat context. |
 | **History** | Git-style snapshot history for every blueprint change (restore any snapshot), plus a real git repo inside each portable workspace where the orchestrator auto-commits initial setup, AI Co-op runs, `/code` updates and deploys. |
-| **Side-by-side agents (MCP)** | Bring your own coding agent (OpenCode or any MCP-capable harness) and keep full control of stack and architecture. Start a workspace from a terminal with `npm run tessera -- new "My app"`; it creates the portable workspace with `opencode.jsonc`, generic `.mcp.json`, `AGENTS.md` + blueprint, and Studio discovers it automatically. `npm run tessera -- code [projectId]` scaffolds the whole app from the terminal. **Project menu → Copy MCP snippet** copies the `tessera` server config with `TESSERA_PROJECT_FILE`. Studio debounces its blueprint to the workspace and watches the workspace for external changes: MCP edits to the blueprint update blocks/design live (and flip code status to **Code not aligned** if needed); external writes to `app/` + `code-map.json` refresh the manifest and show **View code**; shared history (`.tessera/history.jsonl`) and test results (`.tessera/tests.json`) sync both ways. |
+| **Side-by-side agents (MCP)** | Bring your own coding agent (OpenCode or any MCP-capable harness) and keep full control of stack and architecture. Start a workspace from a terminal with `npm run taraskit -- new "My app"`; it creates the portable workspace with `opencode.jsonc`, generic `.mcp.json`, `AGENTS.md` + blueprint, and Studio discovers it automatically. `npm run taraskit -- code [projectId]` scaffolds the whole app from the terminal. **Project menu → Copy MCP snippet** copies the `taraskit` server config with `TARASKIT_PROJECT_FILE`. Studio debounces its blueprint to the workspace and watches the workspace for external changes: MCP edits to the blueprint update blocks/design live (and flip code status to **Code not aligned** if needed); external writes to `app/` + `code-map.json` refresh the manifest and show **View code**; shared history (`.taraskit/history.jsonl`) and test results (`.taraskit/tests.json`) sync both ways. |
 | **Block → code map** | `app/code-map.json` (written by the builder or scripted fallback) maps each block id to file + 1-based line ranges across the generated app. When code is aligned, the block inspector shows **Code lives in …** and **View code** jumps to the **App code** tab with that block's locations and highlighted lines. The app is still scaffolded as one project — the map is metadata only. |
-| **Blueprint vs app code** | The editor and block inspector call `tessera.tsr` what it is — the **program blueprint**. A single header status button shows **Code not generated** / **Scaffolding code…** / **View code** / **Code not aligned** / **Code generation failed** and opens the code view. App code is updated as one whole project with `/code` — never per block and never from scratch; your unrelated files and edits are kept. Once generated, the editor has **Blueprint** / **App code** tabs, a file browser and misalignment details (changed lines, areas, impacted block chips). Preview offers **Blueprint preview** and **Live app** (real runner). |
+| **Blueprint vs app code** | The editor and block inspector call `taraskit.tsr` what it is — the **program blueprint**. A single header status button shows **Code not generated** / **Scaffolding code…** / **View code** / **Code not aligned** / **Code generation failed** and opens the code view. App code is updated as one whole project with `/code` — never per block and never from scratch; your unrelated files and edits are kept. Once generated, the editor has **Blueprint** / **App code** tabs, a file browser and misalignment details (changed lines, areas, impacted block chips). Preview offers **Blueprint preview** and **Live app** (real runner). |
 | **AI Co-op** | Your developer authoring surface: header **AI Co-op** opens a terminal-style drawer (dockable bottom panel; expand to a movable/resizable window). Slash-command autocomplete as you type `/` (Tab/Enter to complete, arrows to move), plus a searchable **model picker** for `/models` (arrow keys/Enter or click). Developer block authoring commands (`/add`, `/move`, `/role`, `/port`, `/unport`, `/remove`, `/code`, `/blocks`, `/validate`, `/context`, `/commit`) + OpenCode slash commands (`/help`, `/new`, `/sessions`, `/status`, `/models [provider/model]`, `/agents [name]`, `/btw <q>`, `/init`, `/mcps`, `/skills`, `/compact`, `/copy`, `/export`, `/clear`, `/exit`; TUI-only ones are listed in `/help`). Shows the thinking stream, accepts pasted/dropped files, images and URLs, and has a metrics bar: model, agent, tokens, cache, cost, context, steps. |
 | **Attachments** | Add images/documents in the Project Brief or the chat; design reference images live in the brief’s UI design section. |
 | **Interfaces** | UI / REST API / MCP / Messages are interface blocks with in/out ports and inspectable properties. The agent infers the needed interfaces from the brief; API and MCP can also be added from the palette. |
@@ -136,9 +140,9 @@ src/
                 assistant, coop, orchestrator client
   types.ts      shared types
 orchestrator/   local Node/TS orchestrator (port 4317): per-project sessions, SSE, OpenCode mode
-tessera-mcp/    MCP server exposing the 13 contract tools to OpenCode agents
-.opencode/      Block Reference skill + Tessera OpenCode agents (researcher/architect/tuner/builder/tester/coop)
-packages/       tessera-schema Phase 0 draft contract (not imported by the app yet)
+taraskit-mcp/    MCP server exposing the 13 contract tools to OpenCode agents
+.opencode/      Block Reference skill + TarasKit OpenCode agents (researcher/architect/tuner/builder/tester/coop)
+packages/       taraskit-schema Phase 0 draft contract (not imported by the app yet)
 docs/           index, project log, OpenCode integration plan
 scripts/        screenshot + exploratory Playwright scripts (dev-only)
 ```

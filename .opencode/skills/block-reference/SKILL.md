@@ -1,19 +1,19 @@
 ---
 name: Block Reference
-description: How the Tessera block language works — block kinds, ports, audiences, closure, AppSpec, custom blocks and overrides. Load before designing or validating a Tessera project.
+description: How the TarasKit block language works — block kinds, ports, audiences, closure, AppSpec, custom blocks and overrides. Load before designing or validating a TarasKit project.
 ---
 
-# Tessera — Block Reference
+# TarasKit — Block Reference
 
-Tessera apps are described as a **contract** (`TesseraProject`), validated against
-`tessera-schema`, and turned into code by the deterministic compiler
+TarasKit apps are described as a **contract** (`TarasKitProject`), validated against
+`taraskit-schema`, and turned into code by the deterministic compiler
 (`src/lib/compile.ts`). Agents only ever produce **structured data** in the schema
 shape — never raw code strings. *The LLM proposes, the compiler disposes.*
 
 ## The contract
 
-`TesseraProject` = `schemaVersion`, `brief`, `app`, `blocks`, `tuning`, `design`,
-`config`, `tests`, `context`. Draft sources: `packages/tessera-schema/src/`.
+`TarasKitProject` = `schemaVersion`, `brief`, `app`, `blocks`, `tuning`, `design`,
+`config`, `tests`, `context`. Draft sources: `packages/taraskit-schema/src/`.
 
 | Section | Written by | Notes |
 |---|---|---|
@@ -111,11 +111,11 @@ jobs…) is described by a small set of **system blocks** on top of the closure:
 Runtime/hosting are **recommended from the tuning bars** (`recommendedRuntime`) unless
 the developer sets them; changing runtime updates config keys and makes generated code
 **Code not aligned**. **System blocks are the single source of truth** once present: the
-compiler derives the `tessera.tsr` target, strategy/data plan and config keys from the
+compiler derives the `taraskit.tsr` target, strategy/data plan and config keys from the
 resolved blocks (SQLite · Cloudflare D1 store → `D1_DATABASE_ID`, external PostgreSQL →
 `DATABASE_URL`; tuning heuristics only fill simple apps without system blocks). Connections
 carry the protocol; constraints state boundaries. The compiler emits system blocks,
-connections and constraints into `tessera.tsr`.
+connections and constraints into `taraskit.tsr`.
 
 AI Co-op command line (in the studio) creates these:
 
@@ -209,7 +209,7 @@ Every change lands as a doc + history commit (orchestrator writes those itself).
 
 ## Where things live
 
-- `packages/tessera-schema/src/` — zod contract schemas; `json-schema/` — generated JSON Schema.
-- `packages/tessera-schema/examples/kiln-and-co.project.json` — sample project.
+- `packages/taraskit-schema/src/` — zod contract schemas; `json-schema/` — generated JSON Schema.
+- `packages/taraskit-schema/examples/kiln-and-co.project.json` — sample project.
 - `src/lib/compile.ts` — deterministic compiler; `src/lib/closure.ts` — closure rule.
 - `src/data/blocks.ts` — runtime block registry.

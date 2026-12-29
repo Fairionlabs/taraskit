@@ -6,4 +6,4 @@ mkdirSync(new URL('../dist', import.meta.url), { recursive: true });
 const bundle = await rolldown({ input: new URL('../src/server.ts', import.meta.url).pathname });
 await bundle.write({ file: new URL('../dist/server.js', import.meta.url).pathname, format: 'esm' });
 await bundle.close();
-console.log('built tessera-mcp/dist/server.js');
+console.log('built taraskit-mcp/dist/server.js');

@@ -2,7 +2,7 @@ import { MODIFIER_KEYS, PALETTE_BY_KEY, SLIDERS } from '../data/config';
 import { computeClosure } from './closure';
 import type { BlockKey, CommitEntry, ProjectSnapshot } from '../types';
 
-const HISTORY_KEY = 'tessera:history:v1';
+const HISTORY_KEY = 'taraskit:history:v1';
 const MAX_COMMITS = 40;
 
 const DESIGN_NAMES: Record<string, string> = {
@@ -133,7 +133,7 @@ export function loadHistory(): CommitEntry[] {
         id: typeof entry.id === 'string' ? entry.id : makeCommitId(entry.message as string, entry.time ?? Date.now()),
         message: entry.message as string,
         time: typeof entry.time === 'number' ? entry.time : Date.now(),
-        author: typeof entry.author === 'string' ? entry.author : 'Tessera AI',
+        author: typeof entry.author === 'string' ? entry.author : 'TarasKit AI',
         changes: Array.isArray(entry.changes) ? entry.changes.filter((item): item is string => typeof item === 'string') : [],
         snapshot: entry.snapshot as ProjectSnapshot,
         parent: typeof entry.parent === 'string' ? entry.parent : null,

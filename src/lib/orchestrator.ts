@@ -1,4 +1,4 @@
-/** Client for the local Tessera orchestrator (http://127.0.0.1:4317). */
+/** Client for the local TarasKit orchestrator (http://127.0.0.1:4317). */
 
 import type { SiteReference } from '../types';
 import type { CodeFile, CodeManifest, ContractChangeSummary } from './code';

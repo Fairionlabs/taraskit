@@ -146,7 +146,7 @@ export function DesignFullPage({
             </span>
             <span className="dfp-frame-url">
               <Icon name="lock" size={10} />
-              {slug}.tessera.app
+              {slug}.taraskit.app
             </span>
             <span className="dfp-frame-tag">{device === 'desktop' ? 'Desktop' : 'Mobile · 390'}</span>
           </div>

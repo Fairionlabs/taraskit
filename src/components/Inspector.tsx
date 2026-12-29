@@ -483,7 +483,7 @@ export function Inspector({
           type="button"
           className="inspector-btn"
           onClick={onOpenBlueprint ?? onOpenCode}
-          title="Open this block in the blueprint (tessera.tsr)"
+          title="Open this block in the blueprint (taraskit.tsr)"
         >
           <Icon name="layers" size={15} />
           View in blueprint

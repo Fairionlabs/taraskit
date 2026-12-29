@@ -1,9 +1,17 @@
-# Tessera Studio — Guide
+# TarasKit Studio — Guide
 
-One place to understand **Tessera Studio**: a developer-first programming flow for building
-complex apps with AI without giving up control.
+One place to understand **TarasKit Studio**, the visual client for **TarasKit** — an
+open-source, developer-first programming flow for building complex apps with AI without
+giving up control.
 
-**What Tessera is:** a control plane for developers — senior engineers who want to protect
+## Open source vs Studio
+
+| Layer | What it is |
+|---|---|
+| **TarasKit** (open source) | The open workspace + blueprint format, schema, CLI, MCP server, orchestrator and agents. A portable folder you can commit, inspect and drive from any MCP-capable tool. |
+| **TarasKit Studio** | One visual client for TarasKit (the UI in this repo). It reads and writes the same workspace and blueprint; you can also work without it via the CLI or another agent. |
+
+**What TarasKit is:** a control plane for developers — senior engineers who want to protect
 architecture and move faster, and juniors who want to learn system design by building it.
 You author and steer the blueprint — blocks, system boundaries, App Model, constraints,
 design direction, tests, config and tuning. The blueprint makes architecture visible:
@@ -11,7 +19,7 @@ change one piece and see what it affects. AI moves fast inside that blueprint, c
 or propose next steps, and the compiler turns it into a plan; `/code` updates the real app
 in place; every change stays visible, aligned, testable, reversible and yours.
 
-**What Tessera is not:** another prompt-to-app generator. A brief is just the seed that
+**What TarasKit is not:** another prompt-to-app generator. A brief is just the seed that
 starts a blueprint. The point is the flow: **engineer-owned architecture + AI speed +
 compiler discipline**. Use the built-in AI Co-op or bring your own MCP agent — the
 blueprint is the shared contract.
@@ -44,8 +52,8 @@ Double-click `dist/index.html` (works from `file://`) or `npm run preview` (port
 
 ### Run with real AI (optional)
 ```bash
-# once, or after changing tessera-mcp/
-cd /home/rasha/tessera/tessera-mcp && npm install && npm run build
+# once, or after changing taraskit-mcp/
+cd /home/rasha/tessera/taraskit-mcp && npm install && npm run build
 
 # terminal 1 — local AI backbone (opencode mode when `opencode` is on PATH)
 cd /home/rasha/tessera/orchestrator && npm install && npm run dev
@@ -54,7 +62,7 @@ cd /home/rasha/tessera/orchestrator && npm install && npm run dev
 cd /home/rasha/tessera && npm run dev
 ```
 - `GET http://127.0.0.1:4317/health` shows `mode: "opencode"` or `"scripted"`.
-- Force offline mode: `TESSERA_OPENCODE=off npm run dev` inside `orchestrator/`.
+- Force offline mode: `TARASKIT_OPENCODE=off npm run dev` inside `orchestrator/`.
 - Studio automatically falls back to its scripted engine if the orchestrator is not running.
 
 ### Your first blueprint → app
@@ -66,7 +74,7 @@ cd /home/rasha/tessera && npm run dev
    - Optional context files, inspiration links and UI reference images
 3. Click **Commit brief** to create the first blueprint.
    - Offline: the scripted engine compiles blocks, preview, designs and docs immediately.
-   - With orchestrator + OpenCode: Studio shows a working skeleton while the `tessera-coop`
+   - With orchestrator + OpenCode: Studio shows a working skeleton while the `taraskit-coop`
      agent proposes the AppSpec, blocks, model, design directions and tests via MCP.
 4. **Shape it like an engineer** (start small, grow as you learn): inspect/edit blocks, add system connections and constraints,
    adjust the App Model, tuning bars, tests and design direction in Studio or through AI Co-op
@@ -79,15 +87,15 @@ cd /home/rasha/tessera && npm run dev
 ### Create a project from the terminal
 ```bash
 cd /home/rasha/tessera
-npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
+npm run taraskit -- new "Tool Library" --brief examples/tool-library/brief.json
 # optional: --name "Custom name"
-npm run tessera -- list
-npm run tessera -- code <projectId>
+npm run taraskit -- list
+npm run taraskit -- code <projectId>
 ```
-By default `tessera new` creates a portable workspace folder in the current directory
+By default `taraskit new` creates a portable workspace folder in the current directory
 (`./<slug>/`, with its own git repo). Pass `--dir <path>` for another location or
-`--library` to create it under `~/.tessera/projects/<projectId>/`. The orchestrator records
-workspace paths in `~/.tessera/workspaces.json`; Studio discovers them automatically, and
+`--library` to create it under `~/.taraskit/projects/<projectId>/`. The orchestrator records
+workspace paths in `~/.taraskit/workspaces.json`; Studio discovers them automatically, and
 **Open project… → Open workspace folder** opens any existing workspace path on disk. See
 `examples/tool-library/README.md` for the full command-line OpenCode flow.
 
@@ -95,27 +103,27 @@ workspace paths in `~/.tessera/workspaces.json`; Studio discovers them automatic
 
 ## Part 1 — The mental model
 
-Tessera is a **programming flow**, not an app generator. You own the blueprint; AI works
+TarasKit is a **programming flow**, not an app generator. You own the blueprint; AI works
 inside it; the compiler keeps everyone honest.
 
-Tessera has one source of truth: the **contract** (also called the **blueprint**).
+TarasKit has one source of truth: the **contract** (also called the **blueprint**).
 
 ```
 Brief seed + developer edits + AI proposals
               │
               ▼
-     Contract  (.tessera/project.json)   ← the blueprint
+     Contract  (.taraskit/project.json)   ← the blueprint
               │
      deterministic compiler (src/lib/)
               ├─► CompiledProgram: blocks, ports, system graph, App Model
               ├─► Strategy: runtime target, architecture, data plan, config keys
               ├─► Design directions + previews
               ├─► Test intent (tests.cases)
-              └─► tessera.tsr blueprint source
+              └─► taraskit.tsr blueprint source
               │
-     /code (tessera-builder or scripted fallback)
+     /code (taraskit-builder or scripted fallback)
               ▼
-     Generated app (app/) + manifest (.tessera/code.json)
+     Generated app (app/) + manifest (.taraskit/code.json)
               │
               ├─► Live runner (Worker + D1 + frontend)
               ├─► App tests (node --test)
@@ -150,11 +158,11 @@ to the local orchestrator (and falls back to the scripted engine).
 | **Canvas** (`ProgramCanvas.tsx`, `SystemGraph.tsx`) | Compiled program graph: closure blocks, modifiers, system blocks/connections/constraints, test nodes. Click a block → floating **Inspector**. |
 | **Inspector** (`Inspector.tsx`) | Block details, typed ports, runtime/hosting overrides, model sections, generated blueprint snippet, **View code** / **View in blueprint**. |
 | **Tuning bench** (`TuningBench.tsx`) | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Changing bars retunes blocks, code, strategy, config and tests. |
-| **AI Co-op** (`CoopTerminal.tsx`) | Developer authoring surface: bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. Tessera commands run locally; OpenCode commands go through the orchestrator. |
+| **AI Co-op** (`CoopTerminal.tsx`) | Developer authoring surface: bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. TarasKit commands run locally; OpenCode commands go through the orchestrator. |
 | **Right deck** (`Stage.tsx`) | Tool rail toggles the deck for every tool: Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config. |
 | **Preview** | **Blueprint preview** (deterministic in-browser preview of the contract/model) and **Live app** (iframe of the real generated app). Shows app health strip and deploy/share controls. |
 | **Designs** (`Designs.tsx`, `PrototypeApp.tsx`) | Four distinct directions with palettes/layouts and project-specific clickable prototypes. Selection is explicit. |
-| **Project editor** (`CodeView.tsx`) | Blueprint (`tessera.tsr`) and **App code** file browser, status banner, misalignment details (changed lines, areas, impacted block chips), block highlight ranges. |
+| **Project editor** (`CodeView.tsx`) | Blueprint (`taraskit.tsr`) and **App code** file browser, status banner, misalignment details (changed lines, areas, impacted block chips), block highlight ranges. |
 | **Tests** (`TestDesigner.tsx`) | Test cases (intent), pipeline mode, **App tests** card (real `app/tests/*.test.mjs` results). |
 | **Project Brief** (`ProjectBrief.tsx`) | Seed for the blueprint: optional app name + brief fields + direction count + context + UI design references. Locked after first commit; later steering goes through blocks, Co-op/MCP and tuning. |
 | **Docs / History / Production plan / Config** | AI docs, git-style snapshot history + restore, strategy/runbook, env config keys. |
@@ -174,7 +182,7 @@ Everything here is pure/deterministic and runs offline:
 |---|---|
 | `closure.ts` | Per-app core closure: which blocks the brief needs (interfaces for its audiences + Logic + Store). |
 | `research.ts`, `templates.ts` | Scripted research directions from brief/problem/audience. |
-| `compile.ts` | Compiles spec + blocks + overrides + connections + constraints + model + tuning into `CompiledProgram` and `tessera.tsr`. |
+| `compile.ts` | Compiles spec + blocks + overrides + connections + constraints + model + tuning into `CompiledProgram` and `taraskit.tsr`. |
 | `strategy.ts` | Runtime facts and target (`resolveRuntimeFacts` / `targetForFacts`), architecture, data plan, telemetry, config keys, production plan. System blocks are the single source of truth for SQLite/D1 vs PostgreSQL. |
 | `system.ts` | System block inference, helpers and `validateSystem` contradiction checks. |
 | `model.ts` | App Model schema/normalize/derive/validate (entities, flows, views, roles, jobs, integrations). |
@@ -187,8 +195,8 @@ Everything here is pure/deterministic and runs offline:
 | `config.ts`, `docs.ts`, `history.ts`, `assistant.ts`, `coop.ts`, `projects.ts`, `attachments.ts` | Config generation, AI docs, local history simulation, scripted chat, Co-op command parsing, saved projects registry, attachments. |
 | `orchestrator.ts`, `runner.ts`, `workspace.ts` | HTTP/SSE client, runner/health/deploy client, workspace contract ↔ snapshot conversion. |
 
-### 2.3 Contract & schema (`packages/tessera-schema/`)
-The contract (`TesseraProject`, schema `0.2.0`, legacy `0.1.0` accepted) is what agents and
+### 2.3 Contract & schema (`packages/taraskit-schema/`)
+The contract (`TarasKitProject`, schema `0.2.0`, legacy `0.1.0` accepted) is what agents and
 Studio edit:
 
 - `brief`: `{ name?, idea, problem, audience, directionCount }`
@@ -201,37 +209,37 @@ Studio edit:
 - `tests`: `cases` + `runMode`
 - `context`: attachments + links
 
-The schema package is the validation authority (zod + JSON Schema). `tessera-mcp` validates
+The schema package is the validation authority (zod + JSON Schema). `taraskit-mcp` validates
 against it; the Studio normalizes old/partial contracts on load.
 
-### 2.4 MCP server (`tessera-mcp/`)
+### 2.4 MCP server (`taraskit-mcp/`)
 A stdio MCP server exposing validated contract tools to any MCP-capable agent (OpenCode or an
-external harness). Pointed at a workspace via `TESSERA_PROJECT_FILE`.
+external harness). Pointed at a workspace via `TARASKIT_PROJECT_FILE`.
 
 Tools: `get_project`, `get_spec`, `get_changes`, `update_app`, `set_model`, `set_tests`,
 `set_design_directions`, `list_blocks`, `add_block`, `update_block`, `add_modifier`,
 `remove_block`, `connect_blocks`, `remove_connection`, `add_constraint`, `remove_constraint`,
 `set_runtime`, `validate`, `compile`, `run_tests`, `commit_snapshot`.
 
-It writes `.tessera/project.json` (and `history.jsonl` / `tests.json` for commits/runs), so
+It writes `.taraskit/project.json` (and `history.jsonl` / `tests.json` for commits/runs), so
 Studio and external agents share the same files.
 
 ### 2.5 Orchestrator (`orchestrator/`)
 Local Node/TypeScript service on `http://127.0.0.1:4317`:
 
-- **Per-project sessions + workspaces** (`~/.tessera/projects/<projectId>/`).
+- **Per-project sessions + workspaces** (`~/.taraskit/projects/<projectId>/`).
 - **SSE event stream** per project: `input`, `thinking`, `output`, `success`, `error`, `info`,
   `contract`, `metrics`, `code`, `history`, `tests`.
-- **OpenCode mode**: spawns `opencode run --agent tessera-coop --format json` in the project
+- **OpenCode mode**: spawns `opencode run --agent taraskit-coop --format json` in the project
   workspace, parses metrics, persists session id/events.
 - **Contract sync + watcher**: Studio debounces blueprint pushes (`PUT /contract`); the watcher
-  polls the workspace (`TESSERA_WATCH_MS`, default 1500ms) for external contract/code/history/
+  polls the workspace (`TARASKIT_WATCH_MS`, default 1500ms) for external contract/code/history/
   test edits and emits events to Studio. External `app/` edits are debounced 2.5s before
   refreshing the manifest.
-- **Codegen job**: `POST /api/projects/:id/code` runs `tessera-builder` (or scripted fallback),
-  writes `app/` + `.tessera/code.json`, records `.tessera/aligned-contract.json`.
+- **Codegen job**: `POST /api/projects/:id/code` runs `taraskit-builder` (or scripted fallback),
+  writes `app/` + `.taraskit/code.json`, records `.taraskit/aligned-contract.json`.
 - **Runner + app tests + health + deploy** (see 2.6).
-- **Concurrency safety**: `.tessera/write.lock` + live OpenCode process detection prevents two
+- **Concurrency safety**: `.taraskit/write.lock` + live OpenCode process detection prevents two
   writers in one workspace; busy requests return 409; active children are killed on shutdown.
 - **Workspace git**: each workspace is its own git repo; initial commit on first contract write,
   auto-commit after Co-op runs, codegen and partial timeout progress.
@@ -258,24 +266,24 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
   mode; `wrangler` mode uses `wrangler dev` when installed.
 - **App tests** (`POST /api/projects/:id/run/tests`): runs `app/tests/*.test.mjs` (or
   `package.json` test script) with `node --test --test-reporter=junit`, parses per-test
-  pass/fail/skipped + failure detail, stores `.tessera/app-tests.json`.
+  pass/fail/skipped + failure detail, stores `.taraskit/app-tests.json`.
 - **Health strip** (`GET /api/projects/:id/health`): aligned (fingerprint vs manifest), boot
   (runner status + probe), schema (present / missing / not-required), tests (last run),
   orphans (files not owned by any block), git (clean/dirty/no-repo + last commit). Shown as
   chips at the top of Preview.
 - **Deploy/share** (`GET/POST/DELETE /api/projects/:id/deploy`): requires aligned code and
-  `wrangler` installed + signed in; deploys with stable name `tessera-<slug>-<id>`, records
-  `.tessera/deploy.json`, returns the public `*.workers.dev` URL. Preview shows Share link /
+  `wrangler` installed + signed in; deploys with stable name `taraskit-<slug>-<id>`, records
+  `.taraskit/deploy.json`, returns the public `*.workers.dev` URL. Preview shows Share link /
   Copy / Remove, or a clear error if wrangler/auth is missing.
 - **Using the Wrangler runner as a developer**:
-  - Install wrangler (`npm i -g wrangler`, or set `TESSERA_WRANGLER_BIN=/path/to/wrangler`).
+  - Install wrangler (`npm i -g wrangler`, or set `TARASKIT_WRANGLER_BIN=/path/to/wrangler`).
   - Keep the app's `wrangler.jsonc` (builder writes it for complex apps) with `main`,
     `assets`, D1/KV/R2/Queue bindings and `vars`.
   - In the workspace create `app/run.json`:
     ```json
     { "mode": "wrangler" }
     ```
-    (or set `TESSERA_RUNNER_MODE=wrangler` in the orchestrator environment to force it for all
+    (or set `TARASKIT_RUNNER_MODE=wrangler` in the orchestrator environment to force it for all
     projects). Without `run.json`, the runner defaults to the Node harness.
   - Studio **Config** keys are app env keys: they are passed to the runner. In `wrangler` mode
     non-empty values become `--var KEY:VALUE` flags; secrets should be real Cloudflare secrets
@@ -286,24 +294,24 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
     the app to answer on `127.0.0.1`.
 
 ### 2.7 OpenCode agents + Block Reference (`.opencode/`)
-- `tessera-coop` — primary developer conversation agent (brief setup, system/model edits,
+- `taraskit-coop` — primary developer conversation agent (brief setup, system/model edits,
   design pass, tests, `/code` intent).
-- `tessera-architect` — designs blocks/system/model from the brief.
-- `tessera-designer` — reference analysis → four distinct directions with prototypes.
-- `tessera-builder` — the only agent that writes app code; updates `app/` in place.
-- `tessera-tester` — project-specific tests via `set_tests`.
-- `tessera-tuner`, `tessera-researcher` — tuning and research passes.
+- `taraskit-architect` — designs blocks/system/model from the brief.
+- `taraskit-designer` — reference analysis → four distinct directions with prototypes.
+- `taraskit-builder` — the only agent that writes app code; updates `app/` in place.
+- `taraskit-tester` — project-specific tests via `set_tests`.
+- `taraskit-tuner`, `taraskit-researcher` — tuning and research passes.
 - `skills/block-reference/SKILL.md` — the Block Reference (language guide agents load first).
 
 ### 2.8 Workspace layout
-Each project is a portable workspace folder (default `./<slug>/` from `tessera new`, or
+Each project is a portable workspace folder (default `./<slug>/` from `taraskit new`, or
 anywhere on disk via `--dir` / Open workspace folder; `--library` uses
-`~/.tessera/projects/<projectId>/`). Registered paths live in
-`~/.tessera/workspaces.json` (`TESSERA_WORKSPACE_ROOT` / `TESSERA_WORKSPACE_REGISTRY`
+`~/.taraskit/projects/<projectId>/`). Registered paths live in
+`~/.taraskit/workspaces.json` (`TARASKIT_WORKSPACE_ROOT` / `TARASKIT_WORKSPACE_REGISTRY`
 override the library root and registry).
 
 ```
-.tessera/
+.taraskit/
   project.json            contract / blueprint (shared source of truth)
   coop-session.json       OpenCode session id, metrics, events (ephemeral)
   code.json               code manifest: status, contractHash, files, blockMap, modelMap, orphans
@@ -315,16 +323,16 @@ override the library root and registry).
   write.lock              concurrent-writer lock (ephemeral)
 app/                      generated app files (frontend/backend/database/shared/tests…)
   code-map.json           block id → file + 1-based line ranges (metadata only)
-opencode.jsonc            OpenCode config registering tessera-mcp for this workspace
+opencode.jsonc            OpenCode config registering taraskit-mcp for this workspace
 .mcp.json                 generic MCP config for other harnesses
 AGENTS.md                 workspace guide
 .opencode → repo .opencode (agents + Block Reference)
 .git/                     per-project git repo
 ```
 
-Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects:v1`
-(saved projects), `tessera:layout:v1`, `tessera:history:v1`, `tessera:coop:v1:<id>` (Co-op log),
-`tessera:coop-window:v1`.
+Studio browser state: `taraskit:project:v1` (working snapshot), `taraskit:projects:v1`
+(saved projects), `taraskit:layout:v1`, `taraskit:history:v1`, `taraskit:coop:v1:<id>` (Co-op log),
+`taraskit:coop-window:v1`.
 
 ---
 
@@ -341,7 +349,7 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
      briefly (blurred skeleton), then reveals the real graph/UI with **empty tests**.
    - **OpenCode mode**: Studio marks `briefCommitted`, `setupStatus: working`, pushes the
      contract (brief + app name) to the workspace, and sends the setup prompt to
-     `tessera-coop` via `POST /coop`. The agent uses MCP tools to replace the draft AppSpec,
+     `taraskit-coop` via `POST /coop`. The agent uses MCP tools to replace the draft AppSpec,
      add system blocks/connections/constraints, write `blocks.model`, author four design
      directions with prototypes (`set_design_directions`), write project-specific tests
      (`set_tests`), then `validate` + `compile`. Studio streams thinking steps into the
@@ -357,7 +365,7 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
   blueprint changes (paused while setup is working).
 - On connect/project switch Studio fetches the workspace contract; if it differs from local
   state it adopts it (guarded so in-flight edits aren't overwritten).
-- External agent edits `.tessera/project.json` via MCP → orchestrator watcher emits `contract`
+- External agent edits `.taraskit/project.json` via MCP → orchestrator watcher emits `contract`
   → Studio applies it live. Contract connections/constraints are reset to what the contract
   says (empty when absent), never stale local values.
 - External edits to `app/` → watcher debounces 2.5s, recomputes manifest (`agent:
@@ -378,18 +386,18 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
 1. Studio/CLI calls `POST /api/projects/:id/code` (optionally with an instruction like `/code add
    a waitlist`). The orchestrator acquires the workspace write lock.
 2. Reads the contract + `app/` existing files; computes change summary vs
-   `.tessera/aligned-contract.json` and likely files for changed blocks.
+   `.taraskit/aligned-contract.json` and likely files for changed blocks.
 3. **Builder prompt** (`buildBuilderPrompt`) includes: full contract, selected design direction
    (+ prototype), existing-files rules (incremental, never delete/rewrite unrelated work),
    changed-areas focus, App Model rules (entities → D1 tables + `db.js`; flows/roles/jobs/views/
    integrations), target rules (Workers + D1/KV/R2/Queues; SQLite vs PostgreSQL from the store
    block), tests intent (`tests.cases` → `app/tests/*.test.mjs`), code-map ownership rules, and
    optional `app/run.json`/deploy guidance.
-4. `tessera-builder` (or scripted fallback) writes files under `app/` in stages. Every code
+4. `taraskit-builder` (or scripted fallback) writes files under `app/` in stages. Every code
    file is owned by a block in `app/code-map.json` (modifier files map to modifier ids; only
    README/deploy config are project-level). `modelMap` derives model-node locations.
-5. Orchestrator writes `.tessera/code.json` (`status: ready`, `contractHash`, files, blockMap,
-   modelMap, orphanFiles), updates `.tessera/aligned-contract.json`, emits `code`, commits the
+5. Orchestrator writes `.taraskit/code.json` (`status: ready`, `contractHash`, files, blockMap,
+   modelMap, orphanFiles), updates `.taraskit/aligned-contract.json`, emits `code`, commits the
    workspace git repo, and releases the lock.
 6. On timeout with partial files: files are kept, manifest does not advance the aligned hash
    (stays **Code not aligned** so `/code` resumes in place).
@@ -399,29 +407,29 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
   auto-detect), spawns the runner (`node` harness, `command`, or `wrangler`), waits for health,
   returns a local URL; Studio embeds it in an iframe with logs and Start/Stop/Restart/Reload.
 - **App tests**: Tests → App tests → Run → `POST /run/tests` executes `node --test` against the
-  generated app and stores results in `.tessera/app-tests.json`.
+  generated app and stores results in `.taraskit/app-tests.json`.
 - **Health strip**: Preview polls `GET /health` every 2s → aligned/boot/schema/tests/orphans/git.
 
 ### 3.6 Deploy / share (generated app → Cloudflare Workers)
 - Preview → Live app → **Share** → `POST /deploy` checks code aligned, finds wrangler config
-  (or synthesizes `.tessera/deploy-wrangler.jsonc` from worker + frontend), verifies
-  `wrangler whoami`, runs `wrangler deploy --name tessera-<slug>-<id> --config …`, parses the
-  `*.workers.dev` URL, saves `.tessera/deploy.json` + git commit. Remove runs `wrangler delete`.
+  (or synthesizes `.taraskit/deploy-wrangler.jsonc` from worker + frontend), verifies
+  `wrangler whoami`, runs `wrangler deploy --name taraskit-<slug>-<id> --config …`, parses the
+  `*.workers.dev` URL, saves `.taraskit/deploy.json` + git commit. Remove runs `wrangler delete`.
 - Manual deploy from a workspace:
   ```bash
-  cd ~/.tessera/projects/<projectId>/app
-  wrangler deploy --name tessera-my-app-ab12 --config backend/wrangler.jsonc
+  cd ~/.taraskit/projects/<projectId>/app
+  wrangler deploy --name taraskit-my-app-ab12 --config backend/wrangler.jsonc
   ```
   For D1 apps apply the schema first (`wrangler d1 execute <db> --remote --file=database/schema.sql`)
   and set real secrets with `wrangler secret put KEY`.
 - Deploying **Studio itself** to Workers: only the static `dist/index.html` can run on Workers
   static assets (`wrangler deploy` with `assets.directory = "dist"` or `wrangler pages deploy dist`).
   The orchestrator, runner, codegen and MCP need a local Node process, so the MVP distribution
-  is local (`npx tessera studio`) and generated apps are deployed to Workers.
+  is local (`npx taraskit studio`) and generated apps are deployed to Workers.
 
 ### 3.7 Git in workspaces
 Each project workspace is a standalone git repo:
-- initial commit `chore: initial Tessera workspace + brief` on first contract write
+- initial commit `chore: initial TarasKit workspace + brief` on first contract write
 - auto-commits after AI Co-op runs, `/code` builder runs, partial timeout progress, deploy
 - `.gitignore` excludes ephemeral session/lock/app-test/env files
 
@@ -429,13 +437,13 @@ Each project workspace is a standalone git repo:
 
 ## Part 4 — Reference
 
-### CLI (`scripts/tessera.mjs`)
+### CLI (`scripts/taraskit.mjs`)
 ```bash
-npm run tessera -- new [name] [--name "App name"] [--idea "…"] [--problem "…"] [--audience "…"] [--brief path]
-npm run tessera -- list
-npm run tessera -- code [projectId] [--no-wait]
+npm run taraskit -- new [name] [--name "App name"] [--idea "…"] [--problem "…"] [--audience "…"] [--brief path]
+npm run taraskit -- list
+npm run taraskit -- code [projectId] [--no-wait]
 ```
-Base URL override: `TESSERA_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
+Base URL override: `TARASKIT_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
 
 ### Orchestrator API (default `http://127.0.0.1:4317`)
 | Method + path | Purpose |
@@ -451,8 +459,8 @@ Base URL override: `TESSERA_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
 | `GET/PUT /api/projects/:id/contract` | Read / write contract (PUT paused while busy) |
 | `GET /api/projects/:id/models` | Available models + current |
 | `GET /api/projects/:id/mcp` | MCP config + workspace paths |
-| `GET/POST /api/projects/:id/history` | Shared `.tessera/history.jsonl` |
-| `GET/POST /api/projects/:id/tests` | Shared `.tessera/tests.json` |
+| `GET/POST /api/projects/:id/history` | Shared `.taraskit/history.jsonl` |
+| `GET/POST /api/projects/:id/tests` | Shared `.taraskit/tests.json` |
 | `GET/POST /api/projects/:id/code` | Code state (+ changes) / run whole-project codegen |
 | `GET/POST /api/projects/:id/run` | Runner state / start-stop-restart |
 | `GET/POST /api/projects/:id/run/tests` | Last app test run / run app tests |
@@ -461,11 +469,11 @@ Base URL override: `TESSERA_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
 | `POST /api/design/reference` | Fetch an inspiration page's cues/profile |
 
 ### Environment variables (orchestrator)
-`TESSERA_ORCHESTRATOR_PORT` (4317), `TESSERA_ORCHESTRATOR_HOST` (127.0.0.1),
-`TESSERA_STUDIO_ORIGIN` (http://localhost:5173), `TESSERA_AGENT` (tessera-coop),
-`TESSERA_MODEL`, `TESSERA_OPENCODE=off`, `TESSERA_WORKSPACE_ROOT`, `OPENCODE_BIN`,
-`TESSERA_RUN_TIMEOUT_MS` (240000), `TESSERA_BUILD_TIMEOUT_MS` (600000 default / 900000 complex),
-`TESSERA_WATCH_MS` (1500), `TESSERA_WRANGLER_BIN`, `TESSERA_RUNNER_MODE` (`node|command|wrangler`).
+`TARASKIT_ORCHESTRATOR_PORT` (4317), `TARASKIT_ORCHESTRATOR_HOST` (127.0.0.1),
+`TARASKIT_STUDIO_ORIGIN` (http://localhost:5173), `TARASKIT_AGENT` (taraskit-coop),
+`TARASKIT_MODEL`, `TARASKIT_OPENCODE=off`, `TARASKIT_WORKSPACE_ROOT`, `OPENCODE_BIN`,
+`TARASKIT_RUN_TIMEOUT_MS` (240000), `TARASKIT_BUILD_TIMEOUT_MS` (600000 default / 900000 complex),
+`TARASKIT_WATCH_MS` (1500), `TARASKIT_WRANGLER_BIN`, `TARASKIT_RUNNER_MODE` (`node|command|wrangler`).
 
 ### Commands
 ```bash
@@ -474,8 +482,8 @@ npm run build        # tsc --noEmit + vite build + inline dist/index.html
 npm run preview      # serve build (4173)
 npm run test:e2e     # Playwright suite (reuses running :5173; blocks orchestrator)
 cd orchestrator && npm run dev
-cd tessera-mcp && npm run build
-cd packages/tessera-schema && npm run schema:json
+cd taraskit-mcp && npm run build
+cd packages/taraskit-schema && npm run schema:json
 ```
 
 ---
@@ -485,10 +493,10 @@ cd packages/tessera-schema && npm run schema:json
 - **Studio shows old UI**: hard refresh (`Ctrl+Shift+R`) or restart `npm run dev`; rebuild for
   `dist/index.html`.
 - **Brief commit did nothing / AI offline**: check `curl http://127.0.0.1:4317/health`; make
-  sure `opencode` is on PATH and `tessera-mcp/dist/server.js` is built. Without them Studio uses
+  sure `opencode` is on PATH and `taraskit-mcp/dist/server.js` is built. Without them Studio uses
   the scripted engine.
 - **Code not aligned**: blueprint/design/tests/config changed after codegen — run `/code` in
-  AI Co-op or `npm run tessera -- code <id>`. Open the Code view to see changed areas and
+  AI Co-op or `npm run taraskit -- code <id>`. Open the Code view to see changed areas and
   impacted blocks.
 - **Live app won't start**: check Preview runner logs; verify `app/run.json` if present; ensure
   code is aligned. Command mode needs `package.json` start/dev or `run.json.command`.

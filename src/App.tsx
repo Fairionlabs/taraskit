@@ -149,8 +149,8 @@ import type {
   TestSignal,
 } from './types';
 
-const STORAGE_KEY = 'tessera:project:v1';
-const LAYOUT_KEY = 'tessera:layout:v1';
+const STORAGE_KEY = 'taraskit:project:v1';
+const LAYOUT_KEY = 'taraskit:layout:v1';
 
 interface InitialState {
   projectId: string;
@@ -860,7 +860,7 @@ export default function App() {
         id: makeCommitId(message, time),
         message,
         time,
-        author: 'Tessera AI',
+        author: 'TarasKit AI',
         changes: describeChanges(previous, snapshot),
         snapshot,
       };
@@ -975,7 +975,7 @@ export default function App() {
       branch: branchRef.current,
       message: `Initial commit: ${spec.title || projectId}`,
       time: Date.now(),
-      author: 'Tessera AI',
+      author: 'TarasKit AI',
       changes: ['initial program'],
       snapshot,
     };
@@ -1533,16 +1533,16 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'tessera.tsr';
+    anchor.download = 'taraskit.tsr';
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast('Exported tessera.tsr');
+    showToast('Exported taraskit.tsr');
   }, [program.code, showToast]);
 
   const handleCopied = useCallback(() => {
-    showToast('Copied tessera.tsr to clipboard');
+    showToast('Copied taraskit.tsr to clipboard');
   }, [showToast]);
 
   /* ---------------- Design gallery + full-page ---------------- */
@@ -1624,7 +1624,7 @@ export default function App() {
         return result.error || 'Could not open that workspace folder.';
       }
       const snapshot = snapshotFromContract(result.projectId, result.contract);
-      if (!snapshot) return 'That folder has a contract, but not a valid Tessera project contract.';
+      if (!snapshot) return 'That folder has a contract, but not a valid TarasKit project contract.';
       const stored: StoredProject = {
         id: result.projectId,
         title: snapshot.spec.title || result.title || result.projectId,
@@ -2191,7 +2191,7 @@ export default function App() {
     coopSkipPersistRef.current = true;
     let restored = false;
     try {
-      const raw = window.localStorage.getItem(`tessera:coop:v1:${projectId}`);
+      const raw = window.localStorage.getItem(`taraskit:coop:v1:${projectId}`);
       if (raw) {
         const parsed = JSON.parse(raw) as CoopLine[];
         if (Array.isArray(parsed) && parsed.length) {
@@ -2345,7 +2345,7 @@ export default function App() {
       return;
     }
     try {
-      window.localStorage.setItem(`tessera:coop:v1:${projectId}`, JSON.stringify(coopLines.slice(-120)));
+      window.localStorage.setItem(`taraskit:coop:v1:${projectId}`, JSON.stringify(coopLines.slice(-120)));
     } catch {
       // storage is best-effort
     }
@@ -2488,7 +2488,7 @@ export default function App() {
           previous,
         );
         const command =
-          `The app name is "${resolvedName}" — keep app.title exactly that. The brief is confirmed. Set up this project from scratch for this brief: replace the draft placeholder app (remove the draft tag) by filling the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Finally write the project’s tests with set_tests: 4–10 concrete test cases specific to this brief and model (entities/fields, key flows, role rules, validation, jobs/integrations) with clear expectations and targets — no generic boilerplate; every project is unique. Tests start empty and are part of the blueprint. Keep app/ code aligned in place — never delete it or rebuild from scratch.`;
+          `The app name is "${resolvedName}" — keep app.title exactly that. The brief is confirmed. Set up this project from scratch for this brief: replace the draft placeholder app (remove the draft tag) by filling the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the taraskit-designer methodology (or delegate to taraskit-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Finally write the project’s tests with set_tests: 4–10 concrete test cases specific to this brief and model (entities/fields, key flows, role rules, validation, jobs/integrations) with clear expectations and targets — no generic boilerplate; every project is unique. Tests start empty and are part of the blueprint. Keep app/ code aligned in place — never delete it or rebuild from scratch.`;
         coopLastCommandRef.current = command;
         coopBusyRef.current = true;
         setCoopBusy(true);
@@ -2799,7 +2799,7 @@ export default function App() {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement('a');
         anchor.href = url;
-        anchor.download = `tessera-coop-${spec.title.replace(/\s+/g, '-').toLowerCase() || 'session'}.md`;
+        anchor.download = `taraskit-coop-${spec.title.replace(/\s+/g, '-').toLowerCase() || 'session'}.md`;
         document.body.appendChild(anchor);
         anchor.click();
         anchor.remove();
@@ -2810,9 +2810,9 @@ export default function App() {
       }
 
       const localVerbs = ['add', 'move', 'role', 'port', 'unport', 'remove', 'connect', 'constraint', 'runtime', 'system', 'blocks', 'validate', 'context', 'commit'];
-      const isLocalTessera = localVerbs.includes(verb);
+      const isLocalTarasKit = localVerbs.includes(verb);
       const opencodeOnly = ['models', 'mo', 'agents', 'status', 'new', 'sessions', 'resume', 'continue', 'compact', 'summarize', 'mcps', 'skills', 'init', 'btw'];
-      if (orchestrator && !isLocalTessera) {
+      if (orchestrator && !isLocalTarasKit) {
         coopLastCommandRef.current = input;
         try {
           const pushed = await pushContract(projectId, buildContract());
@@ -2833,7 +2833,7 @@ export default function App() {
           // fall through to the local scripted engine
         }
         pushCoop('error', 'Orchestrator unreachable — using the local scripted engine.');
-      } else if (verb && !isLocalTessera && opencodeOnly.includes(verb)) {
+      } else if (verb && !isLocalTarasKit && opencodeOnly.includes(verb)) {
         pushCoop('info', `/${verb} needs the orchestrator (OpenCode). Start it with: cd orchestrator && npm run dev`);
         finishLocal();
         return;
@@ -3251,7 +3251,7 @@ export default function App() {
   const handleRegenerateDesigns = useCallback(() => {
     if (orchestrator) {
       void runCoopCommand(
-        'Design pass: read the brief, app spec, design hints, inspiration links, reference images and reference cues in the contract. Follow the tessera-designer methodology and generate four completely different design directions — distinct concept, layout, palette, typography, radius and density, no two sharing one look. Every direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this project — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Write them with set_design_directions, then validate.',
+        'Design pass: read the brief, app spec, design hints, inspiration links, reference images and reference cues in the contract. Follow the taraskit-designer methodology and generate four completely different design directions — distinct concept, layout, palette, typography, radius and density, no two sharing one look. Every direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this project — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Write them with set_design_directions, then validate.',
       );
       return;
     }

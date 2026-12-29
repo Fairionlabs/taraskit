@@ -3,15 +3,15 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const dir = '/tmp/opencode/tessera-mcp-test';
+const dir = '/tmp/opencode/taraskit-mcp-test';
 mkdirSync(dir, { recursive: true });
 const projectFile = join(dir, 'project.json');
-copyFileSync(new URL('../../packages/tessera-schema/examples/kiln-and-co.project.json', import.meta.url), projectFile);
+copyFileSync(new URL('../../packages/taraskit-schema/examples/kiln-and-co.project.json', import.meta.url), projectFile);
 
 const transport = new StdioClientTransport({
   command: 'node',
   args: [new URL('../dist/server.js', import.meta.url).pathname],
-  env: { ...process.env, TESSERA_PROJECT_FILE: projectFile },
+  env: { ...process.env, TARASKIT_PROJECT_FILE: projectFile },
 });
 const client = new Client({ name: 'smoke', version: '0.1.0' });
 await client.connect(transport);

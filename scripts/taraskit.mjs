@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Tessera CLI — start projects from a terminal and trigger whole-project scaffolding.
+ * TarasKit CLI — start projects from a terminal and trigger whole-project scaffolding.
  *
  * Talks to the local orchestrator (http://127.0.0.1:4317):
- *   node scripts/tessera.mjs new "Monthly budget app"
- *   node scripts/tessera.mjs list
- *   node scripts/tessera.mjs code [projectId] [--no-wait]
+ *   node scripts/taraskit.mjs new "Monthly budget app"
+ *   node scripts/taraskit.mjs list
+ *   node scripts/taraskit.mjs code [projectId] [--no-wait]
  *
  * Run inside a project workspace to omit projectId for `code`.
  */
@@ -14,7 +14,15 @@ import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const BASE = process.env.TESSERA_ORCHESTRATOR_URL ?? 'http://127.0.0.1:4317';
+// Back-compat: accept legacy TESSERA_* env names for one release.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith('TESSERA_') && value !== undefined) {
+    const next = `TARASKIT_${key.slice('TESSERA_'.length)}`;
+    if (process.env[next] === undefined) process.env[next] = value;
+  }
+}
+
+const BASE = process.env.TARASKIT_ORCHESTRATOR_URL ?? 'http://127.0.0.1:4317';
 const SELF = fileURLToPath(import.meta.url);
 
 function slugify(value) {
@@ -22,18 +30,18 @@ function slugify(value) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'tessera-app';
+    .slice(0, 48) || 'taraskit-app';
 }
 
 function usage() {
-  console.log(`Tessera CLI
+  console.log(`TarasKit CLI
 
-  tessera new [name] [--name "App name"] [--dir path] [--library] [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]
-                                                                            create a workspace project in ./<slug> (default) or --dir; --library uses ~/.tessera/projects
-  tessera list                                                              list workspace projects
-  tessera code [projectId] [--no-wait]                                      scaffold the whole app (builder agent)
+  taraskit new [name] [--name "App name"] [--dir path] [--library] [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]
+                                                                            create a workspace project in ./<slug> (default) or --dir; --library uses ~/.taraskit/projects
+  taraskit list                                                              list workspace projects
+  taraskit code [projectId] [--no-wait]                                      scaffold the whole app (builder agent)
 
-Env: TESSERA_ORCHESTRATOR_URL (default ${BASE})`);
+Env: TARASKIT_ORCHESTRATOR_URL (default ${BASE})`);
 }
 
 async function jsonFetch(path, options) {
@@ -54,7 +62,7 @@ async function jsonFetch(path, options) {
 async function projectIdFromCwd() {
   let dir = process.cwd();
   for (let depth = 0; depth < 8; depth += 1) {
-    if (existsSync(join(dir, '.tessera', 'project.json'))) {
+    if (existsSync(join(dir, '.taraskit', 'project.json')) || existsSync(join(dir, '.tessera', 'project.json'))) {
       try {
         const result = await jsonFetch('/api/projects');
         const match = (result?.projects ?? []).find(
@@ -78,7 +86,7 @@ async function requireOrchestrator() {
     const health = await jsonFetch('/health');
     if (!health?.ok) throw new Error('not ok');
   } catch {
-    console.error(`Tessera orchestrator is not reachable at ${BASE}.`);
+    console.error(`TarasKit orchestrator is not reachable at ${BASE}.`);
     console.error('Start it in another terminal:  cd /home/rasha/tessera/orchestrator && npm run dev');
     process.exit(1);
   }
@@ -121,7 +129,7 @@ async function cmdNew(args) {
     try {
       if (readdirSync(targetDir).length > 0) {
         console.error(`Workspace folder already exists and is not empty: ${targetDir}`);
-        console.error('Pick another name, use --dir <path>, or pass --library to create it under ~/.tessera/projects.');
+        console.error('Pick another name, use --dir <path>, or pass --library to create it under ~/.taraskit/projects.');
         process.exit(1);
       }
     } catch {
@@ -141,17 +149,17 @@ async function cmdNew(args) {
   console.log('');
   console.log('Next:');
   console.log(`  cd ${shown}`);
-  console.log('  opencode run --agent tessera-coop --auto "The brief is confirmed. Set up this project from scratch from the brief using the tessera MCP tools: replace the draft app, build blocks/model, design directions and project-specific tests, then validate + compile."');
+  console.log('  opencode run --agent taraskit-coop --auto "The brief is confirmed. Set up this project from scratch from the brief using the taraskit MCP tools: replace the draft app, build blocks/model, design directions and project-specific tests, then validate + compile."');
   console.log(`  node ${SELF} code   # scaffold the whole app from the blueprint`);
   console.log('');
-  console.log('Open Tessera Studio to see the project — it appears in the Project menu automatically.');
+  console.log('Open TarasKit Studio to see the project — it appears in the Project menu automatically.');
 }
 
 async function cmdList() {
   const result = await jsonFetch('/api/projects');
   const projects = result?.projects ?? [];
   if (!projects.length) {
-    console.log('No workspace projects yet. Create one:  tessera new "My app"');
+    console.log('No workspace projects yet. Create one:  taraskit new "My app"');
     return;
   }
   for (const project of projects) {
@@ -165,8 +173,8 @@ async function cmdCode(args) {
   const positional = args.filter((arg) => !arg.startsWith('--'));
   const projectId = positional[0] || (await projectIdFromCwd());
   if (!projectId) {
-    console.error('No projectId given and no .tessera/project.json found in this folder.');
-    console.error('Run inside a Tessera workspace or pass:  tessera code <projectId>');
+    console.error('No projectId given and no .taraskit/project.json found in this folder.');
+    console.error('Run inside a TarasKit workspace or pass:  taraskit code <projectId>');
     process.exit(1);
   }
   await jsonFetch(`/api/projects/${encodeURIComponent(projectId)}/code`, {

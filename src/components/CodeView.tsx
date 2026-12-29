@@ -55,7 +55,7 @@ function statusDetail(status: CodeStatus, manifest: CodeManifest | undefined): s
     case 'error':
       return manifest?.message || 'The builder did not finish writing app files. Run /code in AI Co-op to try again.';
     default:
-      return 'This is the program blueprint (tessera.tsr), not the app’s source files. Run /code in AI Co-op to scaffold the whole app — UI, Worker API and MCP files — from this blueprint and the selected design.';
+      return 'This is the program blueprint (taraskit.tsr), not the app’s source files. Run /code in AI Co-op to scaffold the whole app — UI, Worker API and MCP files — from this blueprint and the selected design.';
   }
 }
 
@@ -251,7 +251,7 @@ export function CodeView({
             </>
           ) : (
             <p className="misalignment-empty">
-              The blueprint moved on since the last scaffold. Run /code in AI Co-op (or `tessera code`) to align the app.
+              The blueprint moved on since the last scaffold. Run /code in AI Co-op (or `taraskit code`) to align the app.
             </p>
           )}
         </section>
@@ -380,7 +380,7 @@ export function CodeView({
           <div className="code-meta">
             <div className="code-file">
               <span className="file-dot" aria-hidden="true" />
-              <span className="code-filename">Blueprint · tessera.tsr</span>
+              <span className="code-filename">Blueprint · taraskit.tsr</span>
               <span className="code-stat">
                 {program.blocks.length} block{program.blocks.length === 1 ? '' : 's'} · {program.lines.length} lines
               </span>

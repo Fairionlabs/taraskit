@@ -1,9 +1,9 @@
 {
-  "name": "tessera-schema",
+  "name": "taraskit-schema",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Draft — the Tessera block language contract: what a developer or agent may specify.",
+  "description": "Draft — the TarasKit block language contract: what a developer or agent may specify.",
   "exports": {
     ".": "./src/index.ts"
   },

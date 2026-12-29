@@ -17,7 +17,7 @@ import {
   DesignHintsSchema,
   SCHEMA_VERSION,
   SlidersSchema,
-  TesseraProjectSchema,
+  TarasKitProjectSchema,
   TestCaseSchema,
 } from '../src/index.ts';
 
@@ -31,7 +31,7 @@ function write(name: string, schema: z.ZodType) {
   console.log(`wrote json-schema/${name}.schema.json`);
 }
 
-write('project', TesseraProjectSchema);
+write('project', TarasKitProjectSchema);
 write('app-spec', AppSpecSchema);
 write('brief', BriefSchema);
 write('sliders', SlidersSchema);

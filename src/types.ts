@@ -513,7 +513,7 @@ export interface ResearchResult {
 
 export interface ProjectSnapshot {
   v: 1;
-  /** Stable id of the Tessera project this snapshot belongs to. */
+  /** Stable id of the TarasKit project this snapshot belongs to. */
   projectId?: string;
   idea: string;
   problem: string;

@@ -231,7 +231,7 @@ export const ContextSchema = z.object({
    The contract: everything the compiler consumes for one project
    -------------------------------------------------------------------------- */
 
-export const TesseraProjectSchema = z
+export const TarasKitProjectSchema = z
   .object({
     schemaVersion: z.union([z.literal(SCHEMA_VERSION), ...LEGACY_SCHEMA_VERSIONS.map((version) => z.literal(version))]),
     brief: BriefSchema,
@@ -449,4 +449,4 @@ export type ConfigItem = z.infer<typeof ConfigItemSchema>;
 export type TestCase = z.infer<typeof TestCaseSchema>;
 export type TestRunMode = z.infer<typeof TestRunModeSchema>;
 export type Attachment = z.infer<typeof AttachmentSchema>;
-export type TesseraProject = z.infer<typeof TesseraProjectSchema>;
+export type TarasKitProject = z.infer<typeof TarasKitProjectSchema>;

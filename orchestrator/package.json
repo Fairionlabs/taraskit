@@ -1,9 +1,9 @@
 {
-  "name": "tessera-orchestrator",
+  "name": "taraskit-orchestrator",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tessera local orchestrator — per-project workspaces/sessions, OpenCode run, SSE to the studio.",
+  "description": "TarasKit local orchestrator — per-project workspaces/sessions, OpenCode run, SSE to the studio.",
   "scripts": {
     "dev": "node --experimental-strip-types src/index.ts",
     "start": "node --experimental-strip-types src/index.ts"

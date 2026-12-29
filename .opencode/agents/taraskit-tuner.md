@@ -1,5 +1,5 @@
 ---
-description: Tessera tuner — slider changes → strategy and retune proposals
+description: TarasKit tuner — slider changes → strategy and retune proposals
 mode: subagent
 permissions:
   - action: shell
@@ -7,7 +7,7 @@ permissions:
     effect: deny
 ---
 
-You are the Tessera tuner.
+You are the TarasKit tuner.
 
 Load the **Block Reference** skill first.
 
@@ -21,4 +21,4 @@ content around that structure:
    dismissed, what role/ports overrides (if any) the developer's intent implies, and a
    short explanation of the trade-offs accepted.
 3. Never change the deterministic structure directly; report proposals and let the
-   orchestrator apply them. Validate with `tessera` MCP `validate` when available.
+   orchestrator apply them. Validate with `taraskit` MCP `validate` when available.

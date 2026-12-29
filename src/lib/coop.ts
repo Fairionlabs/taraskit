@@ -58,26 +58,26 @@ export interface CoopCommandInfo {
   command: string;
   args?: string;
   description: string;
-  group: 'Tessera' | 'OpenCode' | 'Window';
+  group: 'TarasKit' | 'OpenCode' | 'Window';
 }
 
 /** Slash commands offered by the Co-op terminal's autocomplete. */
 export const COOP_COMMANDS: CoopCommandInfo[] = [
-  { command: '/add', args: '<kind> <label> [--role …] [--runtime …] [--hosting …] [--owns a,b] [--rule …] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]', description: 'Add a custom or system block', group: 'Tessera' },
-  { command: '/connect', args: '<from> <to> [protocol]', description: 'Connect two blocks or ports', group: 'Tessera' },
-  { command: '/constraint', args: '<text>', description: 'Add a system constraint', group: 'Tessera' },
-  { command: '/runtime', args: '<block> <runtime> [| hosting]', description: 'Set a block runtime / hosting', group: 'Tessera' },
-  { command: '/system', description: 'Infer system blocks from the brief', group: 'Tessera' },
-  { command: '/move', args: '<block> <interfaces|loop|modifiers>', description: 'Move a block to another lane', group: 'Tessera' },
-  { command: '/role', args: '<block> <functionality…>', description: 'Change a block’s role', group: 'Tessera' },
-  { command: '/port', args: '<block> <in|out> <name> <type>', description: 'Add a typed port to a block', group: 'Tessera' },
-  { command: '/unport', args: '<block> <name>', description: 'Remove a port from a block', group: 'Tessera' },
-  { command: '/remove', args: '<block>', description: 'Remove a block', group: 'Tessera' },
-  { command: '/code', description: 'Scaffold the whole app from the blueprint', group: 'Tessera' },
-  { command: '/blocks', description: 'List the current blocks', group: 'Tessera' },
-  { command: '/validate', description: 'Validate the block graph', group: 'Tessera' },
-  { command: '/context', description: 'Show the current Co-op context', group: 'Tessera' },
-  { command: '/commit', args: '[message]', description: 'Commit a snapshot', group: 'Tessera' },
+  { command: '/add', args: '<kind> <label> [--role …] [--runtime …] [--hosting …] [--owns a,b] [--rule …] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]', description: 'Add a custom or system block', group: 'TarasKit' },
+  { command: '/connect', args: '<from> <to> [protocol]', description: 'Connect two blocks or ports', group: 'TarasKit' },
+  { command: '/constraint', args: '<text>', description: 'Add a system constraint', group: 'TarasKit' },
+  { command: '/runtime', args: '<block> <runtime> [| hosting]', description: 'Set a block runtime / hosting', group: 'TarasKit' },
+  { command: '/system', description: 'Infer system blocks from the brief', group: 'TarasKit' },
+  { command: '/move', args: '<block> <interfaces|loop|modifiers>', description: 'Move a block to another lane', group: 'TarasKit' },
+  { command: '/role', args: '<block> <functionality…>', description: 'Change a block’s role', group: 'TarasKit' },
+  { command: '/port', args: '<block> <in|out> <name> <type>', description: 'Add a typed port to a block', group: 'TarasKit' },
+  { command: '/unport', args: '<block> <name>', description: 'Remove a port from a block', group: 'TarasKit' },
+  { command: '/remove', args: '<block>', description: 'Remove a block', group: 'TarasKit' },
+  { command: '/code', description: 'Scaffold the whole app from the blueprint', group: 'TarasKit' },
+  { command: '/blocks', description: 'List the current blocks', group: 'TarasKit' },
+  { command: '/validate', description: 'Validate the block graph', group: 'TarasKit' },
+  { command: '/context', description: 'Show the current Co-op context', group: 'TarasKit' },
+  { command: '/commit', args: '[message]', description: 'Commit a snapshot', group: 'TarasKit' },
   { command: '/help', description: 'Show all commands', group: 'OpenCode' },
   { command: '/new', description: 'Start a fresh OpenCode session', group: 'OpenCode' },
   { command: '/sessions', description: 'List OpenCode sessions', group: 'OpenCode' },
@@ -96,7 +96,7 @@ export const COOP_COMMANDS: CoopCommandInfo[] = [
 ];
 
 export const COOP_HELP: string[] = [
-  'Tessera',
+  'TarasKit',
   '  /add <kind> <label>  (kind: interface | processor | store | modifier | dependency)  [--role "..."] [--lane …] [--audience …] [--runtime …] [--hosting …] [--owns a,b] [--rule "..."] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]',
   '  /connect <from> <to> [REST|SQL|import|event] · /constraint "<rule>" · /runtime <block> <runtime> [| hosting] · /system',
   '  /move <block> <interfaces|loop|modifiers> · /role <block> <functionality…>',

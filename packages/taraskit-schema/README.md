@@ -1,11 +1,11 @@
-# tessera-schema — draft (Phase 0)
+# taraskit-schema — draft (Phase 0)
 
-The **contract** for what a developer or an agent may specify for one Tessera
+The **contract** for what a developer or an agent may specify for one TarasKit
 project. This is a draft for review — nothing in the app imports it yet.
 
 ## What's in the contract
 
-`TesseraProject` (`src/project.ts`) = everything the compiler consumes:
+`TarasKitProject` (`src/project.ts`) = everything the compiler consumes:
 
 | Section | Schema | Authorship |
 |---|---|---|
@@ -29,7 +29,7 @@ src/
   primitives.ts   BlockKey (slug), BlockKind, Audience, LaneId, BlockPort (direction lives on the port)
   app-spec.ts     FieldSpec, ItemSpec, storage, processing, io, output, theme, motif
   blocks.ts       CustomBlock, BlockOverride, BlockState + the built-in block registry (13 blocks)
-  project.ts      Brief, Sliders, DesignHints, DesignDirection, ReferenceCue, ConfigItem, TestCase, Attachment, TesseraProject
+  project.ts      Brief, Sliders, DesignHints, DesignDirection, ReferenceCue, ConfigItem, TestCase, Attachment, TarasKitProject
   index.ts        re-exports
 scripts/
   build-json-schema.ts   zod → JSON Schema (draft 2020-12)
@@ -91,7 +91,7 @@ A custom block + an override in `blocks`:
 ## Commands
 
 ```bash
-cd packages/tessera-schema
+cd packages/taraskit-schema
 npm install                                   # zod only
 npm run schema:json                           # regenerate json-schema/*
 node --experimental-strip-types scripts/check-sample.ts   # validate the sample

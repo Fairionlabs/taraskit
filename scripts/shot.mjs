@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 
 const width = Number(process.argv[2] ?? 1440);
 const height = Number(process.argv[3] ?? 900);
-const out = process.argv[4] ?? `/tmp/opencode/tessera-${width}.png`;
+const out = process.argv[4] ?? `/tmp/opencode/taraskit-${width}.png`;
 const mobile = width <= 760;
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });

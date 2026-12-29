@@ -551,7 +551,7 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
     integrations: [],
   };
   await page.evaluate((value) => {
-    const snap = JSON.parse(localStorage.getItem('tessera:project:v1') || '{}');
+    const snap = JSON.parse(localStorage.getItem('taraskit:project:v1') || '{}');
     snap.model = value;
     snap.optional = { ...(snap.optional || {}), auth: { source: 'manual' }, queue: { source: 'manual' } };
     // Simulate AI-authored project-specific tests (no generic defaults are auto-added anymore).
@@ -593,7 +593,7 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
         enabled: true,
       })),
     ];
-    localStorage.setItem('tessera:project:v1', JSON.stringify(snap));
+    localStorage.setItem('taraskit:project:v1', JSON.stringify(snap));
   }, model);
   await page.reload({ waitUntil: 'networkidle' });
 
@@ -695,7 +695,7 @@ test('the header, editor and preview say clearly when code is not generated and 
   // Editor: prominent status + blueprint filename + no generate button.
   await expect(page.locator('[data-testid="code-status"]')).toContainText('Code not generated');
   await expect(page.locator('[data-testid="code-status"]')).toContainText('/code in AI Co-op');
-  await expect(page.locator('.code-filename')).toContainText('Blueprint · tessera.tsr');
+  await expect(page.locator('.code-filename')).toContainText('Blueprint · taraskit.tsr');
   await expect(page.locator('.code-status-btn')).toHaveCount(0);
   await closeProject(page);
 });
@@ -748,7 +748,7 @@ test('Open project picker can open a workspace folder by path', async ({ page })
   await page.route('http://127.0.0.1:4317/**', async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
-    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'taraskit-coop' } });
     if (url.pathname === '/api/projects' && method === 'GET') return route.fulfill({ json: { projects: [] } });
     if (url.pathname === '/api/workspaces/register' && method === 'POST') {
       const body = route.request().postDataJSON() as { dir?: string };
@@ -874,7 +874,7 @@ test('live app preview runs the generated app and app tests are visible', async 
     const url = new URL(route.request().url());
     const method = route.request().method();
     if (url.pathname === '/health') {
-      return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+      return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'taraskit-coop' } });
     }
     if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
     if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: runner } });
@@ -971,7 +971,7 @@ test('preview can share the generated app to Workers and shows the public link',
   await page.route('http://127.0.0.1:4317/**', async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
-    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'taraskit-coop' } });
     if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
     if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: { status: 'stopped', logs: [] } } });
     if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
@@ -979,10 +979,10 @@ test('preview can share the generated app to Workers and shows the public link',
     if (url.pathname.endsWith('/deploy') && method === 'POST') {
       deployState = {
         status: 'ready',
-        url: 'https://tessera-tool-library-ab12.rasha.workers.dev',
-        workerName: 'tessera-tool-library-ab12',
+        url: 'https://taraskit-tool-library-ab12.rasha.workers.dev',
+        workerName: 'taraskit-tool-library-ab12',
         deployedAt: Date.now(),
-        logs: ['Uploaded tessera-tool-library-ab12', 'Deployed to https://tessera-tool-library-ab12.rasha.workers.dev'],
+        logs: ['Uploaded taraskit-tool-library-ab12', 'Deployed to https://taraskit-tool-library-ab12.rasha.workers.dev'],
       };
       return route.fulfill({ json: { ok: true, deploy: deployState } });
     }
@@ -1033,7 +1033,7 @@ test('preview can share the generated app to Workers and shows the public link',
   await page.locator('[data-testid="deploy-controls"] button', { hasText: 'Share' }).click();
   await expect(page.locator('[data-testid="deploy-controls"] .deploy-link')).toHaveAttribute(
     'href',
-    'https://tessera-tool-library-ab12.rasha.workers.dev',
+    'https://taraskit-tool-library-ab12.rasha.workers.dev',
   );
   await expect(page.locator('[data-testid="deploy-controls"] .deploy-link')).toContainText('Share link');
   await page.locator('[data-testid="deploy-controls"] button', { hasText: 'Remove' }).click();
@@ -1043,7 +1043,7 @@ test('preview can share the generated app to Workers and shows the public link',
 test('system blocks are the single source of truth for target, strategy and config', async ({ page }) => {
   await resetStudio(page);
   await page.evaluate(() => {
-    const snap = JSON.parse(localStorage.getItem('tessera:project:v1') || '{}');
+    const snap = JSON.parse(localStorage.getItem('taraskit:project:v1') || '{}');
     snap.customBlocks = [
       {
         id: 'frontend',
@@ -1093,7 +1093,7 @@ test('system blocks are the single source of truth for target, strategy and conf
         edited: false,
       },
     ];
-    localStorage.setItem('tessera:project:v1', JSON.stringify(snap));
+    localStorage.setItem('taraskit:project:v1', JSON.stringify(snap));
   });
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
@@ -1231,7 +1231,7 @@ test('code not aligned shows what changed and which blocks are impacted', async 
   await page.route('http://127.0.0.1:4317/**', async (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
-    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'taraskit-coop' } });
     if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
     if (url.pathname.endsWith('/code') && method === 'GET') {
       return route.fulfill({
@@ -1240,7 +1240,7 @@ test('code not aligned shows what changed and which blocks are impacted', async 
             status: 'ready',
             generatedAt: Date.now(),
             contractHash: 'old-hash',
-            agent: 'tessera-builder',
+            agent: 'taraskit-builder',
             files: [
               { path: 'processing.js', size: 18 },
               { path: 'storage.js', size: 18 },

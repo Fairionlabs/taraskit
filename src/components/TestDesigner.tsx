@@ -229,7 +229,7 @@ export function TestDesigner({
                 !orchestratorOnline
                   ? 'Start the orchestrator to run the generated app tests'
                   : codeStatus === 'none'
-                    ? 'Generate app code first (/code or tessera code)'
+                    ? 'Generate app code first (/code or taraskit code)'
                     : codeStatus === 'stale'
                       ? 'Code not aligned — run /code to update the app before running its tests'
                       : 'Run node --test on app/tests/*.test.mjs'
@@ -241,7 +241,7 @@ export function TestDesigner({
           </div>
         </div>
         {codeStatus === 'none' ? (
-          <p className="app-tests-note">No generated app yet — run /code (or `tessera code`) first.</p>
+          <p className="app-tests-note">No generated app yet — run /code (or `taraskit code`) first.</p>
         ) : codeStatus === 'stale' ? (
           <p className="app-tests-note">Code not aligned — run /code before running the generated app tests.</p>
         ) : appTestsBusy ? (

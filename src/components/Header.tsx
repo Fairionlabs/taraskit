@@ -70,7 +70,7 @@ export function Header({
     <header className="topbar">
       <div className="brand">
         <LogoMark size={30} />
-        <span className="brand-word">tessera</span>
+        <span className="brand-word">taraskit</span>
         <span className="brand-tag">studio</span>
       </div>
 

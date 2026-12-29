@@ -1,9 +1,9 @@
 {
-  "name": "tessera-mcp",
+  "name": "taraskit-mcp",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Tessera MCP server — block/project tools for OpenCode agents (contract, validate, compile, tests, commits).",
+  "description": "TarasKit MCP server — block/project tools for OpenCode agents (contract, validate, compile, tests, commits).",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node dist/server.js"

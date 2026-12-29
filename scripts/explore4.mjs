@@ -119,7 +119,7 @@ const sizesAfter = await page.evaluate(() => ({
 }));
 console.log('sizes before:', sizesBefore, 'after:', sizesAfter);
 await page.screenshot({ path: '/tmp/opencode/resized.png' });
-console.log('layout stored:', await page.evaluate(() => localStorage.getItem('tessera:layout:v1')));
+console.log('layout stored:', await page.evaluate(() => localStorage.getItem('taraskit:layout:v1')));
 
 // 6. Graph fullscreen
 await page.locator('.canvas-fs-btn').click();

@@ -167,7 +167,7 @@ function infoReply(context: AssistantContext): string {
       return `The test bench runs the same runtime the live preview uses: contract, validation, totals, capacity, persistence and outbound confirmation. Missing blocks are skipped, not failed.`;
     case 'stage':
       if (target.project === 'editor') {
-        return `This is the generated Tessera program (${program.blocks.length} blocks → ${program.target}). The tune directives inside each block come straight from your bars.`;
+        return `This is the generated TarasKit program (${program.blocks.length} blocks → ${program.target}). The tune directives inside each block come straight from your bars.`;
       }
       if (target.project === 'runbook') {
         const decisions = program.strategy.decisions.map((decision) => decision.value).join(' · ');

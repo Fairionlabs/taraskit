@@ -9,29 +9,41 @@ import {
   AppSpecSchema,
   DesignDirectionSchema,
   TestCaseSchema,
-  TesseraProjectSchema,
+  TarasKitProjectSchema,
   type BlockPort,
   type CustomBlock,
-  type TesseraProject,
-} from '../../packages/tessera-schema/src/index.ts';
+  type TarasKitProject,
+} from '../../packages/taraskit-schema/src/index.ts';
 import { compileProgram } from '../../src/lib/compile.ts';
 import { buildTests } from '../../src/lib/tests.ts';
 import { validateSystem } from '../../src/lib/system.ts';
 import { summarizeContractChanges } from '../../src/lib/code.ts';
 
+// Back-compat: accept legacy TESSERA_* env names for one release.
+for (const [key, value] of Object.entries(process.env)) {
+  if (key.startsWith('TESSERA_') && value !== undefined) {
+    const next = `TARASKIT_${key.slice('TESSERA_'.length)}`;
+    if (process.env[next] === undefined) process.env[next] = value;
+  }
+}
+
 /**
- * Tessera MCP server (Phase 1).
+ * TarasKit MCP server (Phase 1).
  *
- * Gives OpenCode agents first-class Tessera tools instead of blind file edits:
- * the project contract is a JSON file in the workspace (`TESSERA_PROJECT_FILE`
- * or `./.tessera/project.json`). Every mutation is validated; compile + tests
+ * Gives OpenCode agents first-class TarasKit tools instead of blind file edits:
+ * the project contract is a JSON file in the workspace (`TARASKIT_PROJECT_FILE`
+ * or `./.taraskit/project.json`). Every mutation is validated; compile + tests
  * run the real deterministic engine from `src/lib/`.
  */
 
-const projectFile =
-  process.env.TESSERA_PROJECT_FILE && process.env.TESSERA_PROJECT_FILE.trim()
-    ? resolve(process.env.TESSERA_PROJECT_FILE)
-    : resolve(process.cwd(), '.tessera', 'project.json');
+let projectFile =
+  process.env.TARASKIT_PROJECT_FILE && process.env.TARASKIT_PROJECT_FILE.trim()
+    ? resolve(process.env.TARASKIT_PROJECT_FILE)
+    : resolve(process.cwd(), '.taraskit', 'project.json');
+if (!existsSync(projectFile) && projectFile.endsWith('/.taraskit/project.json')) {
+  const legacy = projectFile.replace('/.taraskit/', '/.tessera/');
+  if (existsSync(legacy)) projectFile = legacy;
+}
 const historyFile = join(dirname(projectFile), 'history.jsonl');
 const alignedContractFile = join(dirname(projectFile), 'aligned-contract.json');
 const testsFile = join(dirname(projectFile), 'tests.json');
@@ -39,20 +51,20 @@ const testsFile = join(dirname(projectFile), 'tests.json');
 const MODIFIER_KEYS = ['cache', 'queue', 'realtime', 'auth', 'search', 'ratelimit', 'telemetry'] as const;
 const OPTIONAL_KEYS = ['api', 'mcp', ...MODIFIER_KEYS] as const;
 
-function readRaw(): TesseraProject {
+function readRaw(): TarasKitProject {
   if (!existsSync(projectFile)) {
-    throw new Error(`No project contract at ${projectFile} (set TESSERA_PROJECT_FILE or write .tessera/project.json)`);
+    throw new Error(`No project contract at ${projectFile} (set TARASKIT_PROJECT_FILE or write .taraskit/project.json)`);
   }
-  return JSON.parse(readFileSync(projectFile, 'utf8')) as TesseraProject;
+  return JSON.parse(readFileSync(projectFile, 'utf8')) as TarasKitProject;
 }
 
-function writeRaw(project: TesseraProject) {
+function writeRaw(project: TarasKitProject) {
   mkdirSync(dirname(projectFile), { recursive: true });
   writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`);
 }
 
 function checkProject(project: unknown) {
-  return TesseraProjectSchema.safeParse(project);
+  return TarasKitProjectSchema.safeParse(project);
 }
 
 function slugify(label: string): string {
@@ -77,7 +89,7 @@ function fail(message: string, details?: unknown) {
   };
 }
 
-function compile(project: TesseraProject) {
+function compile(project: TarasKitProject) {
   const optional: Record<string, { source: 'auto' | 'manual' }> = {};
   for (const [key, value] of Object.entries(project.blocks.enabled ?? {})) {
     if (value) optional[key] = { source: value.source };
@@ -123,13 +135,13 @@ const ContractInput = z.object({
   behavior: z.string().optional(),
 });
 
-const server = new McpServer({ name: 'tessera', version: '0.1.0' });
+const server = new McpServer({ name: 'taraskit', version: '0.1.0' });
 
 server.registerTool(
   'get_project',
   {
     title: 'Get project',
-    description: 'Read the full Tessera project contract (brief, app spec, blocks, tuning, design, config, tests, context).',
+    description: 'Read the full TarasKit project contract (brief, app spec, blocks, tuning, design, config, tests, context).',
   },
   async () => {
     try {
@@ -221,7 +233,7 @@ server.registerTool(
     },
   },
   async ({ cases, runMode }) => {
-    const parsed: NonNullable<TesseraProject['tests']['cases']> = [];
+    const parsed: NonNullable<TarasKitProject['tests']['cases']> = [];
     const ids = new Set<string>();
     for (let index = 0; index < cases.length; index += 1) {
       const result = TestCaseSchema.safeParse(cases[index]);
@@ -289,7 +301,7 @@ server.registerTool(
       const project = readRaw();
       const ids = new Set((parsed as { id: string }[]).map((direction) => direction.id));
       if (ids.size !== parsed.length) return fail('Design direction ids must be unique');
-      project.design.directions = parsed as NonNullable<TesseraProject['design']['directions']>;
+      project.design.directions = parsed as NonNullable<TarasKitProject['design']['directions']>;
       if (designId && ids.has(designId)) project.design.designId = designId;
       else if (!ids.has(project.design.designId)) project.design.designId = (parsed[0] as { id: string }).id;
       writeRaw(project);
@@ -705,7 +717,7 @@ server.registerTool(
   'validate',
   {
     title: 'Validate contract',
-    description: 'Validate the project contract against tessera-schema. Returns ok or the list of issues.',
+    description: 'Validate the project contract against taraskit-schema. Returns ok or the list of issues.',
   },
   async () => {
     try {
@@ -725,7 +737,7 @@ server.registerTool(
   'compile',
   {
     title: 'Compile program',
-    description: 'Run the deterministic compiler on the current contract: returns blocks, tessera.tsr code and target.',
+    description: 'Run the deterministic compiler on the current contract: returns blocks, taraskit.tsr code and target.',
     inputSchema: { includeCode: z.boolean().optional() },
   },
   async ({ includeCode }) => {

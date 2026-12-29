@@ -30,7 +30,7 @@ const SECTIONS: GuideSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Tessera is a programming flow for developers who want AI speed without losing control — senior engineers protecting architecture, and juniors learning system design by building it. You design the blueprint: blocks, system boundaries, model, constraints, design, tests and tuning. It stays visible and editable, so you can change one piece and see what it affects. AI works inside it; the compiler turns it into a plan; /code updates the real app in place.',
+        text: 'TarasKit is a programming flow for developers who want AI speed without losing control — senior engineers protecting architecture, and juniors learning system design by building it. You design the blueprint: blocks, system boundaries, model, constraints, design, tests and tuning. It stays visible and editable, so you can change one piece and see what it affects. AI works inside it; the compiler turns it into a plan; /code updates the real app in place.',
       },
       {
         kind: 'steps',
@@ -49,7 +49,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'code',
         text: 'Prefer the terminal?',
-        code: 'cd ~/projects\nnpx tessera new "Tool Library"\ncd tool-library',
+        code: 'cd ~/projects\nnpx taraskit new "Tool Library"\ncd tool-library',
       },
     ],
   },
@@ -117,8 +117,8 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'cards',
         cards: [
-          { title: 'Brief seed', body: 'The brief seeds the blueprint. Offline: the scripted engine compiles the first option. With AI: tessera-coop proposes the AppSpec, blocks, model, designs and tests through MCP — you review and steer.' },
-          { title: 'Blueprint sync', body: 'Studio pushes changes to .tessera/project.json in the workspace. The orchestrator watches that folder, so edits from any external agent appear live.' },
+          { title: 'Brief seed', body: 'The brief seeds the blueprint. Offline: the scripted engine compiles the first option. With AI: taraskit-coop proposes the AppSpec, blocks, model, designs and tests through MCP — you review and steer.' },
+          { title: 'Blueprint sync', body: 'Studio pushes changes to .taraskit/project.json in the workspace. The orchestrator watches that folder, so edits from any external agent appear live.' },
           { title: '/code', body: 'The builder gets the blueprint, the selected design, what changed since last time and your existing files. It updates app/ in place and writes the manifest + code map.' },
           { title: 'Not aligned', body: 'The blueprint hash changed. The Code view shows changed lines, changed areas and clickable impacted blocks. Run /code to align.' },
           { title: 'Live app', body: 'The runner starts the generated Worker + local D1 + frontend on 127.0.0.1 and embeds it in Preview.' },
@@ -128,7 +128,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        text: 'Each workspace is its own git repo. Tessera commits the initial brief, AI runs, /code updates and deploys automatically.',
+        text: 'Each workspace is its own git repo. TarasKit commits the initial brief, AI runs, /code updates and deploys automatically.',
       },
     ],
   },
@@ -157,7 +157,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'bullets',
         items: [
-          'node (default) — Tessera harness: real Worker fetch, local D1, static frontend.',
+          'node (default) — TarasKit harness: real Worker fetch, local D1, static frontend.',
           'command — runs your package.json start/dev script or a command. Good for custom servers.',
           'wrangler — runs wrangler dev with your wrangler.jsonc when wrangler is installed.',
           'Config keys in Studio are app env vars. In wrangler mode they become --var flags.',
@@ -172,15 +172,15 @@ const SECTIONS: GuideSection[] = [
     blocks: [
       {
         kind: 'code',
-        code: 'npm run tessera -- new "My App"\nnpm run tessera -- new "My App" --dir ~/apps/my-app\nnpm run tessera -- list\nnpm run tessera -- code [projectId]',
+        code: 'npm run taraskit -- new "My App"\nnpm run taraskit -- new "My App" --dir ~/apps/my-app\nnpm run taraskit -- list\nnpm run taraskit -- code [projectId]',
       },
       {
         kind: 'bullets',
         items: [
-          'tessera new creates ./<slug>/ in the current folder by default. Use --library for ~/.tessera/projects.',
-          'Each workspace has .tessera/project.json (blueprint), app/ (generated app), code-map.json, MCP config, agents link and .git.',
+          'taraskit new creates ./<slug>/ in the current folder by default. Use --library for ~/.taraskit/projects.',
+          'Each workspace has .taraskit/project.json (blueprint), app/ (generated app), code-map.json, MCP config, agents link and .git.',
           'Studio discovers new workspaces automatically. Open any folder with Project switch → Open project… → Open workspace folder.',
-          'Any MCP-capable agent can work in the same workspace through the tessera MCP server.',
+          'Any MCP-capable agent can work in the same workspace through the taraskit MCP server.',
         ],
       },
     ],
@@ -218,7 +218,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'bullets',
         items: [
-          'Brief did nothing / AI offline — check http://127.0.0.1:4317/health. Offline uses the scripted engine. Build tessera-mcp for OpenCode.',
+          'Brief did nothing / AI offline — check http://127.0.0.1:4317/health. Offline uses the scripted engine. Build taraskit-mcp for OpenCode.',
           'Code not aligned — run /code in AI Co-op. Open Code to see what changed and which blocks are impacted.',
           'Live app will not start — read Runner logs in Preview. Check app/run.json and make sure code is aligned.',
           'No app tests found — expected app/tests/*.test.mjs or a package.json test script.',
@@ -230,7 +230,7 @@ const SECTIONS: GuideSection[] = [
       {
         kind: 'callout',
         tone: 'tip',
-        text: 'Full docs live in docs/studio-guide.md and spec/README.md in the Tessera repo.',
+        text: 'Full docs live in docs/studio-guide.md and spec/README.md in the TarasKit repo.',
       },
     ],
   },

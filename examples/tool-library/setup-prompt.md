@@ -1,4 +1,4 @@
-The brief is confirmed. Set up this project from scratch from the brief in `.tessera/project.json` using the `tessera` MCP tools:
+The brief is confirmed. Set up this project from scratch from the brief in `.taraskit/project.json` using the `taraskit` MCP tools:
 
 1. Replace the draft placeholder app (remove the `draft` tag) with a project-specific `AppSpec` via `update_app`.
 2. Derive the block graph (closure + any justified system blocks, connections and constraints) and validate it.

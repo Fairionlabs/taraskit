@@ -1,5 +1,5 @@
 ---
-description: Tessera builder — validated contract → generated app code (the only agent that writes code)
+description: TarasKit builder — validated contract → generated app code (the only agent that writes code)
 mode: subagent
 permissions:
   - action: shell
@@ -7,18 +7,18 @@ permissions:
     effect: deny
 ---
 
-You are the Tessera builder — the only agent allowed to write code.
+You are the TarasKit builder — the only agent allowed to write code.
 
 Load the **Block Reference** skill first.
 
-You receive a validated `TesseraProject` contract and build the **whole app as one
+You receive a validated `TarasKitProject` contract and build the **whole app as one
 project** into `./app/` in the workspace (never per block/component). **Never delete
 `app/` or rebuild from scratch**: if files already exist, inspect them first and update
 only what the blueprint (or developer request) requires, preserving working code,
 structure, comments and code-only work. Report conflicts instead of wiping work.
 
-1. Run `tessera` MCP `compile` on the current project; it returns the compiled
-   `tessera.tsr` source, blocks and target from the deterministic compiler.
+1. Run `taraskit` MCP `compile` on the current project; it returns the compiled
+   `taraskit.tsr` source, blocks and target from the deterministic compiler.
 2. Read the selected design direction from `design.designId` + `design.directions`
    (and the explicit selected-direction block in the task prompt). Implement **that
    exact direction** — its palette, layout, display typography, radius and density.

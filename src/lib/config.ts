@@ -38,9 +38,9 @@ export function buildGeneratedConfig({ spec, program, sliders }: GeneratedConfig
   }
 
   if (present.has('api')) {
-    items.push(item('config-api-origin', 'API_CORS_ORIGIN', 'Tessera API', 'Allowed browser origin for the REST API'));
+    items.push(item('config-api-origin', 'API_CORS_ORIGIN', 'TarasKit API', 'Allowed browser origin for the REST API'));
     if (present.has('auth') || sliders.security >= 66) {
-      items.push(item('config-api-token', 'API_TOKEN_SECRET', 'Tessera API', 'Signs bearer tokens for API routes'));
+      items.push(item('config-api-token', 'API_TOKEN_SECRET', 'TarasKit API', 'Signs bearer tokens for API routes'));
     }
   }
 

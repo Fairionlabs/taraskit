@@ -872,7 +872,7 @@ export function compileProgram(
   const runtimeFacts = resolveRuntimeFacts(modeledBlocks, optional);
   const target = targetForFacts(runtimeFacts, sliders, optional);
   const header: CodeLine[] = [
-    { text: `// tessera.tsr · compiled ${clock(compiledAt)}` },
+    { text: `// taraskit.tsr · compiled ${clock(compiledAt)}` },
     { text: `// target  ${target}` },
     {
       text: `// tuning  perf ${sliders.performance} · speed ${sliders.speed} · rel ${sliders.reliability} · conc ${sliders.concurrency}`,

@@ -19,7 +19,7 @@ for (const [w, h] of [[1024, 768], [768, 1024], [1180, 800], [1181, 800]]) {
   if (w === 1024 || w === 768) {
     await page.evaluate(() => document.querySelector('.stage').scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `/tmp/opencode/tessera-${w}-stage.png` });
+    await page.screenshot({ path: `/tmp/opencode/taraskit-${w}-stage.png` });
   }
   await context.close();
 }

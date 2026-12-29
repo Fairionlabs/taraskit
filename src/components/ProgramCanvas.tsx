@@ -107,7 +107,7 @@ export function ProgramCanvas({
     event.preventDefault();
     setDragOver(false);
     if (setupActive || isGenerating || isStale) return;
-    const raw = event.dataTransfer.getData('application/x-tessera-block') || event.dataTransfer.getData('text/plain');
+    const raw = event.dataTransfer.getData('application/x-taraskit-block') || event.dataTransfer.getData('text/plain');
     if (raw && raw in PALETTE_BY_KEY) onAdd(raw as BlockKey);
   };
 
