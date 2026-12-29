@@ -88,6 +88,15 @@ html = html.replace(/<script\b[^>]*type=["']module["'][^>]*src=["']([^"']+)["'][
   return `<script type="module">${js}</script>`;
 });
 
+// 2b. Inline favicons / touch icons as data URIs so dist/index.html stays self-contained.
+html = html.replace(/<link\b[^>]*rel=["'](?:icon|apple-touch-icon|shortcut icon)["'][^>]*>/gi, (tag) => {
+  const href = tag.match(/href=["']([^"']+)["']/i)?.[1];
+  if (!href || /^data:/i.test(href)) return tag;
+  const assetPath = resolveAsset(href);
+  if (!fs.existsSync(assetPath)) return tag;
+  return tag.replace(href, dataUri(assetPath));
+});
+
 // 3. Drop preload hints — everything they point at is already inline.
 html = html.replace(/<link\b[^>]*rel=["']modulepreload["'][^>]*>\s*/gi, '');
 
