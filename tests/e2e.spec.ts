@@ -372,7 +372,7 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await expect(page.locator('.project-popover button', { hasText: 'Open project…' })).toBeVisible();
 });
 
-test('project menu windows open while the stage is collapsed', async ({ page }) => {
+test('project tools reopen the deck even when the stage is collapsed', async ({ page }) => {
   await resetStudio(page);
   await page.locator('.stage-status').dblclick();
   await expect(page.locator('.stage--collapsed')).toBeVisible();
@@ -381,12 +381,14 @@ test('project menu windows open while the stage is collapsed', async ({ page }) 
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
   await expect(page.locator('.brief-page')).toBeVisible();
   await closeProject(page);
+  await expect(page.locator('.stage--collapsed')).toHaveCount(0);
 
+  await page.locator('.stage-status').dblclick();
+  await expect(page.locator('.stage--collapsed')).toBeVisible();
   await openProject(page, 'Production plan');
   await expect(page.locator('.project-modal-head h3')).toHaveText('Production plan');
   await closeProject(page);
-
-  await expect(page.locator('.stage--collapsed')).toBeVisible();
+  await expect(page.locator('.stage--collapsed')).toHaveCount(0);
 });
 
 test('direction count is a 0–5 slider and 0 compiles straight from the brief', async ({ page }) => {
