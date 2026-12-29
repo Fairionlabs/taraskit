@@ -8,5 +8,5 @@
     "dev": "node --experimental-strip-types src/index.ts",
     "start": "node --experimental-strip-types src/index.ts"
   },
-  "license": "MIT"
+  "license": "Apache-2.0"
 }

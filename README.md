@@ -148,4 +148,4 @@ npm run test:e2e   # Playwright (reuses dev server :5173, system Chrome, blocks 
 
 ## 📄 License
 
-**MIT** — free to use, modify and distribute. See [LICENSE](LICENSE).
+**Apache-2.0** — free to use, modify and distribute, with an explicit patent grant. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
