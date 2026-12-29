@@ -239,6 +239,23 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
   `wrangler` installed + signed in; deploys with stable name `tessera-<slug>-<id>`, records
   `.tessera/deploy.json`, returns the public `*.workers.dev` URL. Preview shows Share link /
   Copy / Remove, or a clear error if wrangler/auth is missing.
+- **Using the Wrangler runner as a developer**:
+  - Install wrangler (`npm i -g wrangler`, or set `TESSERA_WRANGLER_BIN=/path/to/wrangler`).
+  - Keep the app's `wrangler.jsonc` (builder writes it for complex apps) with `main`,
+    `assets`, D1/KV/R2/Queue bindings and `vars`.
+  - In the workspace create `app/run.json`:
+    ```json
+    { "mode": "wrangler" }
+    ```
+    (or set `TESSERA_RUNNER_MODE=wrangler` in the orchestrator environment to force it for all
+    projects). Without `run.json`, the runner defaults to the Node harness.
+  - Studio **Config** keys are app env keys: they are passed to the runner. In `wrangler` mode
+    non-empty values become `--var KEY:VALUE` flags; secrets should be real Cloudflare secrets
+    (`wrangler secret put KEY`) or `.dev.vars` for local dev. `app/run.json` also accepts
+    `env: { "KEY": "value" }` for non-secret local overrides.
+  - Start via **Preview → Live app → Start app**; the runner runs
+    `wrangler dev --port <free> --ip 127.0.0.1 --config <wranglerRel> --var …` and waits for
+    the app to answer on `127.0.0.1`.
 
 ### 2.7 OpenCode agents + Block Reference (`.opencode/`)
 - `tessera-coop` — primary developer conversation agent (brief setup, system/model edits,
@@ -350,11 +367,22 @@ Studio browser state: `tessera:project:v1` (working snapshot), `tessera:projects
   generated app and stores results in `.tessera/app-tests.json`.
 - **Health strip**: Preview polls `GET /health` every 2s → aligned/boot/schema/tests/orphans/git.
 
-### 3.6 Deploy / share
+### 3.6 Deploy / share (generated app → Cloudflare Workers)
 - Preview → Live app → **Share** → `POST /deploy` checks code aligned, finds wrangler config
   (or synthesizes `.tessera/deploy-wrangler.jsonc` from worker + frontend), verifies
   `wrangler whoami`, runs `wrangler deploy --name tessera-<slug>-<id> --config …`, parses the
   `*.workers.dev` URL, saves `.tessera/deploy.json` + git commit. Remove runs `wrangler delete`.
+- Manual deploy from a workspace:
+  ```bash
+  cd ~/.tessera/projects/<projectId>/app
+  wrangler deploy --name tessera-my-app-ab12 --config backend/wrangler.jsonc
+  ```
+  For D1 apps apply the schema first (`wrangler d1 execute <db> --remote --file=database/schema.sql`)
+  and set real secrets with `wrangler secret put KEY`.
+- Deploying **Studio itself** to Workers: only the static `dist/index.html` can run on Workers
+  static assets (`wrangler deploy` with `assets.directory = "dist"` or `wrangler pages deploy dist`).
+  The orchestrator, runner, codegen and MCP need a local Node process, so the MVP distribution
+  is local (`npx tessera studio`) and generated apps are deployed to Workers.
 
 ### 3.7 Git in workspaces
 Each project workspace is a standalone git repo:
@@ -401,7 +429,7 @@ Base URL override: `TESSERA_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`).
 `TESSERA_STUDIO_ORIGIN` (http://localhost:5173), `TESSERA_AGENT` (tessera-coop),
 `TESSERA_MODEL`, `TESSERA_OPENCODE=off`, `TESSERA_WORKSPACE_ROOT`, `OPENCODE_BIN`,
 `TESSERA_RUN_TIMEOUT_MS` (240000), `TESSERA_BUILD_TIMEOUT_MS` (600000 default / 900000 complex),
-`TESSERA_WATCH_MS` (1500), `TESSERA_WRANGLER_BIN`.
+`TESSERA_WATCH_MS` (1500), `TESSERA_WRANGLER_BIN`, `TESSERA_RUNNER_MODE` (`node|command|wrangler`).
 
 ### Commands
 ```bash

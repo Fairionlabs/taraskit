@@ -979,7 +979,10 @@ function findRunnerTargets(session: ProjectSession): RunTargets | { error: strin
     }
   }
 
-  const modeArg = typeof runConfig?.mode === 'string' ? runConfig.mode : '';
+  const modeArg =
+    typeof runConfig?.mode === 'string' && runConfig.mode.trim()
+      ? runConfig.mode.trim()
+      : (process.env.TESSERA_RUNNER_MODE ?? '').trim();
   if (modeArg && modeArg !== 'node' && modeArg !== 'command' && modeArg !== 'wrangler') {
     return { error: `app/run.json mode must be "node", "command" or "wrangler" (got "${modeArg}").` };
   }
@@ -1175,13 +1178,16 @@ async function startRunner(session: ProjectSession): Promise<RunnerState> {
     '--env-keys',
     envKeys.join(','),
   ];
+  const contractEnv: Record<string, string> = {};
+  for (const key of envKeys) contractEnv[key] = process.env[key] ?? '';
+  const appVars: Record<string, string> = { ...contractEnv, ...targets.env };
   const baseEnv = {
     ...process.env,
+    ...appVars,
     WORKER_ENV: 'local',
     PUBLIC_API_URL: '',
     PORT: String(port),
     HOST: '127.0.0.1',
-    ...targets.env,
   };
   runtime.state = {
     status: 'starting',
@@ -1218,9 +1224,20 @@ async function startRunner(session: ProjectSession): Promise<RunnerState> {
         return runnerStateOf(session);
       }
       appendRunnerLog(session, 'system', `Wrangler dev: ${targets.wranglerRel}`);
+      const varFlags = Object.entries(appVars)
+        .filter(([key, value]) => key && value !== '')
+        .flatMap(([key, value]) => ['--var', `${key}:${value}`]);
       child = spawn(
         bin,
-        ['dev', '--port', String(port), '--ip', '127.0.0.1', ...(targets.wranglerRel ? ['--config', targets.wranglerRel] : [])],
+        [
+          'dev',
+          '--port',
+          String(port),
+          '--ip',
+          '127.0.0.1',
+          ...(targets.wranglerRel ? ['--config', targets.wranglerRel] : []),
+          ...varFlags,
+        ],
         { cwd: targets.appDir, env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] },
       );
     } else {
