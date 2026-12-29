@@ -9,98 +9,111 @@
   },
   "app": {
     "title": "TarasKit",
-    "kicker": "Developer-first programming flow",
+    "kicker": "Studio",
     "headline": "Own the blueprint. Let AI move fast inside it.",
-    "description": "TarasKit Studio is the visual client for the open TarasKit blueprint format: edit the program graph, system blocks, App Model, tuning, designs, tests and config; compile deterministically; keep generated app code aligned in place.",
+    "description": "TarasKit Studio is the visual client for the open TarasKit blueprint format: shape the program graph, system blocks, App Model, tuning, designs, tests and config; compile deterministically; keep app code aligned in place.",
     "ctaLabel": "Open Studio",
-    "formTitle": "Project brief",
+    "formTitle": "Project Brief",
     "submitLabel": "Commit brief",
     "successTitle": "Blueprint committed",
     "successBody": "Project {name} compiled — reference {reference}.",
-    "itemsLabel": "Studio tools",
+    "itemsLabel": "Studio areas",
     "items": [
       {
         "id": "program-graph",
         "title": "Program graph",
         "subtitle": "Blocks, typed ports, connections and constraints",
-        "meta": "Blueprint",
-        "detail": "Interfaces, logic, store, modifiers and system blocks on one canvas with inspector."
+        "meta": "Canvas",
+        "detail": "Interfaces, logic, store, modifiers and system blocks on one canvas with floating inspector."
       },
       {
-        "id": "app-model",
-        "title": "App Model",
-        "subtitle": "Entities, flows, views, roles, jobs and integrations",
-        "meta": "Behaviour"
+        "id": "preview",
+        "title": "Preview",
+        "subtitle": "Blueprint preview and Live app with health strip",
+        "meta": "Stage",
+        "detail": "Start the generated Worker + local D1 + frontend; check aligned/boot/schema/tests/orphans/git."
       },
       {
         "id": "designs",
         "title": "Designs",
-        "subtitle": "Directions, colour hints, references and prototypes",
-        "meta": "UI"
+        "subtitle": "Four directions with tokens and clickable prototypes",
+        "meta": "Stage"
       },
       {
         "id": "tests",
         "title": "Tests",
-        "subtitle": "Project-specific cases and real app tests",
-        "meta": "Verify"
+        "subtitle": "Test intent and real app tests (node --test)",
+        "meta": "Deck"
       },
       {
         "id": "code",
         "title": "Code",
-        "subtitle": "Blueprint taraskit.tsr and aligned app files",
-        "meta": "Align"
+        "subtitle": "Blueprint taraskit.tsr + app files + misalignment details",
+        "meta": "Deck"
       },
       {
         "id": "coop",
         "title": "AI Co-op",
-        "subtitle": "Slash commands, thinking stream, models and metrics",
-        "meta": "Agent"
+        "subtitle": "Prompt bar, slash commands, models, thinking stream and metrics",
+        "meta": "Bottom bar"
+      },
+      {
+        "id": "brief",
+        "title": "Project Brief",
+        "subtitle": "Optional app name, idea, problem, audience, directions and references",
+        "meta": "Seed"
+      },
+      {
+        "id": "config",
+        "title": "Config",
+        "subtitle": "Env keys proposed per block — values never stored",
+        "meta": "Deck"
       },
       {
         "id": "docs-history",
         "title": "Docs & history",
         "subtitle": "AI docs folder and git-style snapshot history",
-        "meta": "Record"
+        "meta": "Deck"
       },
       {
         "id": "plan",
         "title": "Production plan",
         "subtitle": "Architecture, data plan, telemetry, SLOs and rollout",
-        "meta": "Ship"
+        "meta": "Deck"
       }
     ],
     "fields": [
       {
         "id": "name",
-        "label": "Project name",
+        "label": "App name",
         "type": "text",
-        "placeholder": "Kiln & Co.",
+        "placeholder": "Optional — defaults to project ID",
         "required": false
       },
       {
         "id": "idea",
-        "label": "Idea",
+        "label": "What should it do?",
         "type": "textarea",
         "placeholder": "Describe the app you want to build",
         "required": true
       },
       {
         "id": "problem",
-        "label": "Problem",
+        "label": "What problem does it solve?",
         "type": "textarea",
         "placeholder": "What pain does it solve?",
         "required": true
       },
       {
         "id": "audience",
-        "label": "Audience",
+        "label": "Who is it for?",
         "type": "text",
         "placeholder": "Who is it for?",
         "required": true
       },
       {
         "id": "direction_count",
-        "label": "Research directions",
+        "label": "Directions",
         "type": "number",
         "placeholder": "0–5",
         "required": false
@@ -117,7 +130,7 @@
       "summary": "Turns the blueprint into graph, strategy, config, preview and test intent — deterministic, never calls a model.",
       "rules": [
         "Same inputs compile to the same graph, code and strategy.",
-        "App code is updated in place by the builder agent, never edited by the Studio.",
+        "App code is updated in place by the builder agent, never edited by Studio.",
         "Every contract mutation is validated against taraskit-schema."
       ],
       "priceFromItem": false,
@@ -125,9 +138,9 @@
       "referencePrefix": "TK"
     },
     "io": {
-      "inbound": "AI Co-op command",
-      "outbound": "Orchestrator event stream",
-      "outboundDetail": "SSE events stream thinking, contract, code, history and test updates to the Studio."
+      "inbound": "Project Brief + AI Co-op command",
+      "outbound": "Workspace contract + code manifest",
+      "outboundDetail": "Orchestrator streams SSE events (thinking, contract, code, history, tests) to Studio."
     },
     "output": {
       "kind": "summary",
@@ -1943,13 +1956,14 @@
     "directions": [
       {
         "id": "studio-3001",
-        "name": "Studio 3001 Ink Shell",
-        "essence": "Dark ink developer shell with an orange accent and sage stage: the work (graph, preview, code, tests) is the interface; chrome is thin and tools dock in a collapsible deck.",
+        "name": "TarasKit Studio — Ink Shell",
+        "essence": "Dark ink developer shell with signal orange and a sage stage: the program graph and preview are the work; chrome stays thin, tools dock in the right deck and the inspector floats on selection.",
         "tags": [
           "Dark ink",
-          "Orange accent",
-          "Dense tool shell",
-          "Summon don't navigate"
+          "Signal orange",
+          "Sage stage",
+          "Docked deck",
+          "Compact tool shell"
         ],
         "layout": "split",
         "radius": "soft",
@@ -1964,107 +1978,142 @@
         "danger": "#d64b3c",
         "dark": true,
         "source": "agent",
-        "cueFrom": "src/styles.css tokens",
+        "cueFrom": "src/styles.css tokens + Header/App shell",
         "references": [
-          "designs/studio-3001/README.md",
-          "src/styles.css"
+          "src/styles.css",
+          "src/components/Header.tsx",
+          "src/App.tsx",
+          "src/components/Stage.tsx"
         ],
         "prototype": {
-          "summary": "Studio 3001 shell: top bar with project switch and status chips, program graph on the left, sage stage preview/designs on the right, collapsible deck rail for Tests/Code/Docs/History/Plan, command palette and AI Co-op prompt bar.",
+          "summary": "TarasKit Studio shell: dark top bar (project switch, Tests/Code/AI Co-op chips, ⌘K), left block rail + flyout, program graph canvas with floating inspector + Tune pill, bottom AI Co-op prompt bar, and a right deck with sage Preview/Designs stage + tool rail.",
           "primaryKind": "dashboard",
           "interaction": [
-            "Click a block to open the inspector; Esc dismisses",
-            "⌘K opens the command palette for tools, actions, blocks and Ask AI",
-            "Deck rail switches Preview, Designs, Tests, Code, Docs, History, Plan",
-            "G opens the Studio guide; ? shows shortcuts; F collapses the deck"
+            "Click a block on the graph → floating inspector; Esc closes the top layer",
+            "Right deck rail toggles the deck for Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config",
+            "⌘K opens the command palette; ? shows shortcuts; G opens the Studio guide",
+            "AI Co-op prompt bar sends commands; /code updates app/ in place"
           ],
           "sections": [
             {
-              "id": "topbar",
-              "kind": "hero",
-              "title": "TarasKit Studio",
-              "copy": "Project switch, status chips (aligned/tests), Build/Review/Ship layouts, Tune pill and AI Co-op toggle.",
-              "items": [
-                {
-                  "label": "Project",
-                  "value": "Kiln & Co."
-                },
-                {
-                  "label": "Status",
-                  "value": "Code not aligned"
-                }
-              ]
-            },
-            {
-              "id": "graph",
-              "kind": "board",
-              "title": "Program graph",
-              "copy": "Interfaces, loop and modifiers lanes plus the system graph with connections and constraints.",
-              "columns": 3,
-              "items": [
-                {
-                  "label": "UI",
-                  "value": "interface"
-                },
-                {
-                  "label": "Logic",
-                  "value": "processor"
-                },
-                {
-                  "label": "Store",
-                  "value": "store"
-                }
-              ]
-            },
-            {
-              "id": "stage",
-              "kind": "tabs",
-              "title": "Preview / Designs",
-              "copy": "Live generated app preview and design directions gallery on the sage stage.",
-              "items": [
-                {
-                  "label": "Preview"
-                },
-                {
-                  "label": "Designs"
-                }
-              ]
-            },
-            {
               "id": "deck",
-              "kind": "list",
-              "title": "Deck tools",
-              "copy": "Tests, Code, Docs, History, Plan, Config and Brief share one dark code-style pane.",
+              "kind": "tabs",
+              "title": "Right deck tools",
+              "copy": "One tool at a time; the rail toggles the deck. Preview and Designs use the sage stage; the rest dock in the dark code-style surface.",
               "items": [
+                {
+                  "label": "Preview",
+                  "value": "Blueprint preview / Live app",
+                  "hint": "iframe of the generated Worker + D1 + frontend, health strip, runner logs, Share"
+                },
+                {
+                  "label": "Designs",
+                  "value": "4 directions",
+                  "hint": "palette, layout, typography and clickable prototypes"
+                },
                 {
                   "label": "Tests",
-                  "value": "cases + app tests"
+                  "value": "Cases + App tests",
+                  "hint": "test intent, pipeline mode, real node --test results"
                 },
                 {
                   "label": "Code",
-                  "value": "app + blueprint"
+                  "value": "Blueprint + App code",
+                  "hint": "taraskit.tsr, file browser, misalignment details + impacted blocks"
+                },
+                {
+                  "label": "Docs",
+                  "value": "AI docs folder",
+                  "hint": "research, decisions, design, config and test notes"
                 },
                 {
                   "label": "History",
-                  "value": "git tree"
+                  "value": "Snapshots + git",
+                  "hint": "restore snapshots and workspace commits"
+                },
+                {
+                  "label": "Production plan",
+                  "value": "Strategy + runbook",
+                  "hint": "architecture, data plan, telemetry, rollout"
+                },
+                {
+                  "label": "Project Brief",
+                  "value": "Seed",
+                  "hint": "app name, idea, problem, audience, references"
+                },
+                {
+                  "label": "Config",
+                  "value": "Env keys",
+                  "hint": "keys per block — values never stored"
                 }
               ]
             },
             {
-              "id": "coop",
-              "kind": "form",
-              "title": "AI Co-op",
-              "copy": "Slash commands (/add, /code, /tests, /models) with thinking stream and token/cost metrics.",
-              "fieldIds": [
-                "command"
-              ],
-              "actionLabel": "Run"
+              "id": "areas",
+              "kind": "cards",
+              "title": "Studio areas",
+              "copy": "What the shell puts in front of you — graph, preview, tests, code, Co-op and project tools."
             },
             {
-              "id": "palette",
+              "id": "shell",
+              "kind": "stats",
+              "title": "Shell layout",
+              "items": [
+                {
+                  "label": "Top bar",
+                  "value": "Project switch",
+                  "hint": "Tests · Code · AI Co-op · ⌘K"
+                },
+                {
+                  "label": "Left rail",
+                  "value": "Blocks",
+                  "hint": "flyout + Guide + Shortcuts"
+                },
+                {
+                  "label": "Canvas",
+                  "value": "Program graph",
+                  "hint": "floating inspector + Tune pill"
+                },
+                {
+                  "label": "Right deck",
+                  "value": "Stage + tools",
+                  "hint": "sage stage + 9-tool rail"
+                }
+              ]
+            },
+            {
+              "id": "flow",
+              "kind": "steps",
+              "title": "Developer flow",
+              "copy": "Seed → Shape → Compile → Align → Run / test / ship.",
+              "items": [
+                {
+                  "label": "Seed",
+                  "hint": "Project Brief starts the blueprint"
+                },
+                {
+                  "label": "Shape",
+                  "hint": "Graph, system blocks, model, tuning, tests, designs"
+                },
+                {
+                  "label": "Compile",
+                  "hint": "Deterministic compiler builds graph, strategy and preview"
+                },
+                {
+                  "label": "Align",
+                  "hint": "/code updates app/ in place; stale code shows impacted blocks"
+                },
+                {
+                  "label": "Run, test, ship",
+                  "hint": "Live app, App tests, health strip, Workers Share"
+                }
+              ]
+            },
+            {
+              "id": "notes",
               "kind": "text",
-              "title": "Command palette & shortcuts",
-              "copy": "⌘K tools/actions/blocks; ? shortcut sheet; G Studio guide."
+              "title": "Shell notes",
+              "copy": "Dark ink surfaces, signal orange accent, sage stage for Preview/Designs. Top bar chips and the Preview health strip show blueprint/code/test status at a glance."
             }
           ]
         }
@@ -2072,107 +2121,76 @@
       {
         "id": "paper-workbench",
         "name": "Paper Workbench",
-        "essence": "Light paper variant of the same Studio: paper/cream surfaces, ink text and a deeper orange for actions — for bright rooms and long review sessions.",
+        "essence": "Warm paper surfaces with an editorial serif voice: a calm alternative shell for long planning sessions and design reviews.",
         "tags": [
-          "Light paper",
-          "Same tokens",
-          "Review-friendly"
+          "Warm paper",
+          "Editorial serif",
+          "Calm",
+          "Review-focused"
         ],
         "layout": "paper",
         "radius": "soft",
-        "display": "sans",
+        "display": "serif",
         "density": "airy",
         "bg": "#f3efe5",
-        "card": "#ebe5d8",
-        "ink": "#18201e",
+        "card": "#fffaf0",
+        "ink": "#1d2522",
         "accent": "#d94c21",
-        "soft": "#ddd5c4",
-        "muted": "#5f6b67",
-        "danger": "#d64b3c",
+        "soft": "#e9e0cf",
+        "muted": "#6f6a5f",
+        "danger": "#a83224",
         "dark": false,
         "source": "agent",
-        "cueFrom": "paper tokens in src/styles.css",
+        "cueFrom": "paper tokens",
         "references": [
           "src/styles.css"
         ],
         "prototype": {
-          "summary": "Paper-toned Studio workbench: same graph, stage and deck structure with airy spacing and cream surfaces for long review sessions.",
+          "summary": "Light paper variant of the Studio shell: same graph + deck structure on warm paper with serif headings and more breathing room.",
           "primaryKind": "dashboard",
           "interaction": [
-            "Same keyboard model: ⌘K palette, G guide, ? shortcuts",
-            "Deck rail collapses to icons; drag edge to resize"
+            "Same graph → inspector and deck rail interactions as Ink Shell"
           ],
           "sections": [
             {
-              "id": "topbar",
-              "kind": "hero",
-              "title": "TarasKit Studio",
-              "copy": "Paper top bar with project switcher and status chips.",
-              "items": [
-                {
-                  "label": "Project",
-                  "value": "Kiln & Co."
-                },
-                {
-                  "label": "Mode",
-                  "value": "scripted"
-                }
-              ]
-            },
-            {
-              "id": "graph",
-              "kind": "board",
-              "title": "Program graph",
-              "copy": "Blueprint blocks and system graph on a cream canvas.",
-              "columns": 3,
-              "items": [
-                {
-                  "label": "UI",
-                  "value": "interface"
-                },
-                {
-                  "label": "Logic",
-                  "value": "processor"
-                },
-                {
-                  "label": "Store",
-                  "value": "store"
-                }
-              ]
-            },
-            {
-              "id": "stage",
-              "kind": "cards",
-              "title": "Preview & designs",
-              "copy": "Generated app preview and design directions side by side.",
-              "columns": 2,
+              "id": "deck",
+              "kind": "tabs",
+              "title": "Deck tools",
+              "copy": "Preview, Designs, Tests, Code, Docs, History, Plan, Brief, Config.",
               "items": [
                 {
                   "label": "Preview",
-                  "value": "desktop / mobile"
+                  "value": "Blueprint / Live app",
+                  "hint": "sage stage preview"
                 },
                 {
                   "label": "Designs",
-                  "value": "4 directions"
+                  "value": "4 directions",
+                  "hint": "tokens + prototypes"
+                },
+                {
+                  "label": "Tests",
+                  "value": "Cases + App tests",
+                  "hint": "pass/fail signals"
+                },
+                {
+                  "label": "Code",
+                  "value": "Blueprint + App code",
+                  "hint": "aligned files + diffs"
                 }
               ]
             },
             {
-              "id": "deck",
-              "kind": "list",
-              "title": "Deck",
-              "copy": "Tests, Code, Docs, History, Plan and Config.",
-              "items": [
-                {
-                  "label": "Tests"
-                },
-                {
-                  "label": "Code"
-                },
-                {
-                  "label": "Plan"
-                }
-              ]
+              "id": "areas",
+              "kind": "cards",
+              "title": "Studio areas",
+              "copy": "Graph, preview, tests, code, Co-op and project tools."
+            },
+            {
+              "id": "notes",
+              "kind": "text",
+              "title": "Workbench notes",
+              "copy": "Paper surfaces for reading-heavy review; orange accent stays for actions and selection."
             }
           ]
         }
@@ -2180,86 +2198,148 @@
       {
         "id": "sage-stage-focus",
         "name": "Sage Stage Focus",
-        "essence": "Stage-first variant on the sage canvas: focus mode collapses the deck so the live app preview, design prototypes and tests fill the screen.",
+        "essence": "Preview-first layout that gives the sage stage most of the space and tucks the graph and tools into a quiet side rail.",
         "tags": [
+          "Preview-first",
           "Sage stage",
-          "Focus mode",
-          "Preview first"
+          "Quiet chrome",
+          "Showcase"
         ],
         "layout": "showcase",
-        "radius": "soft",
+        "radius": "round",
         "display": "sans",
         "density": "compact",
-        "bg": "#e3ede8",
-        "card": "#f3efe5",
-        "ink": "#18201e",
+        "bg": "#0b1211",
+        "card": "#15201e",
+        "ink": "#f3efe5",
         "accent": "#ff6b3d",
-        "soft": "#d3e1db",
-        "muted": "#5f6b67",
+        "soft": "#1a2724",
+        "muted": "#7d948d",
         "danger": "#d64b3c",
-        "dark": false,
+        "dark": true,
         "source": "agent",
-        "cueFrom": "stage tokens in src/styles.css",
+        "cueFrom": "sage stage tokens",
         "references": [
           "src/styles.css"
         ],
         "prototype": {
-          "summary": "Focus-mode Studio: sage stage dominates, deck collapses to a thin rail and the preview/designs take the full width.",
+          "summary": "Preview-first variant: large sage stage for Live app + Designs, with tests, code and Co-op tools in a compact rail.",
           "primaryKind": "dashboard",
           "interaction": [
-            "F collapses the deck; focus mode expands the stage",
-            "Deck rail reopens tools without leaving the preview"
+            "Deck rail switches stage tools; Live app fills the sage stage"
           ],
           "sections": [
             {
               "id": "stage",
-              "kind": "hero",
-              "title": "Live app preview",
-              "copy": "Generated app running in an iframe with desktop/mobile toggle and health strip.",
+              "kind": "tabs",
+              "title": "Stage",
+              "copy": "Preview and Designs dominate; tools stay one click away.",
               "items": [
                 {
-                  "label": "Health",
-                  "value": "aligned · boot · schema · tests · orphans · git"
+                  "label": "Preview",
+                  "value": "Live app",
+                  "hint": "generated Worker + D1 + frontend"
+                },
+                {
+                  "label": "Designs",
+                  "value": "4 directions",
+                  "hint": "clickable prototypes"
+                },
+                {
+                  "label": "Tests",
+                  "value": "App tests",
+                  "hint": "node --test results"
                 }
               ]
             },
             {
-              "id": "designs",
+              "id": "areas",
               "kind": "cards",
-              "title": "Design directions",
-              "copy": "Palette, type, layout and clickable prototype per direction.",
-              "columns": 4,
+              "title": "Studio areas",
+              "copy": "Graph, preview, tests, code, Co-op and project tools."
+            },
+            {
+              "id": "notes",
+              "kind": "text",
+              "title": "Focus notes",
+              "copy": "Sage stage carries the visual weight; dark ink chrome recedes around it."
+            }
+          ]
+        }
+      },
+      {
+        "id": "field-notes",
+        "name": "Field Notes",
+        "essence": "Light grid layout with sharp corners and a notebook feel: strong hierarchy for teams who review blueprints on calls.",
+        "tags": [
+          "Light grid",
+          "Sharp corners",
+          "Notebook",
+          "Call-friendly"
+        ],
+        "layout": "grid",
+        "radius": "sharp",
+        "display": "sans",
+        "density": "airy",
+        "bg": "#f7f4ec",
+        "card": "#fffdf7",
+        "ink": "#18201e",
+        "accent": "#1f6f5c",
+        "soft": "#ece7da",
+        "muted": "#6a716c",
+        "danger": "#a83224",
+        "dark": false,
+        "source": "agent",
+        "cueFrom": "light notebook grid",
+        "references": [
+          "src/styles.css"
+        ],
+        "prototype": {
+          "summary": "Light notebook-grid shell: same Studio areas arranged in clear cards for walkthroughs and reviews.",
+          "primaryKind": "dashboard",
+          "interaction": [
+            "Card grid maps each Studio area; open the real app for full interactions"
+          ],
+          "sections": [
+            {
+              "id": "areas",
+              "kind": "cards",
+              "title": "Studio areas",
+              "copy": "Graph, preview, tests, code, Co-op and project tools as a scannable grid."
+            },
+            {
+              "id": "flow",
+              "kind": "steps",
+              "title": "Developer flow",
+              "copy": "Seed → Shape → Compile → Align → Run / test / ship.",
               "items": [
                 {
-                  "label": "Studio 3001"
+                  "label": "Seed",
+                  "hint": "Project Brief"
                 },
                 {
-                  "label": "Paper Workbench"
+                  "label": "Shape",
+                  "hint": "Graph, model, tuning, tests"
                 },
                 {
-                  "label": "Sage Stage Focus"
+                  "label": "Compile",
+                  "hint": "Deterministic plan"
+                },
+                {
+                  "label": "Align",
+                  "hint": "/code in place"
+                },
+                {
+                  "label": "Ship",
+                  "hint": "Live app + Workers Share"
                 }
               ]
             },
             {
-              "id": "tests",
-              "kind": "list",
-              "title": "Tests",
-              "copy": "Green/yellow/red signals for cases and real app tests.",
-              "items": [
-                {
-                  "label": "Contract tests"
-                },
-                {
-                  "label": "App tests"
-                }
-              ]
-            },
-            {
-              "id": "code",
-              "kind": "result",
-              "title": "Alignment",
-              "copy": "Code not aligned banner lists what changed and which blocks are impacted."
+              "id": "notes",
+              "kind": "text",
+              "title": "Notebook notes",
+              "copy": "Sharp corners, light grid, deep green accent for actions and selection."
             }
           ]
         }

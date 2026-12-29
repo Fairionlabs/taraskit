@@ -1,9 +1,9 @@
 {
   "status": "ready",
-  "generatedAt": 1798546980898,
-  "contractHash": "00npw0f",
+  "generatedAt": 1798547087372,
+  "contractHash": "0nl8udv",
   "designId": "studio-3001",
-  "agent": "taraskit-builder",
+  "agent": "adopted",
   "files": [
     {
       "path": "AGENTS.md",
@@ -804,6 +804,311 @@
         "file": "src/components/CoopTerminal.tsx",
         "start": 1,
         "end": 691
+      },
+      {
+        "file": "src/components/DesignFullPage.tsx",
+        "start": 1,
+        "end": 169
+      },
+      {
+        "file": "src/components/Designs.tsx",
+        "start": 1,
+        "end": 436
+      },
+      {
+        "file": "src/components/Docs.tsx",
+        "start": 1,
+        "end": 157
+      },
+      {
+        "file": "src/components/GraphFullscreen.tsx",
+        "start": 1,
+        "end": 127
+      },
+      {
+        "file": "src/components/Header.tsx",
+        "start": 1,
+        "end": 247
+      },
+      {
+        "file": "src/components/History.tsx",
+        "start": 1,
+        "end": 191
+      },
+      {
+        "file": "src/components/Icons.tsx",
+        "start": 1,
+        "end": 432
+      },
+      {
+        "file": "src/components/Inspector.tsx",
+        "start": 1,
+        "end": 498
+      },
+      {
+        "file": "src/components/ModelPreview.tsx",
+        "start": 1,
+        "end": 427
+      },
+      {
+        "file": "src/components/Palette.tsx",
+        "start": 1,
+        "end": 102
+      },
+      {
+        "file": "src/components/PreviewApp.tsx",
+        "start": 1,
+        "end": 592
+      },
+      {
+        "file": "src/components/ProgramCanvas.tsx",
+        "start": 1,
+        "end": 460
+      },
+      {
+        "file": "src/components/ProjectBrief.tsx",
+        "start": 1,
+        "end": 385
+      },
+      {
+        "file": "src/components/ProjectPicker.tsx",
+        "start": 1,
+        "end": 134
+      },
+      {
+        "file": "src/components/PrototypeApp.tsx",
+        "start": 1,
+        "end": 518
+      },
+      {
+        "file": "src/components/ResizeHandle.tsx",
+        "start": 1,
+        "end": 111
+      },
+      {
+        "file": "src/components/Runbook.tsx",
+        "start": 1,
+        "end": 169
+      },
+      {
+        "file": "src/components/ShortcutSheet.tsx",
+        "start": 1,
+        "end": 55
+      },
+      {
+        "file": "src/components/Stage.tsx",
+        "start": 1,
+        "end": 1027
+      },
+      {
+        "file": "src/components/StudioGuide.tsx",
+        "start": 1,
+        "end": 389
+      },
+      {
+        "file": "src/components/SystemGraph.tsx",
+        "start": 1,
+        "end": 375
+      },
+      {
+        "file": "src/components/TestBench.tsx",
+        "start": 1,
+        "end": 131
+      },
+      {
+        "file": "src/components/TestDesigner.tsx",
+        "start": 1,
+        "end": 463
+      },
+      {
+        "file": "src/components/TuningBench.tsx",
+        "start": 1,
+        "end": 62
+      },
+      {
+        "file": "src/data/blocks.ts",
+        "start": 1,
+        "end": 261
+      },
+      {
+        "file": "src/data/config.ts",
+        "start": 1,
+        "end": 146
+      },
+      {
+        "file": "src/data/templates.ts",
+        "start": 1,
+        "end": 539
+      },
+      {
+        "file": "src/lib/alignment.ts",
+        "start": 1,
+        "end": 129
+      },
+      {
+        "file": "src/lib/assistant.ts",
+        "start": 1,
+        "end": 296
+      },
+      {
+        "file": "src/lib/attachments.ts",
+        "start": 1,
+        "end": 88
+      },
+      {
+        "file": "src/lib/blockDetails.ts",
+        "start": 1,
+        "end": 246
+      },
+      {
+        "file": "src/lib/brandLogo.ts",
+        "start": 1,
+        "end": 3
+      },
+      {
+        "file": "src/lib/coop.ts",
+        "start": 1,
+        "end": 412
+      },
+      {
+        "file": "src/lib/docs.ts",
+        "start": 1,
+        "end": 238
+      },
+      {
+        "file": "src/lib/highlight.tsx",
+        "start": 1,
+        "end": 98
+      },
+      {
+        "file": "src/lib/orchestrator.ts",
+        "start": 1,
+        "end": 350
+      },
+      {
+        "file": "src/lib/runner.ts",
+        "start": 1,
+        "end": 188
+      },
+      {
+        "file": "designs/studio-3001/README.md",
+        "start": 1,
+        "end": 89
+      },
+      {
+        "file": "designs/studio-3001/index.html",
+        "start": 1,
+        "end": 30
+      },
+      {
+        "file": "designs/studio-3001/css/base.css",
+        "start": 1,
+        "end": 317
+      },
+      {
+        "file": "designs/studio-3001/css/deck.css",
+        "start": 1,
+        "end": 1505
+      },
+      {
+        "file": "designs/studio-3001/css/palette.css",
+        "start": 1,
+        "end": 170
+      },
+      {
+        "file": "designs/studio-3001/css/shell.css",
+        "start": 1,
+        "end": 1133
+      },
+      {
+        "file": "designs/studio-3001/css/tokens.css",
+        "start": 1,
+        "end": 109
+      },
+      {
+        "file": "designs/studio-3001/js/app.js",
+        "start": 1,
+        "end": 1095
+      },
+      {
+        "file": "designs/studio-3001/js/canvas.js",
+        "start": 1,
+        "end": 178
+      },
+      {
+        "file": "designs/studio-3001/js/coop.js",
+        "start": 1,
+        "end": 176
+      },
+      {
+        "file": "designs/studio-3001/js/data.js",
+        "start": 1,
+        "end": 1075
+      },
+      {
+        "file": "designs/studio-3001/js/icons.js",
+        "start": 1,
+        "end": 66
+      },
+      {
+        "file": "designs/studio-3001/js/palette.js",
+        "start": 1,
+        "end": 181
+      },
+      {
+        "file": "designs/studio-3001/js/state.js",
+        "start": 1,
+        "end": 82
+      },
+      {
+        "file": "designs/studio-3001/js/tools.js",
+        "start": 1,
+        "end": 628
+      },
+      {
+        "file": "designs/studio-3001/fonts/bricolage-grotesque-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 589
+      },
+      {
+        "file": "designs/studio-3001/fonts/dm-sans-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 258
+      },
+      {
+        "file": "designs/studio-3001/fonts/fraunces-latin-standard-normal.woff2",
+        "start": 1,
+        "end": 259
+      },
+      {
+        "file": "designs/studio-3001/fonts/jetbrains-mono-latin-wght-normal.woff2",
+        "start": 1,
+        "end": 145
+      },
+      {
+        "file": "designs/taraskit-favicon.png",
+        "start": 1,
+        "end": 33
+      },
+      {
+        "file": "designs/taraskit-icon.png",
+        "start": 1,
+        "end": 1892
+      },
+      {
+        "file": "designs/taraskit-logo.png",
+        "start": 1,
+        "end": 2103
+      },
+      {
+        "file": "designs/taraskit-touch-icon.png",
+        "start": 1,
+        "end": 170
+      },
+      {
+        "file": "scripts/inline-build.mjs",
+        "start": 1,
+        "end": 115
       }
     ],
     "compiler": [
@@ -871,6 +1176,31 @@
         "file": "src/lib/modelRuntime.ts",
         "start": 1,
         "end": 442
+      },
+      {
+        "file": "src/lib/research.ts",
+        "start": 1,
+        "end": 1171
+      },
+      {
+        "file": "src/lib/runtime.ts",
+        "start": 1,
+        "end": 306
+      },
+      {
+        "file": "src/lib/strategy.ts",
+        "start": 1,
+        "end": 836
+      },
+      {
+        "file": "src/lib/system.ts",
+        "start": 1,
+        "end": 253
+      },
+      {
+        "file": "src/lib/tests.ts",
+        "start": 1,
+        "end": 495
       }
     ],
     "browser-storage": [
@@ -1135,6 +1465,56 @@
         "file": "examples/repair-cafe/brief.json",
         "start": 1,
         "end": 6
+      },
+      {
+        "file": "examples/repair-cafe/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/siteguard-inspections/README.md",
+        "start": 1,
+        "end": 60
+      },
+      {
+        "file": "examples/siteguard-inspections/brief.json",
+        "start": 1,
+        "end": 6
+      },
+      {
+        "file": "examples/siteguard-inspections/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/tool-library/README.md",
+        "start": 1,
+        "end": 105
+      },
+      {
+        "file": "examples/tool-library/brief.json",
+        "start": 1,
+        "end": 6
+      },
+      {
+        "file": "examples/tool-library/setup-prompt.md",
+        "start": 1,
+        "end": 8
+      },
+      {
+        "file": "examples/webhook-inbox/README.md",
+        "start": 1,
+        "end": 59
+      },
+      {
+        "file": "examples/webhook-inbox/brief.json",
+        "start": 1,
+        "end": 6
+      },
+      {
+        "file": "examples/webhook-inbox/setup-prompt.md",
+        "start": 1,
+        "end": 8
       }
     ],
     "e2e-suite": [
@@ -1197,6 +1577,26 @@
         "file": "scripts/smoke-docs.mjs",
         "start": 1,
         "end": 36
+      },
+      {
+        "file": "scripts/smoke-final.mjs",
+        "start": 1,
+        "end": 93
+      },
+      {
+        "file": "scripts/smoke-outputs.mjs",
+        "start": 1,
+        "end": 32
+      },
+      {
+        "file": "scripts/smoke-project-menu.mjs",
+        "start": 1,
+        "end": 40
+      },
+      {
+        "file": "scripts/tablet-explore.mjs",
+        "start": 1,
+        "end": 26
       }
     ],
     "schema-package": [
@@ -1259,2035 +1659,96 @@
         "file": "packages/taraskit-schema/examples/kiln-and-co.project.json",
         "start": 1,
         "end": 247
-      }
-    ]
-  },
-  "modelMap": {
-    "entity:project": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:commit": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:test_case": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:test_result": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:config_item": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:design_direction": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "entity:coop_session": [
-      {
-        "file": "src/lib/projects.ts",
-        "start": 1,
-        "end": 50
-      },
-      {
-        "file": "src/lib/history.ts",
-        "start": 1,
-        "end": 348
-      },
-      {
-        "file": "src/lib/workspace.ts",
-        "start": 1,
-        "end": 129
-      }
-    ],
-    "flow:commit_brief": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:compile_blueprint": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:coop_command": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:generate_code": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:run_app_tests": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:run_generated_app": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:deploy_app": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:sync_external_contract": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:mcp_update_contract": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:open_workspace": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
       },
       {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:run_model_preview": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
+        "file": "packages/taraskit-schema/examples/team-task-tracker.project.json",
         "start": 1,
-        "end": 89
-      }
-    ],
-    "flow:fetch_reference": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
+        "end": 1207
       },
       {
-        "file": "tests/orchestrator-harness.mjs",
+        "file": "packages/taraskit-schema/examples/team-task-tracker.system.project.json",
         "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
+        "end": 1379
       },
       {
-        "file": "orchestrator/src/index.ts",
+        "file": "packages/taraskit-schema/json-schema/app-model.schema.json",
         "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
+        "end": 509
       },
       {
-        "file": "orchestrator/README.md",
+        "file": "packages/taraskit-schema/json-schema/app-spec.schema.json",
         "start": 1,
-        "end": 84
+        "end": 338
       },
       {
-        "file": "orchestrator/package.json",
+        "file": "packages/taraskit-schema/json-schema/attachment.schema.json",
         "start": 1,
-        "end": 12
+        "end": 46
       },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "view:brief": [
       {
-        "file": "tests/studio-ui.test.mjs",
+        "file": "packages/taraskit-schema/json-schema/block-override.schema.json",
         "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
+        "end": 119
       },
       {
-        "file": "index.html",
+        "file": "packages/taraskit-schema/json-schema/block-registry.schema.json",
         "start": 1,
-        "end": 27
+        "end": 124
       },
       {
-        "file": "vite.config.ts",
+        "file": "packages/taraskit-schema/json-schema/block-state.schema.json",
         "start": 1,
-        "end": 16
+        "end": 938
       },
       {
-        "file": "tsconfig.json",
+        "file": "packages/taraskit-schema/json-schema/block.schema.json",
         "start": 1,
-        "end": 20
+        "end": 202
       },
       {
-        "file": "src/main.tsx",
+        "file": "packages/taraskit-schema/json-schema/brief.schema.json",
         "start": 1,
         "end": 31
       },
       {
-        "file": "src/App.tsx",
+        "file": "packages/taraskit-schema/json-schema/config-item.schema.json",
         "start": 1,
-        "end": 3964
+        "end": 54
       },
       {
-        "file": "src/styles.css",
+        "file": "packages/taraskit-schema/json-schema/design-hints.schema.json",
         "start": 1,
-        "end": 16745
+        "end": 67
       },
       {
-        "file": "src/types.ts",
+        "file": "packages/taraskit-schema/json-schema/port.schema.json",
         "start": 1,
-        "end": 671
+        "end": 56
       },
       {
-        "file": "src/components/CodeView.tsx",
+        "file": "packages/taraskit-schema/json-schema/project.schema.json",
         "start": 1,
-        "end": 428
+        "end": 2057
       },
       {
-        "file": "src/components/CommandPalette.tsx",
+        "file": "packages/taraskit-schema/json-schema/registry.json",
         "start": 1,
-        "end": 228
+        "end": 290
       },
       {
-        "file": "src/components/ConfigSection.tsx",
+        "file": "packages/taraskit-schema/json-schema/sliders.schema.json",
         "start": 1,
-        "end": 250
+        "end": 57
       },
       {
-        "file": "src/components/CoopTerminal.tsx",
+        "file": "packages/taraskit-schema/json-schema/test-case.schema.json",
         "start": 1,
-        "end": 691
-      }
-    ],
-    "view:program_graph": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:preview": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:designs": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:tests": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:code": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:docs": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:history": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:plan": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:config": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:coop_terminal": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:project_picker": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:studio_guide": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "view:model_preview": [
-      {
-        "file": "tests/studio-ui.test.mjs",
-        "start": 1,
-        "end": 92,
-        "symbol": "t-shell-deck + t-brief-lock"
-      },
-      {
-        "file": "index.html",
-        "start": 1,
-        "end": 27
-      },
-      {
-        "file": "vite.config.ts",
-        "start": 1,
-        "end": 16
-      },
-      {
-        "file": "tsconfig.json",
-        "start": 1,
-        "end": 20
-      },
-      {
-        "file": "src/main.tsx",
-        "start": 1,
-        "end": 31
-      },
-      {
-        "file": "src/App.tsx",
-        "start": 1,
-        "end": 3964
-      },
-      {
-        "file": "src/styles.css",
-        "start": 1,
-        "end": 16745
-      },
-      {
-        "file": "src/types.ts",
-        "start": 1,
-        "end": 671
-      },
-      {
-        "file": "src/components/CodeView.tsx",
-        "start": 1,
-        "end": 428
-      },
-      {
-        "file": "src/components/CommandPalette.tsx",
-        "start": 1,
-        "end": 228
-      },
-      {
-        "file": "src/components/ConfigSection.tsx",
-        "start": 1,
-        "end": 250
-      },
-      {
-        "file": "src/components/CoopTerminal.tsx",
-        "start": 1,
-        "end": 691
-      }
-    ],
-    "job:codegen_job": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "job:workspace_watch": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "job:app_tests_job": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:opencode_cli": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:opencode_db": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:wrangler_deploy": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:mcp_harness": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:design_reference": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
-      }
-    ],
-    "integration:git_cli": [
-      {
-        "file": "tests/orchestrator.test.mjs",
-        "start": 1,
-        "end": 160,
-        "symbol": "t-workspace-sync"
-      },
-      {
-        "file": "tests/orchestrator-harness.mjs",
-        "start": 1,
-        "end": 309,
-        "symbol": "scripted orchestrator harness"
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1,
-        "end": 140
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 1902,
-        "end": 2033
-      },
-      {
-        "file": "orchestrator/src/index.ts",
-        "start": 4595,
-        "end": 5316
-      },
-      {
-        "file": "orchestrator/README.md",
-        "start": 1,
-        "end": 84
-      },
-      {
-        "file": "orchestrator/package.json",
-        "start": 1,
-        "end": 12
-      },
-      {
-        "file": "orchestrator/package-lock.json",
-        "start": 1,
-        "end": 89
+        "end": 64
       }
     ]
   },
   "orphanFiles": [
-    "designs/studio-3001/css/base.css",
-    "designs/studio-3001/css/deck.css",
-    "designs/studio-3001/css/palette.css",
-    "designs/studio-3001/css/shell.css",
-    "designs/studio-3001/css/tokens.css",
-    "designs/studio-3001/fonts/bricolage-grotesque-latin-standard-normal.woff2",
-    "designs/studio-3001/fonts/dm-sans-latin-standard-normal.woff2",
-    "designs/studio-3001/fonts/fraunces-latin-standard-normal.woff2",
-    "designs/studio-3001/fonts/jetbrains-mono-latin-wght-normal.woff2",
-    "designs/studio-3001/index.html",
-    "designs/studio-3001/js/app.js",
-    "designs/studio-3001/js/canvas.js",
-    "designs/studio-3001/js/coop.js",
-    "designs/studio-3001/js/data.js",
-    "designs/studio-3001/js/icons.js",
-    "designs/studio-3001/js/palette.js",
-    "designs/studio-3001/js/state.js",
-    "designs/studio-3001/js/tools.js",
-    "designs/studio-3001/README.md",
-    "designs/taraskit-favicon.png",
-    "designs/taraskit-icon.png",
-    "designs/taraskit-logo.png",
-    "designs/taraskit-touch-icon.png",
-    "examples/repair-cafe/setup-prompt.md",
-    "examples/siteguard-inspections/brief.json",
-    "examples/siteguard-inspections/README.md",
-    "examples/siteguard-inspections/setup-prompt.md",
-    "examples/tool-library/brief.json",
-    "examples/tool-library/README.md",
-    "examples/tool-library/setup-prompt.md",
-    "examples/webhook-inbox/brief.json",
-    "examples/webhook-inbox/README.md",
-    "examples/webhook-inbox/setup-prompt.md",
     "LICENSE",
-    "NOTICE",
-    "packages/taraskit-schema/examples/team-task-tracker.project.json",
-    "packages/taraskit-schema/examples/team-task-tracker.system.project.json",
-    "packages/taraskit-schema/json-schema/app-model.schema.json",
-    "packages/taraskit-schema/json-schema/app-spec.schema.json",
-    "packages/taraskit-schema/json-schema/attachment.schema.json",
-    "packages/taraskit-schema/json-schema/block-override.schema.json",
-    "packages/taraskit-schema/json-schema/block-registry.schema.json",
-    "packages/taraskit-schema/json-schema/block-state.schema.json",
-    "packages/taraskit-schema/json-schema/block.schema.json",
-    "packages/taraskit-schema/json-schema/brief.schema.json",
-    "packages/taraskit-schema/json-schema/config-item.schema.json",
-    "packages/taraskit-schema/json-schema/design-hints.schema.json",
-    "packages/taraskit-schema/json-schema/port.schema.json",
-    "packages/taraskit-schema/json-schema/project.schema.json",
-    "packages/taraskit-schema/json-schema/registry.json",
-    "packages/taraskit-schema/json-schema/sliders.schema.json",
-    "packages/taraskit-schema/json-schema/test-case.schema.json",
-    "scripts/inline-build.mjs",
-    "scripts/smoke-final.mjs",
-    "scripts/smoke-outputs.mjs",
-    "scripts/smoke-project-menu.mjs",
-    "scripts/tablet-explore.mjs",
-    "src/components/DesignFullPage.tsx",
-    "src/components/Designs.tsx",
-    "src/components/Docs.tsx",
-    "src/components/GraphFullscreen.tsx",
-    "src/components/Header.tsx",
-    "src/components/History.tsx",
-    "src/components/Icons.tsx",
-    "src/components/Inspector.tsx",
-    "src/components/ModelPreview.tsx",
-    "src/components/Palette.tsx",
-    "src/components/PreviewApp.tsx",
-    "src/components/ProgramCanvas.tsx",
-    "src/components/ProjectBrief.tsx",
-    "src/components/ProjectPicker.tsx",
-    "src/components/PrototypeApp.tsx",
-    "src/components/ResizeHandle.tsx",
-    "src/components/Runbook.tsx",
-    "src/components/ShortcutSheet.tsx",
-    "src/components/Stage.tsx",
-    "src/components/StudioGuide.tsx",
-    "src/components/SystemGraph.tsx",
-    "src/components/TestBench.tsx",
-    "src/components/TestDesigner.tsx",
-    "src/components/TuningBench.tsx",
-    "src/data/blocks.ts",
-    "src/data/config.ts",
-    "src/data/templates.ts",
-    "src/lib/alignment.ts",
-    "src/lib/assistant.ts",
-    "src/lib/attachments.ts",
-    "src/lib/blockDetails.ts",
-    "src/lib/brandLogo.ts",
-    "src/lib/coop.ts",
-    "src/lib/docs.ts",
-    "src/lib/highlight.tsx",
-    "src/lib/orchestrator.ts",
-    "src/lib/research.ts",
-    "src/lib/runner.ts",
-    "src/lib/runtime.ts",
-    "src/lib/strategy.ts",
-    "src/lib/system.ts",
-    "src/lib/tests.ts"
+    "NOTICE"
   ]
 }
