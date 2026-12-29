@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "0.1.0",
+  "brief": {
+    "idea": "My Existing App — a new TarasKit project.",
+    "problem": "",
+    "audience": "",
+    "directionCount": 3,
+    "name": "My Existing App"
+  },
+  "app": {
+    "title": "My Existing App",
+    "kicker": "New project",
+    "headline": "Welcome to My Existing App.",
+    "description": "Describe the app you want to build with your coding agent — it will fill this blueprint from the brief.",
+    "ctaLabel": "Get started",
+    "formTitle": "Get started",
+    "submitLabel": "Submit",
+    "successTitle": "All set.",
+    "successBody": "Thanks {name} — your reference is {reference}.",
+    "itemsLabel": "Items",
+    "items": [
+      {
+        "id": "item-1",
+        "title": "First item",
+        "subtitle": "Describe this option",
+        "meta": "Available",
+        "price": 0,
+        "capacity": 10
+      }
+    ],
+    "fields": [
+      {
+        "id": "name",
+        "label": "Your name",
+        "type": "text",
+        "placeholder": "Maya Chen",
+        "required": true
+      },
+      {
+        "id": "email",
+        "label": "Email",
+        "type": "email",
+        "placeholder": "maya@example.com",
+        "required": true
+      },
+      {
+        "id": "item",
+        "label": "Item",
+        "type": "select",
+        "required": true,
+        "options": [
+          "First item"
+        ]
+      }
+    ],
+    "storage": {
+      "collection": "records",
+      "label": "records saved",
+      "unit": "records",
+      "seedCount": 0
+    },
+    "processing": {
+      "verb": "save",
+      "summary": "Validates the form and writes a record.",
+      "rules": [
+        "Required fields must be filled."
+      ],
+      "priceFromItem": false,
+      "capacityFromItem": true,
+      "referencePrefix": "TS"
+    },
+    "io": {
+      "inbound": "Web form",
+      "outbound": "Confirmation",
+      "outboundDetail": "Sent after a successful submission."
+    },
+    "output": {
+      "kind": "confirmation",
+      "label": "Confirmation card"
+    },
+    "theme": "clay",
+    "motif": "spark",
+    "tags": [
+      "new",
+      "draft"
+    ]
+  },
+  "blocks": {
+    "custom": [],
+    "overrides": {},
+    "enabled": {},
+    "removed": []
+  },
+  "tuning": {
+    "performance": 50,
+    "speed": 50,
+    "reliability": 50,
+    "concurrency": 50,
+    "cost": 50,
+    "security": 50,
+    "observability": 50,
+    "consistency": 50
+  },
+  "design": {
+    "designId": "workbench",
+    "hints": {
+      "accent": null,
+      "background": null,
+      "text": null,
+      "surface": null,
+      "inspiration": []
+    },
+    "directions": [],
+    "references": []
+  },
+  "config": [],
+  "tests": {
+    "cases": [],
+    "runMode": "demand"
+  },
+  "context": {
+    "attachments": [],
+    "links": []
+  }
+}

@@ -1,0 +1,8 @@
+.taraskit/coop-session.json
+.taraskit/write.lock
+.taraskit/app-tests.json
+node_modules/
+.env
+.env.*
+*.local
+.DS_Store
