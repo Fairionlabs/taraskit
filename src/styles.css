@@ -190,6 +190,13 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.brand-logo {
+  display: block;
+  flex: none;
+  object-fit: contain;
+  user-select: none;
+}
+
 .brand-word {
   font-family: var(--font-display);
   font-weight: 650;

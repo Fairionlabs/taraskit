@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { BRAND_LOGO_DATA_URI } from '../lib/brandLogo';
 import type { BlockKey, MotifName } from '../types';
 
 export type IconName =
@@ -342,13 +343,15 @@ export function BlockIcon({ blockKey, size = 18, className }: { blockKey: BlockK
 
 export function LogoMark({ size = 30 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <rect width="32" height="32" rx="8" fill="var(--ink-950)" />
-      <rect x="6.5" y="6.5" width="8.5" height="8.5" rx="2.2" fill="var(--paper)" />
-      <rect x="17" y="6.5" width="8.5" height="8.5" rx="2.2" fill="var(--orange)" />
-      <rect x="6.5" y="17" width="8.5" height="8.5" rx="2.2" fill="var(--paper)" />
-      <rect x="17" y="17" width="8.5" height="8.5" rx="2.2" fill="#566a64" />
-    </svg>
+    <img
+      className="brand-logo"
+      src={BRAND_LOGO_DATA_URI}
+      width={size}
+      height={size}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
 }
 
