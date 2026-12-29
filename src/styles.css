@@ -15721,3 +15721,141 @@ body.has-overlay {
 .stage .runbook .decision-grid {
   grid-template-columns: 1fr;
 }
+
+/* Studio 3001 tuning bench look & spacing */
+.tuning-dock {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 22;
+}
+
+.tune-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ink-700);
+  background: rgba(16, 24, 22, 0.94);
+  color: var(--ink-200);
+  font-size: 11.5px;
+  font-weight: 500;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+}
+
+.tune-pill:hover {
+  border-color: var(--ink-600);
+  color: var(--paper);
+}
+
+.tune-pill .tune-count {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-500);
+}
+
+.tuning-panel {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 25;
+  width: min(660px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  border: 1px solid var(--ink-700);
+  border-radius: 12px;
+  background: rgba(16, 24, 22, 0.98);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  padding: 10px 12px 12px;
+}
+
+.tuning-panel .tuning-bench {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.tuning-panel .tuning-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-right: 28px;
+}
+
+.tuning-panel .tuning-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--paper);
+  white-space: nowrap;
+}
+
+.tuning-panel .tuning-note {
+  font-size: 10.5px;
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tuning-panel .bench-status {
+  margin-left: auto;
+}
+
+.tuning-panel .tuning-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+}
+
+.tuning-panel .tuning-row {
+  display: grid;
+  grid-template-columns: 84px minmax(60px, 1fr) 78px;
+  align-items: center;
+  gap: 7px;
+  height: auto;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.tuning-panel .tuning-row .slider-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-300);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tuning-panel .tuning-row input[type='range'] {
+  width: 100%;
+  height: 16px;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+
+.tuning-panel .tuning-row .tuning-val {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-400);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tuning-panel .tuning-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+}

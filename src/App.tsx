@@ -3267,6 +3267,23 @@ export default function App() {
           setShortcutsOpen(false);
           return;
         }
+        if (typing) return;
+        if (tuningOpen) {
+          setTuningOpen(false);
+          return;
+        }
+        if (projectModal) {
+          setProjectModal(null);
+          return;
+        }
+        if (paletteOpen) {
+          setPaletteOpen(false);
+          return;
+        }
+        if (selectedBlock) {
+          setSelectedBlock(null);
+          return;
+        }
         return;
       }
       if (typing || commandOpen || shortcutsOpen) return;
@@ -3276,7 +3293,6 @@ export default function App() {
         setShortcutsOpen(true);
         return;
       }
-      if (projectModal) return;
       const key = event.key.toLowerCase();
       if (key === 'a') {
         event.preventDefault();
@@ -3298,7 +3314,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandOpen, shortcutsOpen, projectModal, openTool]);
+  }, [commandOpen, shortcutsOpen, projectModal, tuningOpen, paletteOpen, selectedBlock, openTool]);
 
   const studioStyle = layout.split !== null ? ({ ['--split' as string]: `${layout.split}%` } as CSSProperties) : undefined;
   return (
@@ -3408,29 +3424,29 @@ export default function App() {
               setupStep={setupStep}
               onRetrySetup={retrySetup}
             />
-            <div className={`tuning-dock${tuningOpen ? ' is-open' : ''}`}>
-              {tuningOpen ? (
-                <div className="tuning-panel" data-testid="tuning-panel">
-                  <button
-                    type="button"
-                    className="tuning-close icon-btn"
-                    onClick={() => setTuningOpen(false)}
-                    aria-label="Close tuning bench"
-                    title="Close tuning bench"
-                  >
-                    <Icon name="x" size={14} />
-                  </button>
-                  <TuningBench
-                    sliders={sliders}
-                    isTuning={isTuning}
-                    collapsed={false}
-                    onToggleCollapse={(collapsed) => {
-                      if (collapsed) setTuningOpen(false);
-                    }}
-                    onChange={handleSliderChange}
-                  />
-                </div>
-              ) : setupStatus === 'ready' && briefCommitted ? (
+            {tuningOpen ? (
+              <div className="tuning-panel" data-testid="tuning-panel">
+                <button
+                  type="button"
+                  className="tuning-close icon-btn"
+                  onClick={() => setTuningOpen(false)}
+                  aria-label="Close tuning bench"
+                  title="Close tuning bench"
+                >
+                  <Icon name="x" size={14} />
+                </button>
+                <TuningBench
+                  sliders={sliders}
+                  isTuning={isTuning}
+                  collapsed={false}
+                  onToggleCollapse={(collapsed) => {
+                    if (collapsed) setTuningOpen(false);
+                  }}
+                  onChange={handleSliderChange}
+                />
+              </div>
+            ) : setupStatus === 'ready' && briefCommitted ? (
+              <div className="tuning-dock">
                 <button
                   type="button"
                   className="tune-pill"
@@ -3439,10 +3455,10 @@ export default function App() {
                   data-testid="tune-pill"
                 >
                   <Icon name="sliders" size={14} />
-                  Tune <span>8 bars</span>
+                  Tune <span className="tune-count">8 bars</span>
                 </button>
-              ) : null}
-            </div>
+              </div>
+            ) : null}
           </div>
 
           {!coopOpen && (
@@ -3633,7 +3649,7 @@ export default function App() {
                   type="button"
                   className={`deck-rail-btn${isActive ? ' is-active' : ''}`}
                   onClick={() => {
-                    if (activeDeckTool === tool.id && !deckCollapsed && tool.id !== 'preview' && tool.id !== 'designs') {
+                    if (activeDeckTool === tool.id && !deckCollapsed) {
                       setDeckCollapsed(true);
                     } else {
                       openTool(tool.id);

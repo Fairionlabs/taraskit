@@ -961,6 +961,37 @@ test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async 
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-testid="shortcut-sheet"]')).toHaveCount(0);
 
+  // Rail icons toggle the deck for every tool, including Preview and Designs.
+  await page.locator('.deck-rail-btn[aria-label="Designs"]').click();
+  await expect(page.locator('.stage-tab.is-active')).toContainText('Designs');
+  await page.locator('.deck-rail-btn[aria-label="Designs"]').click();
+  await expect(page.locator('.deck')).toHaveClass(/is-collapsed/);
+  await page.locator('.deck-rail-btn[aria-label="Designs"]').click();
+  await expect(page.locator('.deck')).not.toHaveClass(/is-collapsed/);
+  await page.locator('.deck-rail-btn[aria-label="Preview"]').click();
+  await page.locator('.deck-rail-btn[aria-label="Preview"]').click();
+  await expect(page.locator('.deck')).toHaveClass(/is-collapsed/);
+  await page.locator('.deck-rail-btn[aria-label="Preview"]').click();
+  await expect(page.locator('.deck')).not.toHaveClass(/is-collapsed/);
+
+  // Keyboard shortcuts actually work.
+  await page.keyboard.press('t');
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Tests');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.project-modal')).toHaveCount(0);
+  await page.keyboard.press('d');
+  await expect(page.locator('.stage-tab.is-active')).toContainText('Designs');
+  await page.keyboard.press('p');
+  await expect(page.locator('.stage-tab.is-active')).toContainText('Preview');
+  await page.keyboard.press('b');
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.project-modal')).toHaveCount(0);
+  await page.keyboard.press('a');
+  await expect(page.locator('.block-flyout')).toBeVisible();
+  await page.keyboard.press('a');
+  await expect(page.locator('.block-flyout')).toHaveCount(0);
+
   // Tuning pill opens the same full 8-bar bench.
   await page.locator('[data-testid="tune-pill"]').click();
   await expect(page.locator('[data-testid="tuning-panel"] .slider-row')).toHaveCount(8);
