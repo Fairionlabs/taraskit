@@ -13,7 +13,8 @@ export interface RunnerState {
   port?: number;
   url?: string;
   apiUrl?: string;
-  mode?: 'node' | 'command';
+  mode?: 'node' | 'command' | 'wrangler';
+  configSource?: string;
   worker?: string;
   frontend?: string | null;
   startedAt?: number;
@@ -97,6 +98,90 @@ export async function runAppTests(projectId: string): Promise<AppTestRun | null>
     if (!response.ok) return null;
     const data = (await response.json()) as { run?: AppTestRun };
     return data?.run ?? null;
+  } catch {
+    return null;
+  }
+}
+
+
+/* ------------------------------------------------------------------ */
+/* App health strip + deploy/share                                     */
+/* ------------------------------------------------------------------ */
+
+export type HealthLevel = 'ok' | 'warn' | 'bad' | 'idle';
+
+export interface AppHealth {
+  aligned: 'aligned' | 'stale' | 'none' | 'generating' | 'error';
+  boot: 'running' | 'stopped' | 'starting' | 'error';
+  schema: 'ready' | 'missing' | 'not-required' | 'error';
+  tests: { status: 'pass' | 'fail' | 'none'; passed: number; failed: number; ranAt?: number };
+  orphans: { count: number; files: string[] };
+  git: { state: 'clean' | 'dirty' | 'no-repo'; lastCommit?: string; message?: string };
+  checkedAt: number;
+}
+
+export async function fetchAppHealth(projectId: string): Promise<AppHealth | null> {
+  try {
+    const { ORCHESTRATOR_URL } = await import('./orchestrator');
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/health`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as { health?: AppHealth };
+    return data?.health ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export interface DeployState {
+  status: 'none' | 'deploying' | 'ready' | 'error';
+  url?: string;
+  workerName?: string;
+  deployedAt?: number;
+  error?: string;
+  logs?: string[];
+}
+
+export const EMPTY_DEPLOY: DeployState = { status: 'none' };
+
+async function deployUrl(projectId: string): Promise<string> {
+  const { ORCHESTRATOR_URL } = await import('./orchestrator');
+  return `${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/deploy`;
+}
+
+export async function fetchDeployState(projectId: string): Promise<DeployState | null> {
+  try {
+    const response = await fetch(await deployUrl(projectId));
+    if (!response.ok) return null;
+    const data = (await response.json()) as { deploy?: DeployState };
+    return data?.deploy ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function deployProject(projectId: string): Promise<DeployState | null> {
+  try {
+    const response = await fetch(await deployUrl(projectId), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'deploy' }),
+    });
+    const data = (await response.json().catch(() => null)) as { deploy?: DeployState; error?: string } | null;
+    if (!response.ok) {
+      return data?.deploy ?? { status: 'error', error: data?.error || `Deploy failed (${response.status})` };
+    }
+    return data?.deploy ?? null;
+  } catch {
+    return { status: 'error', error: 'Orchestrator unreachable — cannot deploy.' };
+  }
+}
+
+export async function deleteDeployment(projectId: string): Promise<DeployState | null> {
+  try {
+    const response = await fetch(await deployUrl(projectId), { method: 'DELETE' });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { deploy?: DeployState };
+    return data?.deploy ?? null;
   } catch {
     return null;
   }

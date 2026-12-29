@@ -59,7 +59,8 @@ structure, comments and code-only work. Report conflicts instead of wiping work.
    in `app/code-map.json`; modifier files (auth/queue/cache/telemetry/ratelimit) live in the
    deployable folder but map to the modifier block id. Only README/deploy config are
    project-level.
-   **Staging:** work in stages within one run — (1) schema + wrangler config + shared,
+   **Run config:** the local runner auto-detects Worker + frontend + schema + local D1; add `app/run.json` only when you need to override it (`mode: node|command|wrangler`, `worker`, `frontend`, `schema`, `localD1`, `command`, `env`). Prefer zero-dependency code; if an npm package is genuinely needed, declare it pinned in `app/package.json`. Keep `wrangler.jsonc` accurate for Workers deploy/share (`main`, `assets`, bindings, vars).
+   **Staging:** work in stages within a run — (1) schema + wrangler config + shared,
    (2) backend db/flows/worker, (3) frontend views, (4) tests + code-map + README — writing
    complete files as you go so partial progress is preserved if time runs out.
 3. Keep generated code deterministic for the same contract; do not create files outside

@@ -16092,3 +16092,104 @@ body.has-overlay {
 .studio--deck.is-palette-pinned.is-deck-collapsed .deck {
   width: 48px;
 }
+
+
+/* App health strip + deploy/share controls (Preview) */
+.app-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px 0;
+}
+
+.health-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-300);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  text-transform: capitalize;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.health-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-500);
+}
+
+.health-chip--ok {
+  border-color: rgba(78, 203, 142, 0.35);
+  color: #b9f0d4;
+}
+
+.health-chip--ok i {
+  background: #4ecb8e;
+}
+
+.health-chip--warn {
+  border-color: rgba(242, 180, 92, 0.35);
+  color: #ffe2b8;
+}
+
+.health-chip--warn i {
+  background: var(--amber);
+}
+
+.health-chip--bad {
+  border-color: rgba(255, 107, 61, 0.4);
+  color: #ffc4b0;
+}
+
+.health-chip--bad i {
+  background: var(--orange);
+}
+
+.deploy-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.deploy-controls button,
+.deploy-controls .deploy-link {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-200);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.deploy-controls button:hover,
+.deploy-controls .deploy-link:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.deploy-error {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffc4b0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+}

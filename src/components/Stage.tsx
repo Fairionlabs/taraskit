@@ -3,7 +3,7 @@ import { PALETTE } from '../data/config';
 import type { DesignTheme, ImageCue } from '../lib/designs';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
 import type { MisalignmentView } from '../lib/alignment';
-import type { AppTestRun, RunnerState } from '../lib/runner';
+import type { AppHealth, AppTestRun, DeployState, RunnerState } from '../lib/runner';
 import { buildTests, initialResults, missingLabel, testCodeFor, type TestDef } from '../lib/tests';
 import type {
   AppDoc,
@@ -62,6 +62,11 @@ interface StageProps {
   onRetrySetup?: () => void;
   runner?: RunnerState;
   runnerBusy?: boolean;
+  appHealth?: AppHealth | null;
+  deployState?: DeployState;
+  deployBusy?: boolean;
+  onDeploy?: () => void;
+  onUndeploy?: () => void;
   previewMode?: 'blueprint' | 'live';
   onPreviewModeChange?: (mode: 'blueprint' | 'live') => void;
   onRunnerAction?: (action: 'start' | 'stop' | 'restart') => void;
@@ -158,6 +163,11 @@ export function Stage({
   onRetrySetup,
   runner = { status: 'stopped', logs: [] },
   runnerBusy = false,
+  appHealth = null,
+  deployState = { status: 'none' },
+  deployBusy = false,
+  onDeploy,
+  onUndeploy,
   previewMode = 'blueprint',
   onPreviewModeChange,
   onRunnerAction,
@@ -618,6 +628,34 @@ export function Stage({
 
         {tab === 'preview' && !setupActive && (
           <div className="preview-panel">
+            {appHealth && (
+              <div className="app-health" data-testid="app-health" aria-label="App health">
+                <span className={`health-chip health-chip--${appHealth.aligned === 'aligned' ? 'ok' : appHealth.aligned === 'stale' ? 'warn' : appHealth.aligned === 'none' ? 'idle' : 'bad'}`} data-health="aligned" title="Blueprint vs generated app code">
+                  <i aria-hidden="true" />
+                  Aligned: {appHealth.aligned}
+                </span>
+                <span className={`health-chip health-chip--${appHealth.boot === 'running' ? 'ok' : appHealth.boot === 'starting' ? 'warn' : appHealth.boot === 'error' ? 'bad' : 'idle'}`} data-health="boot" title="Local generated-app runner">
+                  <i aria-hidden="true" />
+                  Boot: {appHealth.boot}
+                </span>
+                <span className={`health-chip health-chip--${appHealth.schema === 'ready' ? 'ok' : appHealth.schema === 'missing' ? 'bad' : appHealth.schema === 'error' ? 'bad' : 'idle'}`} data-health="schema" title="Database schema for the generated app">
+                  <i aria-hidden="true" />
+                  Schema: {appHealth.schema}
+                </span>
+                <span className={`health-chip health-chip--${appHealth.tests.status === 'pass' ? 'ok' : appHealth.tests.status === 'fail' ? 'bad' : 'idle'}`} data-health="tests" title="Generated app tests">
+                  <i aria-hidden="true" />
+                  Tests: {appHealth.tests.status === 'none' ? 'none' : `${appHealth.tests.status} ${appHealth.tests.passed}/${appHealth.tests.passed + appHealth.tests.failed}`}
+                </span>
+                <span className={`health-chip health-chip--${appHealth.orphans.count === 0 ? 'ok' : 'warn'}`} data-health="orphans" title={appHealth.orphans.files.join(', ') || 'No orphan files'}>
+                  <i aria-hidden="true" />
+                  Orphans: {appHealth.orphans.count}
+                </span>
+                <span className={`health-chip health-chip--${appHealth.git.state === 'clean' ? 'ok' : appHealth.git.state === 'dirty' ? 'warn' : 'idle'}`} data-health="git" title={appHealth.git.message || 'Workspace git'}>
+                  <i aria-hidden="true" />
+                  Git: {appHealth.git.state}
+                </span>
+              </div>
+            )}
             <div className="preview-mode-bar" data-testid="preview-mode-bar">
               <div className="preview-mode-switch" role="group" aria-label="Preview mode">
                 <button
@@ -684,6 +722,43 @@ export function Stage({
                     <button type="button" onClick={onReloadLive} title="Reload the live app iframe">
                       Reload
                     </button>
+                  )}
+                </div>
+              )}
+              {previewMode === 'live' && orchestratorOnline && codeStatus === 'ready' && (
+                <div className="deploy-controls" data-testid="deploy-controls">
+                  {deployState.status === 'ready' && deployState.url ? (
+                    <>
+                      <a className="runner-link deploy-link" href={deployState.url} target="_blank" rel="noreferrer" title={deployState.workerName}>
+                        Share link ↗
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(deployState.url ?? '');
+                        }}
+                      >
+                        Copy
+                      </button>
+                      <button type="button" onClick={onUndeploy} disabled={deployBusy}>
+                        Remove
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="runner-start"
+                      onClick={onDeploy}
+                      disabled={deployBusy || deployState.status === 'deploying'}
+                      title="Deploy the generated app to Cloudflare Workers and get a public share link"
+                    >
+                      {deployState.status === 'deploying' || deployBusy ? 'Deploying…' : 'Share'}
+                    </button>
+                  )}
+                  {deployState.status === 'error' && (
+                    <span className="deploy-error" role="alert" title={deployState.error}>
+                      {deployState.error}
+                    </span>
                   )}
                 </div>
               )}
@@ -859,7 +934,7 @@ export function Stage({
                 <Icon name="info" size={13} />
                 <span>
                   {codeStatus === 'ready'
-                    ? 'Blueprint preview — app code is ready. Open View code in the header to inspect it; the live generated-app runner comes next.'
+                    ? 'Blueprint preview — app code is ready. Switch to Live app to run the generated app, or open View code in the header.'
                     : codeStatus === 'generating'
                       ? 'Blueprint preview — app code is being scaffolded.'
                       : codeStatus === 'stale'

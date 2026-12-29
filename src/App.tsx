@@ -95,12 +95,19 @@ import {
 import { buildMisalignmentView, type MisalignmentView } from './lib/alignment';
 import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus, type ContractChangeSummary } from './lib/code';
 import {
+  EMPTY_DEPLOY,
   EMPTY_RUNNER,
   controlRunner,
+  deleteDeployment,
+  deployProject,
+  fetchAppHealth,
   fetchAppTestRun,
+  fetchDeployState,
   fetchRunnerState,
   runAppTests,
+  type AppHealth,
   type AppTestRun,
+  type DeployState,
   type RunnerAction,
   type RunnerState,
 } from './lib/runner';
@@ -561,6 +568,9 @@ export default function App() {
   const [codeFocus, setCodeFocus] = useState<{ blockId: string; at: number; view?: 'blueprint' | 'app' } | null>(null);
   const [runner, setRunner] = useState<RunnerState>(EMPTY_RUNNER);
   const [runnerBusy, setRunnerBusy] = useState(false);
+  const [appHealth, setAppHealth] = useState<AppHealth | null>(null);
+  const [deployState, setDeployState] = useState<DeployState>(EMPTY_DEPLOY);
+  const [deployBusy, setDeployBusy] = useState(false);
   const [previewMode, setPreviewMode] = useState<'blueprint' | 'live'>('blueprint');
   const [liveReloadKey, setLiveReloadKey] = useState(0);
   const [appTestRun, setAppTestRun] = useState<AppTestRun | null>(null);
@@ -2184,8 +2194,9 @@ export default function App() {
     };
   }, [orchestrator, projectId]);
 
-  // Local generated-app runner state (polled while the orchestrator is connected).
+  // Local generated-app runner state + app health strip (polled while the orchestrator is connected).
   useEffect(() => {
+    setAppHealth(null);
     if (!orchestrator) {
       setRunner(EMPTY_RUNNER);
       return undefined;
@@ -2195,12 +2206,28 @@ export default function App() {
       void fetchRunnerState(projectId).then((state) => {
         if (alive && state) setRunner(state);
       });
+      void fetchAppHealth(projectId).then((health) => {
+        if (alive && health) setAppHealth(health);
+      });
     };
     load();
-    const timer = window.setInterval(load, 1500);
+    const timer = window.setInterval(load, 2000);
     return () => {
       alive = false;
       window.clearInterval(timer);
+    };
+  }, [orchestrator, projectId]);
+
+  // Workers deploy/share state for this project.
+  useEffect(() => {
+    setDeployState(EMPTY_DEPLOY);
+    if (!orchestrator) return undefined;
+    let alive = true;
+    void fetchDeployState(projectId).then((state) => {
+      if (alive && state) setDeployState(state);
+    });
+    return () => {
+      alive = false;
     };
   }, [orchestrator, projectId]);
 
@@ -2542,6 +2569,41 @@ export default function App() {
     },
     [orchestrator, projectId, showToast],
   );
+
+
+  const handleDeploy = useCallback(async () => {
+    if (!orchestrator) {
+      showToast('Start the orchestrator to share the generated app');
+      return;
+    }
+    setDeployBusy(true);
+    setDeployState((previous) => ({ ...previous, status: 'deploying', error: undefined }));
+    const state = await deployProject(projectId);
+    setDeployBusy(false);
+    if (!state) {
+      setDeployState({ status: 'error', error: 'Deploy failed — no response from the orchestrator.' });
+      showToast('Deploy failed — no response from the orchestrator');
+      return;
+    }
+    setDeployState(state);
+    if (state.status === 'ready' && state.url) {
+      showToast(`Shared at ${state.url}`);
+    } else {
+      showToast(state.error || 'Deploy failed');
+    }
+  }, [orchestrator, projectId, showToast]);
+
+  const handleUndeploy = useCallback(async () => {
+    if (!orchestrator) return;
+    setDeployBusy(true);
+    const state = await deleteDeployment(projectId);
+    setDeployBusy(false);
+    if (state) {
+      setDeployState(state);
+      if (state.status !== 'error') showToast('Removed the shared deployment');
+      else showToast(state.error || 'Could not remove the deployment');
+    }
+  }, [orchestrator, projectId, showToast]);
 
   const handleRunAppTests = useCallback(async () => {
     if (!orchestrator) {
@@ -3604,6 +3666,11 @@ export default function App() {
             onRetrySetup={retrySetup}
             runner={runner}
             runnerBusy={runnerBusy}
+            appHealth={appHealth}
+            deployState={deployState}
+            deployBusy={deployBusy}
+            onDeploy={() => void handleDeploy()}
+            onUndeploy={() => void handleUndeploy()}
             previewMode={previewMode}
             onPreviewModeChange={setPreviewMode}
             onRunnerAction={(action) => void handleRunnerAction(action)}

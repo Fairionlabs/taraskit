@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { contractFingerprint, summarizeContractChanges, type CodeBlockLocation, type CodeManifest } from '../../src/lib/code.ts';
-import type { AppTestResult, AppTestRun, RunnerLogLine, RunnerState } from '../../src/lib/runner.ts';
+import type { AppHealth, AppTestResult, AppTestRun, DeployState, RunnerLogLine, RunnerState } from '../../src/lib/runner.ts';
 
 /**
  * Tessera local orchestrator (Phase 1).
@@ -100,6 +100,8 @@ interface ProjectSession {
   watch?: { contractText: string; manifestText: string; appHash: string; historyText: string; testsText: string };
   /** Local generated-app runner process state. */
   runner?: { state: RunnerState; child?: ReturnType<typeof spawn>; stopping?: boolean };
+  /** Last Workers deploy/share state. */
+  deploy?: DeployState;
   /** Currently running OpenCode agent child (killed on orchestrator shutdown). */
   activeOpencode?: ReturnType<typeof spawn>;
   /** Pending external app change (debounced before marking manifest ready). */
@@ -884,19 +886,69 @@ function joinAppPath(dir: string, file: string): string {
   return `${dir}/${clean}`;
 }
 
-function findRunnerTargets(
-  session: ProjectSession,
-): { appDir: string; workerRel: string; frontendRel: string | null; schemaRel: string | null; localD1Rel: string | null } | { error: string } {
+interface RunTargets {
+  mode: 'node' | 'command' | 'wrangler';
+  appDir: string;
+  workerRel: string;
+  frontendRel: string | null;
+  schemaRel: string | null;
+  localD1Rel: string | null;
+  wranglerRel: string | null;
+  command: string;
+  env: Record<string, string>;
+  configSource: string;
+}
+
+function readJsonFile(path: string): any | null {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function findRunnerTargets(session: ProjectSession): RunTargets | { error: string } {
   const appDir = codeDirPath(session);
   const files = listAppFiles(appDir).map((file) => file.path);
   if (!files.length) return { error: 'No app code yet — run /code in AI Co-op (or `tessera code`) first.' };
-  const wranglerRel = files.find((path) => /(^|\/)wrangler\.(jsonc|json|toml)$/.test(path));
+
+  // Optional project run config: app/run.json (flexible run config) overrides auto-detection.
+  const runJsonPath = join(appDir, 'run.json');
+  let runConfig: any = null;
+  if (files.includes('run.json') && existsSync(runJsonPath)) {
+    try {
+      runConfig = JSON.parse(readFileSync(runJsonPath, 'utf8'));
+    } catch {
+      return { error: 'app/run.json is not valid JSON.' };
+    }
+    if (!runConfig || typeof runConfig !== 'object' || Array.isArray(runConfig)) {
+      return { error: 'app/run.json must be a JSON object.' };
+    }
+  }
+  const configSource = runConfig ? 'run.json' : 'auto';
+
+  const pkgPath = join(appDir, 'package.json');
+  const pkg = files.includes('package.json') && existsSync(pkgPath) ? readJsonFile(pkgPath) : null;
+  const pkgScripts = pkg && typeof pkg.scripts === 'object' && pkg.scripts ? (pkg.scripts as Record<string, string>) : {};
+  const startScript =
+    typeof pkgScripts.start === 'string' && !/no test specified/i.test(pkgScripts.start)
+      ? 'start'
+      : typeof pkgScripts.dev === 'string'
+        ? 'dev'
+        : typeof pkgScripts.serve === 'string'
+          ? 'serve'
+          : '';
+
+  const wranglerRel = files.find((path) => /(^|\/)wrangler\.(jsonc|json|toml)$/.test(path)) ?? null;
   let workerRel = '';
-  if (wranglerRel) {
+  if (typeof runConfig?.worker === 'string' && runConfig.worker.trim()) {
+    workerRel = runConfig.worker.trim().replace(/^\.\//, '');
+    if (!files.includes(workerRel)) return { error: `app/run.json worker not found: ${workerRel}` };
+  } else if (wranglerRel) {
     const configDir = parentAppDir(wranglerRel);
     try {
       const text = readFileSync(join(appDir, wranglerRel), 'utf8');
-      const mainMatch = text.match(/"main"\s*:\s*"([^"]+)"/);
+      const mainMatch = text.match(/"main"\s*:\s*"([^"]+)"/) ?? text.match(/^\s*main\s*=\s*"([^"]+)"/m);
       workerRel = joinAppPath(configDir, mainMatch ? mainMatch[1] : 'worker.js');
     } catch {
       // fall through to candidate scan
@@ -920,20 +972,71 @@ function findRunnerTargets(
     };
     candidates.sort((a, b) => score(b) - score(a));
     workerRel = candidates[0] ?? '';
+    if (workerRel && typeof pkg?.main === 'string' && files.includes(pkg.main.replace(/^\.\//, ''))) {
+      // package.json main is only a hint when it points at a real worker entry.
+      const mainRel = pkg.main.replace(/^\.\//, '');
+      if (/(^|\/)(worker|server)\.(js|mjs)$/.test(mainRel) && !mainRel.includes('frontend/')) workerRel = mainRel;
+    }
   }
-  if (!workerRel) return { error: 'No Worker entry found in app/ — expected backend/worker.js or worker.js.' };
+
+  const modeArg = typeof runConfig?.mode === 'string' ? runConfig.mode : '';
+  if (modeArg && modeArg !== 'node' && modeArg !== 'command' && modeArg !== 'wrangler') {
+    return { error: `app/run.json mode must be "node", "command" or "wrangler" (got "${modeArg}").` };
+  }
+  const command =
+    typeof runConfig?.command === 'string' && runConfig.command.trim()
+      ? runConfig.command.trim()
+      : startScript
+        ? `npm run ${startScript}`
+        : '';
+  let mode: RunTargets['mode'] = modeArg || 'node';
+  if (!modeArg) {
+    if (command && !wranglerRel && !(typeof runConfig?.worker === 'string' && runConfig.worker.trim())) mode = 'command';
+    else if (!workerRel && wranglerRel) mode = 'wrangler';
+  }
+  if (mode === 'command' && !command) {
+    return { error: 'Command mode needs a command: set app/run.json "command" or add a package.json start/dev script.' };
+  }
+  if (mode === 'wrangler' && !wranglerRel) {
+    return { error: 'Wrangler mode needs a wrangler.jsonc in app/ (or set "mode": "node" in app/run.json).' };
+  }
+  if (mode === 'node' && !workerRel) {
+    return { error: 'No Worker entry found in app/ — expected backend/worker.js or worker.js, or configure app/run.json.' };
+  }
+
   const workerDir = parentAppDir(workerRel);
-  const htmls = files.filter((path) => /(^|\/)index\.html$/.test(path));
-  const preferredHtml =
-    htmls.find((path) => path.startsWith('frontend/')) ?? htmls.find((path) => !path.includes('/')) ?? htmls[0];
-  const frontendRel = preferredHtml ? parentAppDir(preferredHtml) || '.' : null;
+  let frontendRel: string | null = null;
+  if (typeof runConfig?.frontend === 'string') {
+    const configured = runConfig.frontend.trim().replace(/^\.\//, '').replace(/\/$/, '');
+    if (configured && !configured.includes('..')) {
+      frontendRel = configured === '.' ? '.' : configured;
+    }
+  }
+  if (frontendRel === null) {
+    const htmls = files.filter((path) => /(^|\/)index\.html$/.test(path));
+    const preferredHtml =
+      htmls.find((path) => path.startsWith('frontend/')) ?? htmls.find((path) => !path.includes('/')) ?? htmls[0];
+    frontendRel = preferredHtml ? parentAppDir(preferredHtml) || '.' : null;
+  }
   const schemaRel =
-    files.find((path) => /(^|\/)schema\.sql$/i.test(path)) ?? files.find((path) => path.endsWith('.sql')) ?? null;
+    typeof runConfig?.schema === 'string' && runConfig.schema.trim()
+      ? runConfig.schema.trim().replace(/^\.\//, '')
+      : files.find((path) => /(^|\/)schema\.sql$/i.test(path)) ?? files.find((path) => path.endsWith('.sql')) ?? null;
   const localD1Rel =
-    files.find((path) => path === joinAppPath(workerDir, 'local-d1.js')) ??
-    files.find((path) => /local-d1\.(js|mjs)$/.test(path)) ??
-    null;
-  return { appDir, workerRel, frontendRel, schemaRel, localD1Rel };
+    typeof runConfig?.localD1 === 'string' && runConfig.localD1.trim()
+      ? runConfig.localD1.trim().replace(/^\.\//, '')
+      : files.find((path) => path === joinAppPath(workerDir, 'local-d1.js')) ??
+        files.find((path) => /local-d1\.(js|mjs)$/.test(path)) ??
+        null;
+  const env: Record<string, string> = {};
+  if (runConfig?.env && typeof runConfig.env === 'object' && !Array.isArray(runConfig.env)) {
+    for (const [key, value] of Object.entries(runConfig.env)) {
+      if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && value !== null && value !== undefined && typeof value !== 'object') {
+        env[key] = String(value);
+      }
+    }
+  }
+  return { mode, appDir, workerRel, frontendRel, schemaRel, localD1Rel, wranglerRel, command, env, configSource };
 }
 
 function freePort(): Promise<number> {
@@ -949,16 +1052,23 @@ function freePort(): Promise<number> {
   });
 }
 
-async function waitForRunnerHealth(port: number, session: ProjectSession, timeoutMs = 9000): Promise<boolean> {
+async function waitForRunnerHealth(
+  port: number,
+  session: ProjectSession,
+  timeoutMs = 9000,
+  mode: RunTargets['mode'] = 'node',
+): Promise<boolean> {
   const started = Date.now();
+  const url =
+    mode === 'node' ? `http://127.0.0.1:${port}/__tessera/health` : `http://127.0.0.1:${port}/`;
   while (Date.now() - started < timeoutMs) {
     if (!session.runner?.child) return false;
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 800);
-      const response = await fetch(`http://127.0.0.1:${port}/__tessera/health`, { signal: controller.signal });
+      const response = await fetch(url, { signal: controller.signal, redirect: 'manual' });
       clearTimeout(timer);
-      if (response.ok) return true;
+      if (response.status > 0 && response.status < 500) return true;
     } catch {
       // not up yet
     }
@@ -1008,6 +1118,34 @@ async function stopRunner(session: ProjectSession): Promise<RunnerState> {
   return runnerStateOf(session);
 }
 
+function wranglerBin(appDir: string): string | null {
+  const explicit = process.env.TESSERA_WRANGLER_BIN;
+  if (explicit) {
+    try {
+      const probe = spawnSync(explicit, ['--version'], { encoding: 'utf8', timeout: 5000 });
+      if (probe.status === 0) return explicit;
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+  const candidates = [
+    join(appDir, 'node_modules', '.bin', 'wrangler'),
+    join(REPO_ROOT, 'node_modules', '.bin', 'wrangler'),
+    join(REPO_ROOT, 'orchestrator', 'node_modules', '.bin', 'wrangler'),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) return candidate;
+  }
+  try {
+    const probe = spawnSync('wrangler', ['--version'], { encoding: 'utf8', timeout: 4000 });
+    if (probe.status === 0) return 'wrangler';
+  } catch {
+    // not installed
+  }
+  return null;
+}
+
 async function startRunner(session: ProjectSession): Promise<RunnerState> {
   const runtime = runnerRuntime(session);
   if (runtime.child && runtime.state.status === 'running') return runnerStateOf(session);
@@ -1037,23 +1175,61 @@ async function startRunner(session: ProjectSession): Promise<RunnerState> {
     '--env-keys',
     envKeys.join(','),
   ];
+  const baseEnv = {
+    ...process.env,
+    WORKER_ENV: 'local',
+    PUBLIC_API_URL: '',
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    ...targets.env,
+  };
   runtime.state = {
     status: 'starting',
     port,
-    mode: 'node',
-    worker: targets.workerRel,
+    mode: targets.mode,
+    configSource: targets.configSource,
+    worker: targets.workerRel || undefined,
     frontend: targets.frontendRel,
     logs: [],
   };
   runtime.stopping = false;
-  appendRunnerLog(session, 'system', `Starting generated app on http://127.0.0.1:${port} …`);
+  appendRunnerLog(
+    session,
+    'system',
+    `Starting generated app (${targets.mode}${targets.configSource === 'run.json' ? ' · run.json' : ''}) on http://127.0.0.1:${port} …`,
+  );
   let child: ReturnType<typeof spawn>;
   try {
-    child = spawn(process.execPath, args, {
-      cwd: targets.appDir,
-      env: { ...process.env, WORKER_ENV: 'local', PUBLIC_API_URL: '' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    if (targets.mode === 'command') {
+      appendRunnerLog(session, 'system', `Command: ${targets.command}`);
+      child = spawn('sh', ['-c', targets.command], {
+        cwd: targets.appDir,
+        env: baseEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } else if (targets.mode === 'wrangler') {
+      const bin = wranglerBin(targets.appDir);
+      if (!bin) {
+        runtime.state = {
+          ...runtime.state,
+          status: 'error',
+          error: 'Wrangler is not installed. Install it with `npm i -g wrangler` (and sign in) or switch app/run.json to "mode": "node".',
+        };
+        return runnerStateOf(session);
+      }
+      appendRunnerLog(session, 'system', `Wrangler dev: ${targets.wranglerRel}`);
+      child = spawn(
+        bin,
+        ['dev', '--port', String(port), '--ip', '127.0.0.1', ...(targets.wranglerRel ? ['--config', targets.wranglerRel] : [])],
+        { cwd: targets.appDir, env: baseEnv, stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+    } else {
+      child = spawn(process.execPath, args, {
+        cwd: targets.appDir,
+        env: baseEnv,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    }
   } catch (error) {
     runtime.state = {
       ...runtime.state,
@@ -1090,7 +1266,7 @@ async function startRunner(session: ProjectSession): Promise<RunnerState> {
       };
     }
   });
-  const healthy = await waitForRunnerHealth(port, session);
+  const healthy = await waitForRunnerHealth(port, session, 9000, targets.mode);
   if (healthy) {
     runtime.state = {
       ...runtime.state,
@@ -1270,6 +1446,281 @@ async function runAppTests(session: ProjectSession): Promise<AppTestRun> {
   };
   writeAppTestRun(session, run);
   return run;
+}
+
+/* --------------------------------------------------------------------------
+   App health strip (aligned / boot / schema / tests / orphans / git)
+   -------------------------------------------------------------------------- */
+
+async function probeRunning(url: string, timeoutMs = 700): Promise<boolean> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const response = await fetch(url, { signal: controller.signal, redirect: 'manual' });
+    clearTimeout(timer);
+    return response.status > 0;
+  } catch {
+    return false;
+  }
+}
+
+async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
+  const checkedAt = Date.now();
+  const contract = readContract(session) as any;
+  const manifest = readCodeManifest(session);
+  let aligned: AppHealth['aligned'] = 'none';
+  if (manifest.status === 'generating') aligned = 'generating';
+  else if (manifest.status === 'error') aligned = 'error';
+  else if (manifest.status === 'ready') {
+    aligned =
+      contract && manifest.contractHash && manifest.contractHash === contractFingerprint(contract) ? 'aligned' : 'stale';
+  }
+
+  const runner = session.runner?.state;
+  let boot: AppHealth['boot'] = runner?.status ?? 'stopped';
+  if (boot === 'running' && runner?.port) {
+    const probeUrl = runner.mode === 'node' ? `http://127.0.0.1:${runner.port}/__tessera/health` : `http://127.0.0.1:${runner.port}/`;
+    if (!(await probeRunning(probeUrl))) boot = 'error';
+  }
+
+  const appDir = codeDirPath(session);
+  const files = listAppFiles(appDir).map((file) => file.path);
+  const targets = files.length ? findRunnerTargets(session) : null;
+  const schemaRel = targets && !('error' in targets) ? targets.schemaRel : null;
+  const customBlocks: any[] = Array.isArray(contract?.blocks?.custom) ? contract.blocks.custom : [];
+  const modelEntities = Array.isArray(contract?.blocks?.model?.entities) ? contract.blocks.model.entities.length : 0;
+  const needsSchema =
+    modelEntities > 0 ||
+    customBlocks.some((block) => block && (block.kind === 'store' || /database|store|sqlite|postgres/i.test(String(block.id ?? '')))) ||
+    (Array.isArray(contract?.blocks?.removed) ? false : false);
+  let schema: AppHealth['schema'] = 'not-required';
+  if (schemaRel && files.includes(schemaRel)) schema = 'ready';
+  else if (needsSchema) schema = files.length ? 'missing' : 'not-required';
+
+  const testRun = readAppTestRun(session);
+  const tests: AppHealth['tests'] = testRun
+    ? {
+        status: testRun.failed > 0 || testRun.error ? 'fail' : testRun.passed > 0 ? 'pass' : 'none',
+        passed: testRun.passed,
+        failed: testRun.failed,
+        ranAt: testRun.ranAt,
+      }
+    : { status: 'none', passed: 0, failed: 0 };
+
+  const blockMap = readBlockMap(session);
+  const orphanFiles = manifest.orphanFiles ?? (files.length ? computeOrphanFiles(listAppFiles(appDir), blockMap) : []);
+
+  let git: AppHealth['git'] = { state: 'no-repo' };
+  if (existsSync(join(session.workspaceDir, '.git'))) {
+    const status = runGit(session.workspaceDir, ['status', '--porcelain']);
+    const head = runGit(session.workspaceDir, ['rev-parse', '--short', 'HEAD']);
+    const last = runGit(session.workspaceDir, ['log', '-1', '--format=%s']);
+    if (status && status.status === 0) {
+      const dirty = Boolean(status.stdout.trim());
+      git = {
+        state: dirty ? 'dirty' : 'clean',
+        ...(head && head.status === 0 ? { lastCommit: head.stdout.trim() } : {}),
+        ...(last && last.status === 0 ? { message: last.stdout.trim() } : {}),
+      };
+    }
+  }
+
+  return {
+    aligned,
+    boot,
+    schema,
+    tests,
+    orphans: { count: orphanFiles.length, files: orphanFiles.slice(0, 12) },
+    git,
+    checkedAt,
+  };
+}
+
+/* --------------------------------------------------------------------------
+   Deploy / share (Cloudflare Workers via wrangler)
+   -------------------------------------------------------------------------- */
+
+function deployStatePath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.tessera', 'deploy.json');
+}
+
+function readDeployState(session: ProjectSession): DeployState {
+  if (session.deploy) return session.deploy;
+  try {
+    const path = deployStatePath(session);
+    if (existsSync(path)) {
+      const parsed = JSON.parse(readFileSync(path, 'utf8')) as DeployState;
+      if (parsed && typeof parsed === 'object' && parsed.status) {
+        session.deploy = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore corrupt deploy state
+  }
+  return { status: 'none' };
+}
+
+function writeDeployState(session: ProjectSession, state: DeployState) {
+  session.deploy = state;
+  try {
+    mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+    writeFileSync(deployStatePath(session), `${JSON.stringify(state, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
+}
+
+function workerNameFor(session: ProjectSession): string {
+  const contract = readContract(session) as any;
+  const title = String(contract?.app?.title ?? session.projectId);
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 24) || 'app';
+  const suffix =
+    safeProjectId(session.projectId)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+      .slice(-4) || 'app';
+  return `tessera-${slug}-${suffix}`;
+}
+
+function ensureDeployWranglerConfig(session: ProjectSession, targets: RunTargets, workerName: string): string {
+  if (targets.wranglerRel) return join(targets.appDir, targets.wranglerRel);
+  const path = join(session.workspaceDir, '.tessera', 'deploy-wrangler.jsonc');
+  const config = {
+    name: workerName,
+    main: join(targets.appDir, targets.workerRel),
+    compatibility_date: '2025-01-01',
+    ...(targets.frontendRel
+      ? { assets: { directory: targets.frontendRel === '.' ? targets.appDir : join(targets.appDir, targets.frontendRel) } }
+      : {}),
+  };
+  mkdirSync(join(session.workspaceDir, '.tessera'), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
+  return path;
+}
+
+async function runDeploy(session: ProjectSession): Promise<DeployState> {
+  if (session.busy) {
+    return { status: 'error', error: 'Project is busy — wait for the running agent to finish before deploying.' };
+  }
+  const contract = readContract(session) as any;
+  const manifest = readCodeManifest(session);
+  if (manifest.status !== 'ready' || !manifest.contractHash) {
+    return { status: 'error', error: 'No generated app yet — run /code in AI Co-op (or `tessera code`) first.' };
+  }
+  if (contract && manifest.contractHash !== contractFingerprint(contract)) {
+    return { status: 'error', error: 'Code not aligned — run /code to align the app before sharing it.' };
+  }
+  const targets = findRunnerTargets(session);
+  if ('error' in targets) return { status: 'error', error: targets.error };
+  if (!targets.workerRel && !targets.wranglerRel) {
+    return { status: 'error', error: 'This app has no Worker entry to deploy (expected wrangler.jsonc or worker.js in app/).' };
+  }
+  const bin = wranglerBin(targets.appDir);
+  if (!bin) {
+    return {
+      status: 'error',
+      error: 'Wrangler is not installed. Install it (`npm i -g wrangler`), sign in (`wrangler login`) or set CLOUDFLARE_API_TOKEN, then try Share again.',
+    };
+  }
+  const whoami = spawnSync(bin, ['whoami'], { cwd: targets.appDir, encoding: 'utf8', timeout: 20000 });
+  if (!whoami || whoami.status !== 0) {
+    const detail = `${whoami?.stderr ?? ''} ${whoami?.stdout ?? ''}`.trim().split('\n').slice(-3).join(' ');
+    return {
+      status: 'error',
+      error: `Wrangler is not signed in — run \`wrangler login\` or set CLOUDFLARE_API_TOKEN.${detail ? ` (${detail.slice(0, 240)})` : ''}`,
+    };
+  }
+  const workerName = workerNameFor(session);
+  const configPath = ensureDeployWranglerConfig(session, targets, workerName);
+  writeDeployState(session, { status: 'deploying', workerName });
+  const result = await new Promise<{ code: number | null; output: string; timedOut: boolean }>((resolvePromise) => {
+    const child = spawn(bin, ['deploy', '--name', workerName, '--config', configPath], {
+      cwd: targets.appDir,
+      env: { ...process.env, ...targets.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // ignore
+      }
+    }, 180000);
+    child.stdout?.on('data', (chunk) => {
+      output += chunk.toString();
+      if (output.length > 200000) output = output.slice(-200000);
+    });
+    child.stderr?.on('data', (chunk) => {
+      output += chunk.toString();
+      if (output.length > 200000) output = output.slice(-200000);
+    });
+    child.on('error', (error) => {
+      output += `${error.message}\n`;
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolvePromise({ code, output, timedOut });
+    });
+  });
+  const logs = result.output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(-40);
+  const urlMatch = result.output.match(/https:\/\/[a-zA-Z0-9.-]+\.workers\.dev[^\s)"']*/);
+  if (result.timedOut || result.code !== 0 || !urlMatch) {
+    const error = result.timedOut
+      ? 'Deploy timed out after 180s.'
+      : `Deploy failed${result.code !== null ? ` (exit ${result.code})` : ''}: ${logs.slice(-3).join(' ') || 'unknown error'}`;
+    const state: DeployState = { status: 'error', workerName, error, logs };
+    writeDeployState(session, state);
+    return state;
+  }
+  const state: DeployState = {
+    status: 'ready',
+    url: urlMatch[0],
+    workerName,
+    deployedAt: Date.now(),
+    logs,
+  };
+  writeDeployState(session, state);
+  gitCommitWorkspace(session, `deploy: ${workerName}`);
+  return state;
+}
+
+async function removeDeployment(session: ProjectSession): Promise<DeployState> {
+  const current = readDeployState(session);
+  if (!current.workerName) {
+    writeDeployState(session, { status: 'none' });
+    return { status: 'none' };
+  }
+  const targets = findRunnerTargets(session);
+  const appDir = 'error' in targets ? codeDirPath(session) : targets.appDir;
+  const bin = wranglerBin(appDir);
+  if (!bin) {
+    return { status: 'error', error: 'Wrangler is not installed — cannot remove the deployment.' };
+  }
+  const result = spawnSync(bin, ['delete', '--name', current.workerName, '--force'], {
+    cwd: appDir,
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  if (!result || result.status !== 0) {
+    const detail = `${result?.stderr ?? ''} ${result?.stdout ?? ''}`.trim().split('\n').slice(-2).join(' ');
+    return { status: 'error', workerName: current.workerName, error: `Could not remove ${current.workerName}: ${detail || 'unknown error'}` };
+  }
+  const state: DeployState = { status: 'none' };
+  writeDeployState(session, state);
+  return state;
 }
 
 /* --------------------------------------------------------------------------
@@ -1492,7 +1943,7 @@ function buildBuilderPrompt(
     '',
     selectedBlock,
     '',
-    'Work fast and keep it dependency-free: no websearch, no external CDN, no database/client libraries beyond the target bindings. Simple form apps keep static/local mode (in-memory/localStorage). Complex projects (system blocks or a rich App Model) target Cloudflare Workers + D1 (SQLite) + KV + R2 + Queues with a local dev adapter — replace simulated storage with real D1 access.',
+    'Prefer zero-dependency generated code; if the app genuinely needs an npm package, declare it (pinned) in app/package.json and keep imports standard — no websearch, no inline secrets, no external CDN scripts. Simple form apps keep static/local mode (in-memory/localStorage). Complex projects (system blocks or a rich App Model) target Cloudflare Workers + D1 (SQLite) + KV + R2 + Queues with a local dev adapter — replace simulated storage with real D1 access. Optional app/run.json can override how the local runner boots the app: {"mode":"node|command|wrangler","worker":"backend/worker.js","frontend":"frontend","schema":"database/schema.sql","localD1":"backend/local-d1.js","command":"npm run dev","env":{}} — without it the runner auto-detects Worker + frontend + schema, or uses package.json start/dev scripts.',
     'Files:',
     '- For simple projects: app/index.html, app/styles.css, app/app.js, app/worker.js, app/README.md as one coherent app (update them in place when they exist).',
     '- When system blocks exist: mirror them as folders inside app/ (e.g. app/frontend/, app/backend/, app/shared/ for dependencies) respecting each block runtime/hosting/owns/rules and every connection protocol. Keep child blocks (parent) as modules inside their parent folder.',
@@ -1503,7 +1954,7 @@ function buildBuilderPrompt(
     '- App Model implementation: entities → tables + db helpers; flows → handlers (e.g. POST /api/flows/<id>) executing every step in order with `when` conditions and input validation; roles → request role resolution + gates on views and flow actions (403 when denied); views → frontend pages/tabs filtered by role; jobs → Worker `scheduled`/`queue` handlers plus wrangler triggers; integrations → envKey config, never inline secrets; tenantScoped entities → every query filtered by tenant_id.',
     '- app/code-map.json — metadata mapping each block id (including child blocks) to where it lives across the files, e.g. {"blocks":{"ui":[{"file":"index.html","start":12,"end":48,"symbol":"hero + catalogue"}],"backend":[{"file":"backend/worker.js","start":1,"end":80,"symbol":"tenant-scoped routes"}]}}. Use paths relative to app/ and 1-based line ranges; include every compiled block id.',
     '- app/tests/*.test.mjs — generated tests using `node:test` + `node:assert/strict` that run with `node --test`: contract invariants; for complex projects import the Worker + local D1 adapter and test health, entity CRUD (including tenant isolation), every flow, role gates (allowed and denied) and job triggers; plus one test per App Model entity/flow/role/job. `tests.cases` is the project’s test intent — cover every enabled test case with a real assertion (named clearly from the case label) and never add generic boilerplate unrelated to this brief. Map each test block\'s line range to its target block id in app/code-map.json (entity test → store block, flow test → backend/processing block, role test → auth block, job test → queue block, worker smoke → backend block).',
-    '- app/README.md — one short file (run locally + deploy).',
+    '- app/README.md — one short file (run locally + deploy). Deploy/share uses wrangler (`wrangler deploy --name tessera-<slug>-<id>`); keep wrangler.jsonc accurate (main, assets, bindings, vars) so the generated app can be shared to *.workers.dev.',
     '',
     'Work in stages within this single run: (1) schema + wrangler config + shared package, (2) backend db/flows/worker, (3) frontend views, (4) tests + code-map + README. Write complete files as you go so partial progress is preserved if the time limit is reached; never leave placeholder TODOs.',
     'Rules: only create or edit files inside app/; never delete app/ or existing files you did not replace; do not edit .tessera/project.json; obey every constraint in blocks.constraints; never add routes, fields or blocks the contract does not contain; every code file must be owned by a block in app/code-map.json (cross-cutting modifiers such as telemetry/ratelimit/queue/auth live inside the deployable folder where they run, e.g. backend/telemetry.js, but must be mapped to the modifier block id — not to backend; only README and deploy config are project-level); use the exact selected design direction above for every visual choice; write complete files directly without long self-review. Report the files you created, changed or left untouched.',
@@ -4250,7 +4701,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|run(?:\/tests)?))?$/);
+    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|health|deploy|run(?:\/tests)?))?$/);
     if (!match) {
       sendJson(res, 404, { error: 'not found' });
       return;
@@ -4361,6 +4812,28 @@ const server = createServer(async (req, res) => {
     if (action === 'run/tests' && req.method === 'POST') {
       const run = await runAppTests(session);
       sendJson(res, 200, { ok: true, run });
+      return;
+    }
+
+    if (action === 'health' && req.method === 'GET') {
+      sendJson(res, 200, { ok: true, health: await computeAppHealth(session) });
+      return;
+    }
+
+    if (action === 'deploy' && req.method === 'GET') {
+      sendJson(res, 200, { deploy: readDeployState(session) });
+      return;
+    }
+
+    if (action === 'deploy' && req.method === 'POST') {
+      const deploy = await runDeploy(session);
+      sendJson(res, 200, { ok: deploy.status !== 'error', deploy });
+      return;
+    }
+
+    if (action === 'deploy' && req.method === 'DELETE') {
+      const deploy = await removeDeployment(session);
+      sendJson(res, 200, { ok: deploy.status !== 'error', deploy });
       return;
     }
 

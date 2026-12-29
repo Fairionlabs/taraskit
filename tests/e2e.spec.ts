@@ -809,6 +809,22 @@ test('live app preview runs the generated app and app tests are visible', async 
     if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
     if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: runner } });
     if (url.pathname.endsWith('/run') && method === 'POST') return route.fulfill({ json: { ok: true, run: runner } });
+    if (url.pathname.endsWith('/health') && url.pathname !== '/health') {
+      return route.fulfill({
+        json: {
+          health: {
+            aligned: 'aligned',
+            boot: 'running',
+            schema: 'ready',
+            tests: { status: 'pass', passed: 2, failed: 0, ranAt: Date.now() },
+            orphans: { count: 0, files: [] },
+            git: { state: 'clean', lastCommit: 'abc1234', message: 'code: align app' },
+            checkedAt: Date.now(),
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/deploy') && method === 'GET') return route.fulfill({ json: { deploy: { status: 'none' } } });
     if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
     if (url.pathname.endsWith('/run/tests') && method === 'POST') {
       return route.fulfill({
@@ -860,6 +876,12 @@ test('live app preview runs the generated app and app tests are visible', async 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
 
+  await expect(page.locator('[data-testid="app-health"]')).toContainText('Aligned: aligned');
+  await expect(page.locator('[data-testid="app-health"] [data-health="boot"]')).toContainText('Boot: running');
+  await expect(page.locator('[data-testid="app-health"] [data-health="schema"]')).toContainText('Schema: ready');
+  await expect(page.locator('[data-testid="app-health"] [data-health="tests"]')).toContainText('Tests: pass 2/2');
+  await expect(page.locator('[data-testid="app-health"] [data-health="orphans"]')).toContainText('Orphans: 0');
+  await expect(page.locator('[data-testid="app-health"] [data-health="git"]')).toContainText('Git: clean');
   await page.locator('[data-testid="preview-mode-live"]').click();
   await expect(page.locator('[data-testid="live-app-frame"]')).toBeVisible({ timeout: 10_000 });
   const frame = page.frameLocator('[data-testid="live-app-frame"]');
@@ -871,6 +893,81 @@ test('live app preview runs the generated app and app tests are visible', async 
   await page.locator('[data-testid="run-app-tests"]').click();
   await expect(page.locator('[data-testid="app-tests"]')).toContainText('2/2 passed', { timeout: 10_000 });
   await expect(page.locator('[data-testid="app-tests"]')).toContainText('Flow create_task works');
+});
+
+test('preview can share the generated app to Workers and shows the public link', async ({ page }) => {
+  const projectId = 'proj-deploy-test';
+  let deployState: any = { status: 'none' };
+  await page.route('http://127.0.0.1:4317/**', async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'tessera-coop' } });
+    if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
+    if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: { status: 'stopped', logs: [] } } });
+    if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
+    if (url.pathname.endsWith('/deploy') && method === 'GET') return route.fulfill({ json: { deploy: deployState } });
+    if (url.pathname.endsWith('/deploy') && method === 'POST') {
+      deployState = {
+        status: 'ready',
+        url: 'https://tessera-tool-library-ab12.rasha.workers.dev',
+        workerName: 'tessera-tool-library-ab12',
+        deployedAt: Date.now(),
+        logs: ['Uploaded tessera-tool-library-ab12', 'Deployed to https://tessera-tool-library-ab12.rasha.workers.dev'],
+      };
+      return route.fulfill({ json: { ok: true, deploy: deployState } });
+    }
+    if (url.pathname.endsWith('/deploy') && method === 'DELETE') {
+      deployState = { status: 'none' };
+      return route.fulfill({ json: { ok: true, deploy: deployState } });
+    }
+    if (url.pathname.endsWith('/health') && url.pathname !== '/health') {
+      return route.fulfill({
+        json: {
+          health: {
+            aligned: 'aligned',
+            boot: 'stopped',
+            schema: 'not-required',
+            tests: { status: 'none', passed: 0, failed: 0 },
+            orphans: { count: 0, files: [] },
+            git: { state: 'clean' },
+            checkedAt: Date.now(),
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/code') && method === 'GET') {
+      return route.fulfill({
+        json: {
+          manifest: { status: 'ready', files: [{ path: 'worker.js', size: 80 }], agent: 'scripted' },
+          contractHash: null,
+          files: [],
+        },
+      });
+    }
+    if (url.pathname.endsWith('/tests') && method === 'GET') return route.fulfill({ json: { tests: null } });
+    if (url.pathname.endsWith('/history') && method === 'GET') return route.fulfill({ json: { entries: [] } });
+    if (url.pathname.endsWith('/session') && method === 'GET') {
+      return route.fulfill({ json: { projectId, busy: false, events: [], metrics: null } });
+    }
+    if (url.pathname.endsWith('/contract') && method === 'GET') return route.fulfill({ status: 404, json: { error: 'no contract' } });
+    return route.fulfill({ status: 200, json: { ok: true } });
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+
+  await page.locator('[data-testid="preview-mode-live"]').click();
+  await expect(page.locator('[data-testid="deploy-controls"]')).toBeVisible();
+  await page.locator('[data-testid="deploy-controls"] button', { hasText: 'Share' }).click();
+  await expect(page.locator('[data-testid="deploy-controls"] .deploy-link')).toHaveAttribute(
+    'href',
+    'https://tessera-tool-library-ab12.rasha.workers.dev',
+  );
+  await expect(page.locator('[data-testid="deploy-controls"] .deploy-link')).toContainText('Share link');
+  await page.locator('[data-testid="deploy-controls"] button', { hasText: 'Remove' }).click();
+  await expect(page.locator('[data-testid="deploy-controls"] button', { hasText: 'Share' })).toBeVisible();
 });
 
 test('system blocks are the single source of truth for target, strategy and config', async ({ page }) => {

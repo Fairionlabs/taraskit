@@ -35,6 +35,9 @@ Routing table: if a task mentions… → go to.
 | Studio 3001 shell layout (topbar chips, block rail + flyout, deck tool rail, command palette, shortcuts, tune pill) | `../src/App.tsx`, `../src/components/Header.tsx`, `../src/components/CommandPalette.tsx`, `../src/components/ShortcutSheet.tsx`, end of `../src/styles.css` |
 | Concurrent writer protection (workspace write lock, orphan OpenCode cleanup, watcher debounce) | `../orchestrator/src/index.ts` (`acquireWriteLock`, `killActiveAgent`, watcher) |
 | Live generated-app runner (start/stop/logs, local Worker + D1 + frontend, iframe preview) | `../orchestrator/runner.mjs`, `../orchestrator/src/index.ts` (`/run`), `../src/lib/runner.ts`, `../src/components/Stage.tsx` |
+| Flexible run config (`app/run.json` mode node/command/wrangler, package.json start/dev, env) | `../orchestrator/src/index.ts` (`findRunnerTargets`, `wranglerBin`) |
+| App health strip (aligned/boot/schema/tests/orphans/git) + Workers share/deploy | `../orchestrator/src/index.ts` (`computeAppHealth`, `runDeploy`, `/health`, `/deploy`), `../src/lib/runner.ts`, `../src/components/Stage.tsx` |
+| Optional app name on new projects (brief field, CLI `--name`, ID fallback) | `../src/components/ProjectBrief.tsx`, `../src/App.tsx`, `../scripts/tessera.mjs`, `../orchestrator/src/index.ts` |
 | Generated app tests execution (`node --test` + JUnit parsing, Test window App tests section) | `../orchestrator/src/index.ts` (`/run/tests`, `runAppTests`), `../src/components/TestDesigner.tsx` |
 | Preview runtime shared with tests | `../src/lib/runtime.ts` |
 | Test cases and pipeline (Project menu) | `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx` |
@@ -72,7 +75,7 @@ File map:
 | `src/lib/coop.ts` | AI Co-op command parser/validator | Current |
 | `src/lib/` | Research, compile, strategy, designs, runtime, tests, history, assistant | Current |
 | `orchestrator/` | Local orchestrator (port 4317): per-project sessions, SSE, OpenCode CLI mode | Current |
-| `tessera-mcp/` | MCP server exposing 13 contract tools to OpenCode agents (incl. `set_design_directions`) | Current |
+| `tessera-mcp/` | MCP server exposing contract tools to OpenCode agents (incl. `set_design_directions`, `set_model`, `set_tests`, `remove_connection`, `remove_constraint`) | Current |
 | `opencode.jsonc` | Registers `tessera-mcp` for OpenCode | Current |
 | `.opencode/` | Block Reference skill + Tessera OpenCode agents | Current |
 | `packages/tessera-schema/` | Phase 0 draft contract package (not imported by the app) | Draft |
