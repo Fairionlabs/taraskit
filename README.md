@@ -56,7 +56,21 @@ Open **http://localhost:5173**.
 
 ## 🤖 Real AI (optional)
 
-Studio stays on the offline scripted engine until the local orchestrator answers on `http://127.0.0.1:4317`.
+**Two modes — pick one:**
+
+| Mode | Needs OpenCode? | What you get |
+|---|---|---|
+| **Offline / scripted** (default) | ❌ No | Clone → `npm install && npm run dev` works fully. Deterministic engine: blueprint, preview, designs, scripted `/code`, tests. No keys, no network. |
+| **Real AI** | ✅ Yes — local `opencode` CLI on `PATH` | Orchestrator runs `opencode run --agent taraskit-coop --format json` in the workspace. OpenCode uses its own configured model/auth. |
+
+> TarasKit does **not** call a hosted OpenCode service — real AI uses your local `opencode` CLI.
+
+### Enable real AI
+
+**Prerequisites**
+1. Install the **OpenCode CLI** and make sure it’s on `PATH` (`opencode --version` works).
+2. Sign in / configure a model in OpenCode (`opencode auth login` or your provider env keys — OpenCode handles its own auth).
+3. Node 22+.
 
 ```bash
 # terminal 1 — build the MCP server once (or after changes)
@@ -70,9 +84,10 @@ npm run dev
 ```
 
 - `opencode` on `PATH` → orchestrator runs in **opencode** mode.
-- Force scripted mode: `TARASKIT_OPENCODE=off npm run dev` inside `orchestrator/`.
+- Force scripted mode even if OpenCode is installed: `TARASKIT_OPENCODE=off npm run dev` inside `orchestrator/`.
+- **No manual MCP config needed** — the orchestrator generates per-workspace `opencode.jsonc` + `.mcp.json`, symlinks `.opencode` (agents + Block Reference), and points OpenCode at `taraskit-mcp`.
 - Each workspace is a portable folder: `.taraskit/project.json` (blueprint), `app/` (generated app), `app/code-map.json`, MCP configs, agents link and `.git`.
-- Bring your own agent: **Project switch → Copy MCP snippet** gives the `taraskit` MCP server config.
+- **No OpenCode?** Use any MCP-capable agent (Claude Code, Cursor, Codex, …) via **Project switch → Copy MCP snippet**, or stay on the offline scripted engine.
 
 ---
 
