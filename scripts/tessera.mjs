@@ -17,7 +17,7 @@ const BASE = process.env.TESSERA_ORCHESTRATOR_URL ?? 'http://127.0.0.1:4317';
 function usage() {
   console.log(`Tessera CLI
 
-  tessera new "<name>" [--idea "..."] [--problem "..."] [--audience "..."]   create a workspace project
+  tessera new "<name>" [--idea "..."] [--problem "..."] [--audience "..."] [--brief path]   create a workspace project
   tessera list                                                              list workspace projects
   tessera code [projectId] [--no-wait]                                      scaffold the whole app (builder agent)
 
@@ -69,10 +69,21 @@ function argValue(args, flag) {
 
 async function cmdNew(args) {
   const positional = args.filter((arg, index) => !arg.startsWith('--') && !(index > 0 && args[index - 1]?.startsWith('--')));
-  const name = positional.join(' ').trim() || 'Untitled project';
-  const idea = argValue(args, '--idea');
-  const problem = argValue(args, '--problem');
-  const audience = argValue(args, '--audience');
+  const briefPath = argValue(args, '--brief');
+  let brief = {};
+  if (briefPath) {
+    const resolved = resolve(process.cwd(), briefPath);
+    try {
+      brief = JSON.parse(readFileSync(resolved, 'utf8'));
+    } catch (error) {
+      console.error(`Could not read brief file ${resolved}: ${error instanceof Error ? error.message : String(error)}`);
+      process.exit(1);
+    }
+  }
+  const name = positional.join(' ').trim() || String(brief.name ?? brief.title ?? '').trim() || 'Untitled project';
+  const idea = argValue(args, '--idea') ?? brief.idea;
+  const problem = argValue(args, '--problem') ?? brief.problem;
+  const audience = argValue(args, '--audience') ?? brief.audience;
   const result = await jsonFetch('/api/projects', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -83,8 +94,8 @@ async function cmdNew(args) {
   console.log('');
   console.log('Next:');
   console.log(`  cd ${result.workspaceDir}`);
-  console.log('  opencode          # or any MCP harness — .mcp.json + AGENTS.md are ready');
-  console.log(`  node /home/rasha/tessera/scripts/tessera.mjs code   # or ask your agent to scaffold the app`);
+  console.log('  opencode run --agent tessera-coop --auto "The brief is confirmed. Set up this project from scratch from the brief using the tessera MCP tools: replace the draft app, build blocks/model, design directions and project-specific tests, then validate + compile."');
+  console.log(`  node /home/rasha/tessera/scripts/tessera.mjs code   # scaffold the whole app from the blueprint`);
   console.log('');
   console.log('Open Tessera Studio to see the project — it appears in the Project menu automatically.');
 }

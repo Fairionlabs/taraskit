@@ -44,6 +44,21 @@ The studio stays on the offline scripted engine unless the local orchestrator an
 
 If the orchestrator is not running, the studio falls back to its scripted engine automatically; OpenCode-only slash commands show a hint.
 
+### Example project + command-line OpenCode
+
+Try the **Tool Library** example end to end without using Studio Co-Op: see
+[`examples/tool-library/README.md`](examples/tool-library/README.md) and
+[`examples/tool-library/brief.json`](examples/tool-library/brief.json).
+
+```bash
+cd /home/rasha/tessera
+npm run tessera -- new "Tool Library" --brief examples/tool-library/brief.json
+cd ~/.tessera/projects/<projectId>
+opencode run --agent tessera-coop --auto "$(cat /home/rasha/tessera/examples/tool-library/setup-prompt.md)"
+node /home/rasha/tessera/scripts/tessera.mjs code
+```
+
+
 ## What’s inside
 
 | Area | What it does |

@@ -5,6 +5,7 @@ Routing table: if a task mentions… → go to.
 | Task mentions… | Go to |
 |---|---|
 | How to run / build the prototype | `../README.md` |
+| Example project to try + command-line OpenCode build instructions | `../examples/tool-library/README.md` |
 | Agent conventions, architecture map | `../AGENTS.md` |
 | Current status, decisions, learnings | `docs/project-log.md` |
 | Block language: kinds, typed ports, interfaces/loop/modifiers | `../src/data/blocks.ts` |
