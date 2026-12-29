@@ -106,6 +106,35 @@ npm run taraskit -- code [projectId]
 
 ---
 
+## 🧲 Adopt an existing project
+
+Bring an existing repo into a workspace, see its code/blocks in Studio, and keep developing with `/code` in place — without touching the original repo or mixing git histories.
+
+```bash
+# 1. empty workspace
+npm run taraskit -- new "My Existing App" --dir ~/taraskit-workspaces/my-app
+cd ~/taraskit-workspaces/my-app
+
+# 2. snapshot copy of your tracked files — no .git inside app/
+git -C /path/to/existing/repo archive HEAD | tar -x -C app/
+find app -name .git          # must be empty
+git add app && git commit -m "import existing project into app/"
+
+# 3. reverse-engineer blueprint + code map (does NOT edit app/)
+opencode run --agent taraskit-coop --auto "$(cat /path/to/taraskit/examples/adopt-existing/prompt.md)"
+
+# 4. review blueprint in Studio, then align manifest (no code changes)
+cd /path/to/taraskit
+npm run align -- ~/taraskit-workspaces/my-app
+```
+
+- Keep `.git` only at the workspace root; never copy `.git` into `app/`.
+- Don’t run `/code` until you review the blueprint — it updates `app/` in place.
+- Add `app/run.json` (`mode: "command"`) to run the existing stack in **Live app**.
+- Full guide: **[docs/adopt-existing.md](docs/adopt-existing.md)** · prompt: **[examples/adopt-existing/prompt.md](examples/adopt-existing/prompt.md)**.
+
+---
+
 ## 🧩 What's inside Studio
 
 | Area | One-liner |
@@ -155,6 +184,7 @@ npm run test:e2e   # Playwright (reuses dev server :5173, system Chrome, blocks 
 
 - **[Studio guide](docs/studio-guide.md)** — quick start, components, background flows, reference
 - **[Open format spec](spec/README.md)** — workspace layout + contract format
+- **[Adopt an existing project](docs/adopt-existing.md)** — wrap an existing repo, reverse-engineer its blueprint, align without rewriting code
 - **[Orchestrator API](orchestrator/README.md)** — endpoints, modes, env vars
 - **[Examples](examples/README.md)** — 5 projects from simple to complex, with demo scripts + control checkpoints
 - **[Tool Library example](examples/tool-library/README.md)** — command-line OpenCode flow

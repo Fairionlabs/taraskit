@@ -8,6 +8,7 @@ Routing table: if a task mentions… → go to.
 | How to run / build the prototype | `../README.md` |
 | **Studio guide — quick start, components, background flows, reference** | `docs/studio-guide.md` |
 | Open format — workspace layout + contract spec | `spec/README.md` |
+| Adopt an existing project (workspace wrapper, git-safe copy, blueprint prompt, code map, align) | `docs/adopt-existing.md`, `examples/adopt-existing/prompt.md` |
 | Examples to demo (simple → complex, Studio + CLI, control checkpoints) | `../examples/README.md` |
 | Example project to try + command-line OpenCode build instructions | `../examples/tool-library/README.md` |
 | Agent conventions, architecture map | `../AGENTS.md` |
@@ -68,6 +69,7 @@ File map:
 | `docs/index.md` | This routing table | Current |
 | `docs/project-log.md` | Status board + decisions | Current |
 | `docs/studio-guide.md` | Comprehensive Studio guide: quick start, components, background lifecycle, reference | Current |
+| `docs/adopt-existing.md` | Guide: adopt an existing codebase into a TarasKit workspace | Current |
 | `spec/README.md` | Open format spec: workspace layout, contract format, compatibility rules | Current |
 | `docs/opencode-integration-plan.md` | Plan: OpenCode backbone, block-aware MCP, sandboxed runs | Draft (Phase 1 implemented) |
 | `index.html` | Vite entry (redirects to `dist/index.html` on `file://`) | Current |

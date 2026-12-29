@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build && node scripts/inline-build.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test:e2e": "playwright test",
-    "taraskit": "node scripts/taraskit.mjs"
+    "taraskit": "node scripts/taraskit.mjs",
+    "align": "node --experimental-strip-types scripts/align-manifest.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
