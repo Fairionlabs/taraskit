@@ -3208,6 +3208,7 @@ export default function App() {
   const openTool = useCallback(
     (toolId: string) => {
       setDeckCollapsed(false);
+      setLayout((previous) => (previous.stageCollapsed ? { ...previous, stageCollapsed: false } : previous));
       if (toolId === 'preview' || toolId === 'designs') {
         setProjectModal(null);
         setTab(toolId);
@@ -3226,6 +3227,12 @@ export default function App() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (!projectModal) return;
+    setDeckCollapsed(false);
+    setLayout((previous) => (previous.stageCollapsed ? { ...previous, stageCollapsed: false } : previous));
+  }, [projectModal]);
 
   const activeDeckTool =
     projectModal === 'editor'
