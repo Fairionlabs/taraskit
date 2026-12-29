@@ -35,6 +35,7 @@ Routing table: if a task mentions… → go to.
 | Project-specific AI tests (`set_tests`), empty tests for new projects, test → code alignment | `../tessera-mcp/src/server.ts` (`set_tests`), `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx`, `../orchestrator/src/index.ts` |
 | Per-project workspace git repo + auto-commits | `../orchestrator/src/index.ts` (`ensureGitWorkspace`, `gitCommitWorkspace`) |
 | Studio 3001 shell layout (topbar chips, block rail + flyout, deck tool rail, command palette, shortcuts, tune pill) | `../src/App.tsx`, `../src/components/Header.tsx`, `../src/components/CommandPalette.tsx`, `../src/components/ShortcutSheet.tsx`, end of `../src/styles.css` |
+| In-app Studio guide (ADHD-friendly docs overlay: book icon / G) | `../src/components/StudioGuide.tsx`, end of `../src/styles.css` |
 | Concurrent writer protection (workspace write lock, orphan OpenCode cleanup, watcher debounce) | `../orchestrator/src/index.ts` (`acquireWriteLock`, `killActiveAgent`, watcher) |
 | Live generated-app runner (start/stop/logs, local Worker + D1 + frontend, iframe preview) | `../orchestrator/runner.mjs`, `../orchestrator/src/index.ts` (`/run`), `../src/lib/runner.ts`, `../src/components/Stage.tsx` |
 | Flexible run config (`app/run.json` mode node/command/wrangler, package.json start/dev, env) | `../orchestrator/src/index.ts` (`findRunnerTargets`, `wranglerBin`) |

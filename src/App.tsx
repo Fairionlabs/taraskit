@@ -16,6 +16,7 @@ import { Palette } from './components/Palette';
 import { ProgramCanvas } from './components/ProgramCanvas';
 import { ResizeHandle } from './components/ResizeHandle';
 import { ShortcutSheet } from './components/ShortcutSheet';
+import { StudioGuide } from './components/StudioGuide';
 import { Stage } from './components/Stage';
 import { TuningBench } from './components/TuningBench';
 import {
@@ -580,6 +581,7 @@ export default function App() {
   const [tuningOpen, setTuningOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [deckCollapsed, setDeckCollapsed] = useState(false);
   const [workspaceSynced, setWorkspaceSynced] = useState(false);
   const applyContractRef = useRef<(raw: unknown, command: string) => void>(() => undefined);
@@ -3406,6 +3408,10 @@ export default function App() {
           setCommandOpen(false);
           return;
         }
+        if (guideOpen) {
+          setGuideOpen(false);
+          return;
+        }
         if (shortcutsOpen) {
           setShortcutsOpen(false);
           return;
@@ -3429,7 +3435,7 @@ export default function App() {
         }
         return;
       }
-      if (typing || commandOpen || shortcutsOpen) return;
+      if (typing || commandOpen || shortcutsOpen || guideOpen) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key === '?') {
         event.preventDefault();
@@ -3440,6 +3446,11 @@ export default function App() {
       if (key === 'a') {
         event.preventDefault();
         setPaletteOpen((open) => !open);
+        return;
+      }
+      if (key === 'g') {
+        event.preventDefault();
+        setGuideOpen(true);
         return;
       }
       const map: Record<string, string> = {
@@ -3457,7 +3468,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [commandOpen, shortcutsOpen, projectModal, tuningOpen, paletteOpen, selectedBlock, openTool]);
+  }, [commandOpen, shortcutsOpen, guideOpen, projectModal, tuningOpen, paletteOpen, selectedBlock, openTool]);
 
   const palettePinnedOpen = paletteOpen && layout.palettePinned;
   const splitBase = layout.split ?? 55;
@@ -3512,6 +3523,15 @@ export default function App() {
             <Icon name="grid" size={16} />
           </button>
           <div className="rail-spacer" />
+          <button
+            type="button"
+            className="rail-btn"
+            onClick={() => setGuideOpen(true)}
+            title="Studio guide (G)"
+            aria-label="Open Studio guide"
+          >
+            <Icon name="book" size={16} />
+          </button>
           <button
             type="button"
             className="rail-btn"
@@ -3911,6 +3931,7 @@ export default function App() {
           { label: 'Open Project Brief', icon: 'compass', run: () => openTool('brief') },
           { label: 'New project', icon: 'plus', run: newProject },
           { label: 'Toggle AI Co-op', icon: 'terminal', hint: '/', run: () => setCoopOpen((open) => !open) },
+          { label: 'Studio guide', icon: 'book', hint: 'G', run: () => setGuideOpen(true) },
           { label: 'Keyboard shortcuts', icon: 'keyboard', hint: '?', run: () => setShortcutsOpen(true) },
           { label: 'Open project…', icon: 'search', run: () => openTool('projects') },
           ...(handleCopyMcpConfig ? [{ label: 'Copy MCP snippet', icon: 'link' as const, run: handleCopyMcpConfig }] : []),
@@ -3930,6 +3951,7 @@ export default function App() {
       />
 
       <ShortcutSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <StudioGuide open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">

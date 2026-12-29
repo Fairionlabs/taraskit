@@ -1113,6 +1113,32 @@ test('system blocks are the single source of truth for target, strategy and conf
   await closeProject(page);
 });
 
+test('Studio guide icon opens ADHD-friendly docs and closes with Esc', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('[aria-label="Open Studio guide"]').click();
+  await expect(page.locator('[data-testid="studio-guide"]')).toBeVisible();
+  await expect(page.locator('.guide-main-head h3')).toHaveText('Start here');
+  await expect(page.locator('.guide-progress')).toHaveText('1 / 8');
+  await expect(page.locator('.guide-steps li').first()).toContainText('New project');
+
+  await page.locator('.guide-nav-btn', { hasText: 'Behind the scenes' }).click();
+  await expect(page.locator('.guide-main-head h3')).toHaveText('Behind the scenes');
+  await expect(page.locator('.guide-cards')).toContainText('Commit brief');
+
+  await page.locator('.guide-next').click();
+  await expect(page.locator('.guide-main-head h3')).toHaveText('Live app & tests');
+  await expect(page.locator('.guide-code')).toContainText('wrangler');
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-testid="studio-guide"]')).toHaveCount(0);
+
+  // G shortcut reopens the guide.
+  await page.keyboard.press('g');
+  await expect(page.locator('[data-testid="studio-guide"]')).toBeVisible();
+  await page.locator('.guide-close').click();
+  await expect(page.locator('[data-testid="studio-guide"]')).toHaveCount(0);
+});
+
 test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async ({ page }) => {
   await resetStudio(page);
 

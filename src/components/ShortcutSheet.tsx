@@ -8,6 +8,7 @@ interface ShortcutSheetProps {
 const ROWS: [string, string][] = [
   ['⌘K / Ctrl K', 'Command palette'],
   ['?', 'Keyboard shortcuts'],
+  ['G', 'Studio guide'],
   ['P', 'Preview'],
   ['D', 'Designs'],
   ['T', 'Tests'],

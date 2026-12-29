@@ -140,8 +140,12 @@ to the local orchestrator (and falls back to the scripted engine).
 | **Docs / History / Production plan / Config** | AI docs, git-style snapshot history + restore, strategy/runbook, env config keys. |
 
 Layout: Studio 3001 shell — compact top bar, quiet canvas, floating inspector, right deck.
-Shortcuts: `⌘K`/`Ctrl K` palette, `?` sheet, `P` Preview, `D` Designs, `T` Tests, `C` Code,
+Shortcuts: `⌘K`/`Ctrl K` palette, `?` sheet, `G` Studio guide, `P` Preview, `D` Designs, `T` Tests, `C` Code,
 `H` History, `B` Brief, `A` blocks flyout, `Esc` closes the top layer.
+
+In-app **Studio guide** (`src/components/StudioGuide.tsx`): book icon in the left rail above the
+keyboard shortcut button (or press `G`) opens a dark one-topic-at-a-time guide with short
+steps, callouts, copyable commands and Back/Next navigation — ADHD-friendly plain English.
 
 ### 2.2 Deterministic engines (`src/lib/`)
 Everything here is pure/deterministic and runs offline:
