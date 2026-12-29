@@ -74,6 +74,7 @@ export function snapshotFromContract(projectId: string, raw: unknown): ProjectSn
     designDirections: directions,
     config: Array.isArray(contract.config) ? (contract.config as ConfigItem[]) : [],
     briefCommitted: true,
+    setupStatus: Array.isArray(app.tags) && app.tags.includes('draft') ? 'none' : 'ready',
     tests: Array.isArray(contract.tests?.cases) ? (contract.tests.cases as TestCase[]) : [],
     testRunMode: runMode,
     docs: [],

@@ -94,7 +94,7 @@ import { loadProjects, newProjectId, saveProjects, upsertProject, type StoredPro
 import { runResearch } from './lib/research';
 import { inferSystem, isSystemBlock } from './lib/system';
 import { emptyModel, hasModel, normalizeModel } from './lib/model';
-import { DEFAULT_TEST_CASES, mergeModelTestCases, normalizeTestCases } from './lib/tests';
+import { DEFAULT_TEST_CASES, normalizeTestCases } from './lib/tests';
 import type {
   AppDoc,
   AppModel,
@@ -115,6 +115,7 @@ import type {
   ProjectModal,
   ProjectSnapshot,
   ResearchResult,
+  SetupStatus,
   SiteReference,
   SliderKey,
   Sliders,
@@ -142,6 +143,7 @@ interface InitialState {
   designDirections: DesignDirection[];
   config: ConfigItem[];
   briefCommitted: boolean;
+  setupStatus: SetupStatus;
   tests: TestCase[];
   testRunMode: TestRunMode;
   docs: AppDoc[];
@@ -225,6 +227,7 @@ function defaultState(): InitialState {
     designDirections: [],
     config,
     briefCommitted: true,
+    setupStatus: 'ready',
     tests: DEFAULT_TEST_CASES.map((entry) => ({ ...entry })),
     testRunMode: 'demand',
     docs,
@@ -248,7 +251,7 @@ function defaultState(): InitialState {
 function blankState(): InitialState {
   const research = runResearch('', '', '', DEFAULT_OPTION_COUNT);
   const first = research.options[0];
-  const spec: AppSpec = { ...first.spec, title: 'Untitled project' };
+  const spec: AppSpec = { ...first.spec, title: 'Untitled project', tags: ['new', 'draft'] };
   const sliders: Sliders = { ...DEFAULT_SLIDERS };
   const optional = withManualBoosters(autoOptional(spec, sliders), []);
   const program = compileProgram(spec, research.idea, sliders, optional, [], 1, Date.now());
@@ -268,7 +271,8 @@ function blankState(): InitialState {
     designDirections: [],
     config,
     briefCommitted: false,
-    tests: DEFAULT_TEST_CASES.map((entry) => ({ ...entry })),
+    setupStatus: 'none',
+    tests: [],
     testRunMode: 'demand',
     docs: [],
     attachments: [],
@@ -302,6 +306,11 @@ function isUsableSpec(value: unknown): value is AppSpec {
       spec.io &&
       spec.output,
   );
+}
+
+/** Draft/placeholder AppSpec created before the brief is set up. */
+function isPlaceholderSpec(spec: AppSpec | null | undefined): boolean {
+  return Boolean(spec && Array.isArray(spec.tags) && spec.tags.includes('draft'));
 }
 
 function clampSlider(value: unknown, fallback: number): number {
@@ -362,6 +371,17 @@ function loadInitial(): InitialState {
     const availableDesigns = designDirections.length
       ? designDirections
       : DESIGN_IDS.map((id) => ({ id }));
+    const storedSetup = snapshot.setupStatus;
+    const setupStatus: SetupStatus =
+      storedSetup === 'working' || storedSetup === 'error' || storedSetup === 'ready' || storedSetup === 'none'
+        ? storedSetup
+        : typeof snapshot.briefCommitted === 'boolean'
+          ? snapshot.briefCommitted
+            ? 'ready'
+            : 'none'
+          : storedOptionId !== null
+            ? 'ready'
+            : 'none';
     return {
       projectId: typeof snapshot.projectId === 'string' ? snapshot.projectId : newProjectId(),
       idea: snapshot.idea,
@@ -380,6 +400,7 @@ function loadInitial(): InitialState {
         typeof snapshot.briefCommitted === 'boolean'
           ? snapshot.briefCommitted
           : snapshot.selectedOptionId !== null,
+      setupStatus,
       tests: normalizeTestCases(snapshot.tests),
       testRunMode:
         snapshot.testRunMode === 'deploy' || snapshot.testRunMode === 'both' ? snapshot.testRunMode : 'demand',
@@ -482,6 +503,8 @@ export default function App() {
   const [siteReferences, setSiteReferences] = useState<SiteReference[]>([]);
   const [config, setConfig] = useState<ConfigItem[]>(initial.config);
   const [briefCommitted, setBriefCommitted] = useState(initial.briefCommitted);
+  const [setupStatus, setSetupStatus] = useState<SetupStatus>(initial.setupStatus);
+  const [setupStep, setSetupStep] = useState('');
   const [tests, setTests] = useState<TestCase[]>(initial.tests);
   const [testRunMode, setTestRunMode] = useState<TestRunMode>(initial.testRunMode);
   const [focusTestCaseId, setFocusTestCaseId] = useState<string | null>(null);
@@ -520,6 +543,8 @@ export default function App() {
   const [workspaceSynced, setWorkspaceSynced] = useState(false);
   const applyContractRef = useRef<(raw: unknown, command: string) => void>(() => undefined);
   const buildContractRef = useRef<() => unknown>(() => ({}));
+  const setupStatusRef = useRef<SetupStatus>(initial.setupStatus);
+  const specRef = useRef<AppSpec>(initial.spec);
   const hiddenProjectsRef = useRef<Set<string>>(new Set());
   const coopSeq = useRef(0);
   const coopBusyRef = useRef(false);
@@ -588,11 +613,25 @@ export default function App() {
   );
   const present = useMemo(() => new Set(program.blocks.map((block) => block.id)), [program]);
 
-  // Model tests follow the App Model when it is explicitly authored (simple apps keep the 6 defaults).
   useEffect(() => {
-    if (!hasModel(model)) return;
-    setTests((previous) => mergeModelTestCases(previous, model));
-  }, [model]);
+    setupStatusRef.current = setupStatus;
+  }, [setupStatus]);
+
+  useEffect(() => {
+    specRef.current = spec;
+  }, [spec]);
+
+  // If a local (offline) setup was interrupted by a reload, recover to an error + Retry
+  // instead of staying on the working skeleton forever.
+  useEffect(() => {
+    if (setupStatus !== 'working' || orchestrator) return undefined;
+    const timer = window.setTimeout(() => {
+      setSetupStatus((current) => (current === 'working' ? 'error' : current));
+      setSetupStep((current) => current || 'Setup was interrupted — retry to set up this project.');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [setupStatus, orchestrator]);
+
   const designs = useMemo(
     () => buildDesigns(spec, hints, { directions: designDirections, imageCues, siteReferences }),
     [spec, hints, designDirections, imageCues, siteReferences],
@@ -700,6 +739,7 @@ export default function App() {
       designDirections,
       config,
       briefCommitted,
+      setupStatus,
       tests,
       testRunMode,
       docs,
@@ -731,6 +771,7 @@ export default function App() {
       designDirections,
       config,
       briefCommitted,
+      setupStatus,
       tests,
       testRunMode,
       docs,
@@ -905,6 +946,7 @@ export default function App() {
       designDirections,
       config,
       briefCommitted,
+      setupStatus,
       tests,
       testRunMode,
       docs,
@@ -951,6 +993,7 @@ export default function App() {
     designDirections,
     config,
     briefCommitted,
+    setupStatus,
     tests,
     testRunMode,
     docs,
@@ -1190,7 +1233,7 @@ export default function App() {
 
   const addBlock = useCallback(
     (key: BlockKey) => {
-      if (isGenerating || isStale) return;
+      if (setupStatus !== 'ready' || isGenerating || isStale) return;
       if (present.has(key)) {
         setSelectedBlock(key);
         return;
@@ -1222,7 +1265,7 @@ export default function App() {
       );
       showToast(`Generated ${PALETTE_BY_KEY[key]?.label ?? key} block for this brief`);
     },
-    [isGenerating, isStale, present, removedCore, optional, dismissed, revision, buildSnapshot, commit, showToast],
+    [setupStatus, isGenerating, isStale, present, removedCore, optional, dismissed, revision, buildSnapshot, commit, showToast],
   );
 
   const removeBlock = useCallback(
@@ -1348,9 +1391,11 @@ export default function App() {
     setHints(snapshot.hints);
     hintsPrevRef.current = snapshot.hints;
     setConfig(snapshot.config);
-    setBriefCommitted(
-      typeof snapshot.briefCommitted === 'boolean' ? snapshot.briefCommitted : snapshot.selectedOptionId !== null,
-    );
+    const committed =
+      typeof snapshot.briefCommitted === 'boolean' ? snapshot.briefCommitted : snapshot.selectedOptionId !== null;
+    setBriefCommitted(committed);
+    setSetupStatus(snapshot.setupStatus ?? (committed ? 'ready' : 'none'));
+    setSetupStep('');
     setTests(snapshot.tests);
     setTestRunMode(snapshot.testRunMode);
     setDocs(snapshot.docs);
@@ -1362,6 +1407,7 @@ export default function App() {
     setRemovedCore(snapshot.removedCore);
     setCustomBlocks(snapshot.customBlocks ?? []);
     setBlockOverrides(snapshot.blockOverrides ?? {});
+    setModel(normalizeModel(snapshot.model));
     setLinks(snapshot.links ?? []);
     setRevision(snapshot.revision);
     setCompiledAt(Date.now());
@@ -1392,6 +1438,7 @@ export default function App() {
       hints: next.hints,
       config: next.config,
       briefCommitted: next.briefCommitted,
+      setupStatus: next.setupStatus,
       tests: next.tests,
       testRunMode: next.testRunMode,
       docs: resetDocs,
@@ -1576,6 +1623,7 @@ export default function App() {
       hints: next.hints,
       config: next.config,
       briefCommitted: next.briefCommitted,
+      setupStatus: next.setupStatus,
       tests: next.tests,
       testRunMode: next.testRunMode,
       docs: next.docs,
@@ -1592,6 +1640,7 @@ export default function App() {
     applySnapshot(snapshot);
     setProjectId(id);
     setHistory([]);
+    setSetupStep('');
     setIsGenerating(false);
     setIsTuning(false);
     setFocusTestCaseId(null);
@@ -1722,6 +1771,7 @@ export default function App() {
     imageCues,
     siteReferences,
     config,
+    setupStatus,
     tests,
     testRunMode,
     attachments,
@@ -1822,6 +1872,11 @@ export default function App() {
       setRevision((value) => value + 1);
       setCompiledAt(Date.now());
       setSelectedBlock(null);
+      setSetupStatus((previousStatus) => {
+        if (previousStatus === 'working') return 'working';
+        return isPlaceholderSpec(nextSpec) ? 'none' : 'ready';
+      });
+      if (!isPlaceholderSpec(nextSpec)) setSetupStep('');
       const nextDocs = withDoc(docs, createCoopDoc(command, `AI Co-op updated the project: ${nextSpec.title}`));
       setDocs(nextDocs);
       const nextSnapshot: ProjectSnapshot = {
@@ -1915,13 +1970,14 @@ export default function App() {
   }, [orchestrator, projectId]);
 
   // Debounced blueprint write to the workspace so an external MCP harness always sees the latest blocks/design.
+  // While the AI is setting up a new project, do not overwrite the workspace contract with the placeholder.
   useEffect(() => {
-    if (!orchestrator || !workspaceSynced) return undefined;
+    if (!orchestrator || !workspaceSynced || setupStatus !== 'ready') return undefined;
     const timer = window.setTimeout(() => {
       void pushContract(projectId, buildContract());
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [orchestrator, projectId, workspaceSynced, buildContract]);
+  }, [orchestrator, projectId, workspaceSynced, setupStatus, buildContract]);
 
   const handleOrchestratorEvent = useCallback(
     (event: OrchestratorEvent) => {
@@ -1929,6 +1985,27 @@ export default function App() {
       if (event.kind === 'metrics') {
         if (event.metrics) setCoopMetrics(event.metrics);
         return;
+      }
+      if (setupStatusRef.current === 'working') {
+        if (event.kind === 'thinking' || event.kind === 'info' || event.kind === 'output') {
+          const line = String(event.text ?? '').split('\n')[0].trim();
+          if (line) setSetupStep(line.length > 140 ? `${line.slice(0, 137)}…` : line);
+        } else if (event.kind === 'error') {
+          setSetupStatus('error');
+          setSetupStep(String(event.text ?? 'Setup failed'));
+        } else if (event.kind === 'success') {
+          void fetchContract(projectId).then((contract) => {
+            const app = (contract as { app?: AppSpec } | null)?.app;
+            if (contract && app && !isPlaceholderSpec(app)) {
+              applyContract(contract, 'AI setup complete');
+              setSetupStatus('ready');
+              setSetupStep('');
+            } else {
+              setSetupStatus('error');
+              setSetupStep('The AI finished without setting up the project — try again.');
+            }
+          });
+        }
       }
       if (event.kind === 'code') {
         if (event.code) {
@@ -2061,6 +2138,20 @@ export default function App() {
       setCoopLines(lines.slice(-200));
       coopBusyRef.current = session.busy;
       setCoopBusy(session.busy);
+      if (setupStatusRef.current === 'working' && !session.busy) {
+        void fetchContract(projectId).then((contract) => {
+          if (!alive) return;
+          const app = (contract as { app?: AppSpec } | null)?.app;
+          if (contract && app && !isPlaceholderSpec(app)) {
+            applyContractRef.current(contract, 'AI setup complete');
+            setSetupStatus('ready');
+            setSetupStep('');
+          } else {
+            setSetupStatus('error');
+            setSetupStep('Setup did not finish — retry to let the AI set up this project.');
+          }
+        });
+      }
     });
     return () => {
       alive = false;
@@ -2079,8 +2170,8 @@ export default function App() {
     }
   }, [coopLines, projectId]);
 
-  // Committing the brief: when the orchestrator is online, the AI Co-op agent
-  // builds the first version; offline, the local scripted engine compiles it.
+  // Committing the brief: when OpenCode is online, the AI builds the first version from
+  // scratch (brief only → real graph/UI/tests); offline, the local scripted engine does it.
   const handleBriefCommit = useCallback(
     (overrides?: { idea?: string; problem?: string; audience?: string }) => {
       const trimmedIdea = (overrides?.idea ?? idea).trim();
@@ -2090,11 +2181,13 @@ export default function App() {
         showToast('Describe what you want to build first');
         return;
       }
-      if (isGenerating) return;
+      if (isGenerating || setupStatus === 'working') return;
 
       const runLocalBriefCommit = () => {
         clearGenerateTimer();
         setIsGenerating(true);
+        setSetupStatus('working');
+        setSetupStep('Reading the brief and drafting your app…');
         setIsTuning(false);
         setSelectedBlock(null);
         setProjectModal(null);
@@ -2107,6 +2200,7 @@ export default function App() {
           setIsGenerating(false);
           generateTimer.current = null;
           setBriefCommitted(true);
+          setSetupStep('Setting up the program graph, UI and tests…');
 
           const option = next.options[0];
           const nextOptional = withManualBoosters(autoOptional(option.spec, sliders), option.boosters);
@@ -2133,6 +2227,10 @@ export default function App() {
           setIsTuning(false);
           setSelectedBlock(null);
           setTab('preview');
+          setTests([]);
+          setModel(emptyModel());
+          setSetupStatus('ready');
+          setSetupStep('');
           commit(
             `Brief committed · compiled “${option.title}”${inferred ? ' · system inferred' : ''}`,
             buildSnapshot({
@@ -2140,6 +2238,7 @@ export default function App() {
               problem: nextProblem,
               audience: nextAudience,
               briefCommitted: true,
+              setupStatus: 'ready',
               selectedOptionId: option.id,
               compiledIdea: next.idea,
               spec: option.spec,
@@ -2153,6 +2252,8 @@ export default function App() {
               constraints: nextConstraints,
               sliders,
               docs: nextDocs,
+              tests: [],
+              model: emptyModel(),
               revision: revision + 1,
             }),
             previous,
@@ -2165,55 +2266,64 @@ export default function App() {
         }, 1100);
       };
 
-      if (orchestrator) {
+      if (orchestrator && orchestrator.mode === 'opencode') {
         clearGenerateTimer();
         setIsGenerating(false);
+        setSetupStatus('working');
+        setSetupStep('Analyzing the brief…');
         setIsTuning(false);
         setSelectedBlock(null);
         setProjectModal(null);
         setBriefCommitted(true);
         setSelectedOptionId('coop');
         setCoopOpen(true);
+        setTests([]);
+        setModel(emptyModel());
         const previous = buildSnapshot();
-        const nextDocs = withDoc(docs, createCoopDoc('Brief confirmed', `Brief confirmed — the AI Co-op agent is building ${spec.title}.`));
+        const nextDocs = withDoc(
+          docs,
+          createCoopDoc('Brief confirmed', 'Brief confirmed — the AI Co-op agent is setting up this project.'),
+        );
         setDocs(nextDocs);
         setDesignDirections([]);
         setDesignId('workbench');
         commit(
-          'Brief committed',
+          'Brief committed · AI setup started',
           buildSnapshot({
             idea: trimmedIdea,
             problem: nextProblem,
             audience: nextAudience,
             briefCommitted: true,
+            setupStatus: 'working',
             selectedOptionId: 'coop',
             designId: 'workbench',
             designDirections: [],
             docs: nextDocs,
+            tests: [],
+            model: emptyModel(),
           }),
           previous,
         );
         const command =
-          'The brief is confirmed. Build the first version of this project: fill the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Keep app/ code aligned in place — never delete it or rebuild from scratch.';
+          'The brief is confirmed. Set up this project from scratch for this brief: replace the draft placeholder app (remove the draft tag) by filling the AppSpec from the brief and context, derive the block graph from the closure rule, validate and compile. If the brief describes a multi-part system (frontend, backend, database, shared package, multi-tenant, jobs), author system blocks with runtime/hosting/owns/rules/contracts, connections and constraints (add_block, connect_blocks, add_constraint). Then run the design pass: read the design hints, inspiration links, reference images and reference cues in the contract, follow the tessera-designer methodology (or delegate to tessera-designer), and write four completely different design directions with set_design_directions. Each direction MUST include a project-specific prototype blueprint (summary, primaryKind, interaction steps, sections) that models the real UI for this brief — e.g. a playable board for a game, a calculator for a tool, an editor for writing, not a generic catalogue+form. Finally write the project’s tests with set_tests: 4–10 concrete test cases specific to this brief and model (entities/fields, key flows, role rules, validation, jobs/integrations) with clear expectations and targets — no generic boilerplate; every project is unique. Tests start empty and are part of the blueprint. Keep app/ code aligned in place — never delete it or rebuild from scratch.';
         coopLastCommandRef.current = command;
         coopBusyRef.current = true;
         setCoopBusy(true);
         pushCoop('input', command);
         const baseContract = buildContract();
-        const seeded = inferSystem(trimmedIdea, nextProblem, nextAudience, spec);
         const contract = {
           ...baseContract,
           brief: { idea: trimmedIdea, problem: nextProblem, audience: nextAudience, directionCount: optionCount },
-          ...(seeded
-            ? {
-                blocks: {
-                  ...baseContract.blocks,
-                  custom: seeded.blocks,
-                  connections: seeded.connections,
-                  constraints: seeded.constraints,
-                },
-              }
-            : {}),
+          blocks: {
+            ...baseContract.blocks,
+            custom: [],
+            overrides: {},
+            enabled: {},
+            removed: [],
+            connections: [],
+            constraints: [],
+          },
+          tests: { cases: [], runMode: testRunMode },
           design: {
             designId: 'workbench',
             hints,
@@ -2248,6 +2358,7 @@ export default function App() {
       audience,
       optionCount,
       isGenerating,
+      setupStatus,
       docs,
       sliders,
       revision,
@@ -2263,8 +2374,15 @@ export default function App() {
       hints,
       imageCues,
       siteReferences,
+      testRunMode,
     ],
   );
+
+  const retrySetup = useCallback(() => {
+    setSetupStatus('none');
+    setSetupStep('');
+    handleBriefCommit();
+  }, [handleBriefCommit]);
 
   /** Whole-project code scaffold — triggered by the `/code` Co-op command or a chat request. */
   const startCodegen = useCallback(
@@ -3030,6 +3148,9 @@ export default function App() {
               onToggleFullscreen={() => setGraphFullscreen(true)}
               codeStatus={codeStatus}
               codeBlockMap={codeManifest.blockMap}
+              setupStatus={setupStatus}
+              setupStep={setupStep}
+              onRetrySetup={retrySetup}
             />
           </div>
 
@@ -3084,6 +3205,9 @@ export default function App() {
           }}
           isGenerating={isGenerating}
           isTuning={isTuning}
+          setupStatus={setupStatus}
+          setupStep={setupStep}
+          onRetrySetup={retrySetup}
           design={activeDesign}
           designs={designs}
           designId={designId}

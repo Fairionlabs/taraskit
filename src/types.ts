@@ -281,6 +281,9 @@ export type ProjectModal = 'brief' | 'config' | 'tests' | 'docs' | 'history' | '
 
 export type TestSignal = 'pass' | 'fail' | 'stale';
 
+/** Project setup lifecycle: brief only → AI/scripted setup working → ready (or error). */
+export type SetupStatus = 'none' | 'working' | 'ready' | 'error';
+
 export type AppDocKind = 'research' | 'decision' | 'strategy' | 'design' | 'config' | 'test' | 'reset';
 
 export interface Attachment {
@@ -526,6 +529,8 @@ export interface ProjectSnapshot {
   config: ConfigItem[];
   /** True once the brief has been committed: the brief is locked after that. */
   briefCommitted?: boolean;
+  /** Setup state so a reload while the AI is building shows the working state, not placeholders. */
+  setupStatus?: SetupStatus;
   tests: TestCase[];
   testRunMode: TestRunMode;
   docs: AppDoc[];

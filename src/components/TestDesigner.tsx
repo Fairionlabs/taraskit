@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import type { BlockDef, TestCase, TestKind, TestRunMode, TestSignal, TestTarget } from '../types';
+import type { BlockDef, SetupStatus, TestCase, TestKind, TestRunMode, TestSignal, TestTarget } from '../types';
 import { BlockIcon, Icon } from './Icons';
 
 interface TestDesignerProps {
@@ -16,6 +16,8 @@ interface TestDesignerProps {
   onRunTests: () => void;
   onClearFocus: () => void;
   testCode?: (id: string) => string;
+  setupStatus?: SetupStatus;
+  setupStep?: string;
 }
 
 const KINDS: { id: TestKind; label: string }[] = [
@@ -77,6 +79,8 @@ export function TestDesigner({
   onRunTests,
   onClearFocus,
   testCode,
+  setupStatus = 'ready',
+  setupStep = '',
 }: TestDesignerProps) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -129,11 +133,13 @@ export function TestDesigner({
   const passCount = cases.filter((entry) => statusMap[entry.id] === 'pass').length;
   const failCount = cases.filter((entry) => statusMap[entry.id] === 'fail').length;
   const suiteSummary =
-    failCount > 0
-      ? `${passCount}/${passCount + failCount} passed · ${failCount} failed`
-      : passCount === cases.length && cases.length > 0
-        ? `${passCount}/${cases.length} passed`
-        : 'Needs run';
+    cases.length === 0
+      ? 'No tests yet'
+      : failCount > 0
+        ? `${passCount}/${passCount + failCount} passed · ${failCount} failed`
+        : passCount === cases.length
+          ? `${passCount}/${cases.length} passed`
+          : 'Needs run';
 
   return (
     <div className="tests-tab" data-testid="tests">
@@ -145,7 +151,7 @@ export function TestDesigner({
           <span className={`test-summary ${failCount ? 'is-fail' : passCount === cases.length && cases.length > 0 ? 'is-pass' : 'is-idle'}`}>
             {suiteSummary}
           </span>
-          <button type="button" className="run-tests-btn" onClick={onRunTests} disabled={running}>
+          <button type="button" className="run-tests-btn" onClick={onRunTests} disabled={running || cases.length === 0}>
             <Icon name="play" size={13} />
             {running ? 'Running…' : 'Run now'}
           </button>
@@ -188,6 +194,32 @@ export function TestDesigner({
         </button>
       </div>
 
+      {cases.length === 0 ? (
+        <div className="tests-empty" data-testid="tests-empty">
+          {setupStatus === 'working' ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              <strong>Setting up tests from the brief…</strong>
+              <span>{setupStep || 'The AI is writing project-specific tests for this app.'}</span>
+            </>
+          ) : setupStatus === 'none' ? (
+            <>
+              <strong>No tests yet</strong>
+              <span>Commit the brief first — the AI will add project-specific tests for this app.</span>
+            </>
+          ) : setupStatus === 'error' ? (
+            <>
+              <strong>Setup failed</strong>
+              <span>Retry the brief setup to generate this project’s tests.</span>
+            </>
+          ) : (
+            <>
+              <strong>No tests yet</strong>
+              <span>The AI adds project-specific tests from the brief. You can also create your own test below.</span>
+            </>
+          )}
+        </div>
+      ) : (
       <ul className="tests-list">
         {cases.map((test) => {
           const status = statusMap[test.id] ?? 'stale';
@@ -235,6 +267,7 @@ export function TestDesigner({
           );
         })}
       </ul>
+      )}
 
       {editorOpen && (
         <div className="test-modal" role="dialog" aria-modal="true" aria-label={editingId ? 'Edit test case' : 'New test case'}>
@@ -308,7 +341,7 @@ export function TestDesigner({
                 />
                 <span>Enabled in the pipeline</span>
               </label>
-              {editingId && testCode && (
+              {editingId && testCode && testCode(editingId).trim() && (
                 <div className="test-code-section" data-testid="test-code">
                   <span className="test-code-label">Test code</span>
                   <pre className="test-code">

@@ -23,7 +23,7 @@ shape — never raw code strings. *The LLM proposes, the compiler disposes.*
 | `tuning` | developer | 8 sliders, 0–100 |
 | `design` | developer | designId + colour/inspiration hints |
 | `config` | shared | AI proposes keys from blocks; developer edits win |
-| `tests` | shared | generated defaults + developer edits; runMode `demand`/`deploy`/`both` |
+| `tests` | shared | starts empty for new projects; AI writes project-specific cases from the brief via `set_tests`; developer edits win; runMode `demand`/`deploy`/`both` |
 | `context` | developer | attachments (files/images, `role: design` = UI references) + links |
 
 ## Blocks
@@ -168,6 +168,16 @@ Simple apps don't need a model — the compiler derives one from `AppSpec` (one 
 Write/update it with MCP `set_model`; validate with `validate`. The compiler attaches
 entities to store blocks, flows to processor blocks, views to human interfaces, roles to
 Auth, jobs to Queue and prints them in the blueprint.
+
+## Tests
+
+`tests.cases` is the project’s test intent. New projects start with **no tests** — the AI
+writes 4–10 project-specific cases from the brief and model during setup with MCP
+`set_tests` (entities/fields, flows, roles/permissions, validation, jobs/integrations),
+and updates them when behavior changes. Never add generic boilerplate tests; every
+project is unique. Developers can edit/add/remove cases in the Test Designer. Test cases
+are part of the contract fingerprint: changing them makes generated app code **Code not
+aligned**, and `/code` updates `app/tests/*.test.mjs` to match.
 
 ## Valid combinations (encoded in the schema)
 

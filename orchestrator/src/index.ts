@@ -317,7 +317,7 @@ function ensureWorkspace(session: ProjectSession) {
         'Connect the `tessera` MCP server (see `opencode.jsonc` or `.mcp.json`) with',
         '`TESSERA_PROJECT_FILE` pointing at `.tessera/project.json`.',
         '',
-        'Tools: get_project, get_spec, get_changes, update_app, set_model, set_design_directions,',
+        'Tools: get_project, get_spec, get_changes, update_app, set_model, set_tests, set_design_directions,',
         'list_blocks, add_block, update_block, add_modifier, remove_block, connect_blocks,',
         'add_constraint, set_runtime, validate, compile, run_tests, commit_snapshot.',
         '',
@@ -329,9 +329,70 @@ function ensureWorkspace(session: ProjectSession) {
         '   design, update the existing files in `app/` IN PLACE (never delete app/ or start from',
         '   scratch) and refresh `app/code-map.json` line ranges. Preserve unrelated code.',
         '   Tessera Studio watches the workspace and shows View code / Code not aligned.',
+        '4. Tests start empty; add project-specific tests with set_tests (no generic boilerplate).',
+        '5. This workspace is a git repo — the orchestrator commits after AI/codegen changes.',
         '',
       ].join('\n'),
     );
+  }
+  ensureGitWorkspace(session);
+}
+
+const GIT_BIN = process.env.TESSERA_GIT_BIN ?? 'git';
+const GITIGNORE = `.tessera/coop-session.json
+node_modules/
+.env
+.env.*
+*.local
+.DS_Store
+`;
+
+function runGit(dir: string, args: string[]) {
+  try {
+    return spawnSync(GIT_BIN, args, { cwd: dir, encoding: 'utf8', timeout: 15000 });
+  } catch {
+    return null;
+  }
+}
+
+/** Each project workspace is its own git repo; the orchestrator auto-commits AI/codegen changes. */
+function ensureGitWorkspace(session: ProjectSession): boolean {
+  try {
+    const dir = session.workspaceDir;
+    mkdirSync(dir, { recursive: true });
+    if (!existsSync(join(dir, '.git'))) {
+      const init = runGit(dir, ['init', '-q']);
+      if (!init || init.status !== 0) return false;
+      runGit(dir, ['config', 'user.name', 'Tessera AI']);
+      runGit(dir, ['config', 'user.email', 'tessera@local']);
+    }
+    const ignorePath = join(dir, '.gitignore');
+    if (!existsSync(ignorePath)) writeFileSync(ignorePath, GITIGNORE);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function hasGitHead(dir: string): boolean {
+  const result = runGit(dir, ['rev-parse', '--verify', 'HEAD']);
+  return Boolean(result && result.status === 0);
+}
+
+/** Commit every workspace change (if any) with a message; best-effort, never throws. */
+function gitCommitWorkspace(session: ProjectSession, message: string): boolean {
+  try {
+    const dir = session.workspaceDir;
+    if (!ensureGitWorkspace(session)) return false;
+    const add = runGit(dir, ['add', '-A']);
+    if (!add || add.status !== 0) return false;
+    const status = runGit(dir, ['status', '--porcelain']);
+    if (!status || !status.stdout.trim()) return false;
+    const clean = message.replace(/\s+/g, ' ').trim().slice(0, 120) || 'chore: update workspace';
+    const commit = runGit(dir, ['commit', '-q', '-m', clean]);
+    return Boolean(commit && commit.status === 0);
+  } catch {
+    return false;
   }
 }
 
@@ -353,6 +414,10 @@ function writeContract(session: ProjectSession, contract: unknown) {
   writeFileSync(contractPath(session), text);
   if (session.watch) session.watch.contractText = text;
   else session.watch = snapshotWatchState(session);
+  // First contract write in a workspace creates the initial git commit.
+  if (!hasGitHead(session.workspaceDir)) {
+    gitCommitWorkspace(session, 'chore: initial Tessera workspace + brief');
+  }
 }
 
 function readContract(session: ProjectSession): unknown | null {
@@ -829,7 +894,7 @@ function buildBuilderPrompt(
     '- Target data access: app/<backend>/db.js — the ONLY module touching env.DB (D1 `prepare(...).bind(...).all()/first()/run()`): tenant-scoped list/get/create/update/delete per entity from the model; never interpolate user values into SQL. app/<backend>/local-d1.js — dependency-free local D1-compatible adapter for `node --test` (Node 22 `node:sqlite`, applies schema.sql) implementing prepare/bind/all/first/run so tests exercise the real worker + schema.',
     '- App Model implementation: entities → tables + db helpers; flows → handlers (e.g. POST /api/flows/<id>) executing every step in order with `when` conditions and input validation; roles → request role resolution + gates on views and flow actions (403 when denied); views → frontend pages/tabs filtered by role; jobs → Worker `scheduled`/`queue` handlers plus wrangler triggers; integrations → envKey config, never inline secrets; tenantScoped entities → every query filtered by tenant_id.',
     '- app/code-map.json — metadata mapping each block id (including child blocks) to where it lives across the files, e.g. {"blocks":{"ui":[{"file":"index.html","start":12,"end":48,"symbol":"hero + catalogue"}],"backend":[{"file":"backend/worker.js","start":1,"end":80,"symbol":"tenant-scoped routes"}]}}. Use paths relative to app/ and 1-based line ranges; include every compiled block id.',
-    '- app/tests/*.test.mjs — generated tests using `node:test` + `node:assert/strict` that run with `node --test`: contract invariants; for complex projects import the Worker + local D1 adapter and test health, entity CRUD (including tenant isolation), every flow, role gates (allowed and denied) and job triggers; plus one test per App Model entity/flow/role/job. Map each test block\'s line range to its target block id in app/code-map.json (entity test → store block, flow test → backend/processing block, role test → auth block, job test → queue block, worker smoke → backend block).',
+    '- app/tests/*.test.mjs — generated tests using `node:test` + `node:assert/strict` that run with `node --test`: contract invariants; for complex projects import the Worker + local D1 adapter and test health, entity CRUD (including tenant isolation), every flow, role gates (allowed and denied) and job triggers; plus one test per App Model entity/flow/role/job. `tests.cases` is the project’s test intent — cover every enabled test case with a real assertion (named clearly from the case label) and never add generic boilerplate unrelated to this brief. Map each test block\'s line range to its target block id in app/code-map.json (entity test → store block, flow test → backend/processing block, role test → auth block, job test → queue block, worker smoke → backend block).',
     '- app/README.md — one short file (run locally + deploy).',
     '',
     'Work in stages within this single run: (1) schema + wrangler config + shared package, (2) backend db/flows/worker, (3) frontend views, (4) tests + code-map + README. Write complete files as you go so partial progress is preserved if the time limit is reached; never leave placeholder TODOs.',
@@ -2624,6 +2689,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
     };
     writeCodeManifest(session, partialManifest);
     emit(session, 'code', partialManifest.message ?? 'Code generation timed out', { code: partialManifest });
+    gitCommitWorkspace(session, 'code: partial update (builder timed out)');
     return;
   }
 
@@ -2652,6 +2718,7 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
   if (ok) {
     const verb = existingFiles.length ? 'updated in place' : 'generated';
     emit(session, 'code', `App code ${verb} · ${files.length} file${files.length === 1 ? '' : 's'}`, { code: manifest });
+    gitCommitWorkspace(session, existingFiles.length ? 'code: align app with blueprint' : 'code: scaffold app from blueprint');
   } else {
     emit(session, 'code', manifest.message ?? 'Code generation failed', { code: manifest });
   }
@@ -3271,7 +3338,16 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
     emit(session, 'error', stderrLines.slice(-3).join(' · '));
     return { timedOut: false };
   }
-  if (!options.sideQuestion && !options.codegen) emit(session, 'success', 'Applied to the project');
+  if (!options.sideQuestion && !options.codegen) {
+    const afterRun = readContract(session);
+    const contractChanged = JSON.stringify(afterRun ?? null) !== before;
+    const appChanged = Boolean(appContentFingerprint(session)) && appContentFingerprint(session) !== beforeApp;
+    if (contractChanged || appChanged) {
+      const short = command.split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 72);
+      gitCommitWorkspace(session, `ai: ${short || 'update project'}`);
+    }
+    emit(session, 'success', 'Applied to the project');
+  }
   return { timedOut: false };
 }
 

@@ -310,6 +310,9 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await page.locator('.project-menu-list button', { hasText: 'New project' }).click();
 
   await expect(page.locator('.project-modal-head h3')).toHaveText('Project Brief');
+  // A brand-new project has no placeholder graph/UI/tests before the brief is set up.
+  await expect(page.locator('[data-testid="setup-state"]')).toHaveAttribute('data-setup-status', 'none');
+  await expect(page.locator('.block-card')).toHaveCount(0);
   await expect(page.locator('.brief-field--idea textarea')).toHaveValue('');
   await expect(page.locator('.brief-field').nth(1).locator('textarea')).toHaveValue('');
   await expect(page.locator('.brief-field').nth(2).locator('textarea')).toHaveValue('');
@@ -319,11 +322,20 @@ test('new project opens the Project Brief and spawns blocks after generating', a
   await page.locator('.brief-field').nth(2).locator('textarea').fill('Local hobbyists');
   await page.locator('.brief-commit-btn').click();
   await expect(page.locator('.project-modal')).toHaveCount(0);
+  // While setting up, the graph/UI show a fuzzy working state instead of placeholder blocks.
+  await expect(page.locator('[data-testid="setup-state"]')).toHaveAttribute('data-setup-status', 'working');
+  await expect(page.locator('[data-testid="stage-setup"]')).toHaveAttribute('data-setup-status', 'working');
   // Committing compiles the best direction automatically — no direction picker.
   await expect(page.locator('.block-card')).toHaveCount(4, { timeout: 10_000 });
   await expect(page.locator('.stage-tab.is-active')).toContainText('Preview');
   await expect(page.locator('.stage-tab', { hasText: 'Designs' })).toBeVisible();
   await expect(page.locator('.topbar-project .project-name')).toHaveText('Kiln & Co.');
+
+  // New projects start with no generic tests — the Test menu shows an empty state.
+  await openProject(page, 'Tests');
+  await expect(page.locator('.test-case')).toHaveCount(0);
+  await expect(page.locator('[data-testid="tests-empty"]')).toContainText('No tests yet');
+  await closeProject(page);
 
   // After the first commit the brief is locked.
   await openProject(page, 'Project Brief');
@@ -500,6 +512,45 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
     const snap = JSON.parse(localStorage.getItem('tessera:project:v1') || '{}');
     snap.model = value;
     snap.optional = { ...(snap.optional || {}), auth: { source: 'manual' }, queue: { source: 'manual' } };
+    // Simulate AI-authored project-specific tests (no generic defaults are auto-added anymore).
+    snap.tests = [
+      ...value.entities.map((entity) => ({
+        id: `model-entity-${entity.id}`,
+        label: `Entity ${entity.name} is defined`,
+        target: 'storage',
+        kind: 'contract',
+        expectation: `Entity ${entity.id} has valid fields.`,
+        origin: 'generated',
+        enabled: true,
+      })),
+      ...value.flows.map((flow) => ({
+        id: `model-flow-${flow.id}`,
+        label: `Flow: ${flow.label}`,
+        target: 'processing',
+        kind: 'unit',
+        expectation: `Running ${flow.id} succeeds with sample input.`,
+        origin: 'generated',
+        enabled: true,
+      })),
+      ...value.roles.map((role) => ({
+        id: `model-role-${role.id}`,
+        label: `Role: ${role.name}`,
+        target: 'ui',
+        kind: 'contract',
+        expectation: `${role.name} only sees its allowed views and actions.`,
+        origin: 'generated',
+        enabled: true,
+      })),
+      ...value.jobs.map((job) => ({
+        id: `model-job-${job.id}`,
+        label: `Job: ${job.label}`,
+        target: 'queue',
+        kind: 'integration',
+        expectation: `${job.id} runs flow ${job.flow}.`,
+        origin: 'generated',
+        enabled: true,
+      })),
+    ];
     localStorage.setItem('tessera:project:v1', JSON.stringify(snap));
   }, model);
   await page.reload({ waitUntil: 'networkidle' });
@@ -520,9 +571,9 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
   // Model tests appear in the test bench and pass against the interpreter.
   await page.locator('.project-menu > button').click();
   await page.locator('.project-menu-list button', { hasText: 'Tests' }).click();
-  await expect(page.locator('.test-case')).toHaveCount(14);
+  await expect(page.locator('.test-case')).toHaveCount(8);
   await page.locator('.run-tests-btn').click();
-  await expect(page.locator('.test-summary')).toContainText('14/14 passed', { timeout: 10_000 });
+  await expect(page.locator('.test-summary')).toContainText('8/8 passed', { timeout: 10_000 });
 
   // Each test case exposes its executable test code (including model tests).
   await page.locator('[data-test-case="model-flow-create_task"] .test-case-actions button').first().click();
@@ -644,6 +695,7 @@ test('complex brief infers a system and shows the system graph with drill-down a
     .fill('A multi-tenant SaaS platform with a React frontend, Node backend and PostgreSQL database');
   await page.locator('.brief-commit-btn').click();
   await expect(page.locator('.project-modal')).toHaveCount(0);
+  await expect(page.locator('[data-testid="setup-state"]')).toHaveAttribute('data-setup-status', 'working');
 
   await expect(page.locator('[data-testid="system-view"]')).toBeVisible({ timeout: 10_000 });
   await expect(page.locator('[data-system-node]')).toHaveCount(4);

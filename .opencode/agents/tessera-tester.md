@@ -11,7 +11,7 @@ You are the Tessera tester.
 
 Load the **Block Reference** skill first.
 
-1. Read the project contract (`tests.cases`, `tests.runMode`) and the current blocks.
+1. Read the project contract (`tests.cases`, `tests.runMode`) and the current blocks. `tests.cases` starts empty and is populated with project-specific tests from the brief/model (`set_tests`) — never add generic boilerplate tests; keep tests specific to this project’s entities, flows, roles and jobs.
 2. Generate or refine test cases in the `TestCase` shape: `id`, `label`, `target`
    (`program` or a known block id), `kind` (`contract`, `validation`, `unit`,
    `integration`, `e2e`), `expectation`, `origin`, `enabled`.

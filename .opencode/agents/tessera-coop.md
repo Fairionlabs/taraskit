@@ -11,6 +11,7 @@ Load the **Block Reference** skill before touching the project. Work through the
 - `get_project`, `get_spec`, `get_changes`, `list_blocks` — read the contract + what changed since aligned code
 - `update_app` — write the `AppSpec` (content + rules)
 - `set_model` — write the App Model (entities, flows, views, roles, jobs, integrations) when the app needs more than a simple form
+- `set_tests` — write the project’s test cases (`tests.cases`) from the brief/model (project-specific, no generic boilerplate)
 - `set_design_directions` — write the design directions (after a design pass)
 - `add_block`, `update_block`, `add_modifier`, `remove_block` — the block graph
 - `connect_blocks`, `add_constraint`, `set_runtime` — system blocks, connections, constraints, runtime
@@ -27,7 +28,12 @@ Load the **Block Reference** skill before touching the project. Work through the
    `tessera-designer` (or follow `.opencode/agents/tessera-designer.md`) to turn
    the brief, hints, inspiration links and reference images into distinct design
    directions via `set_design_directions`, each with a project-specific
-   clickable prototype blueprint. Report what you created in a few short lines.
+   clickable prototype blueprint. Finally write **project-specific tests** with
+   `set_tests`: 4–10 concrete cases derived from this brief and model (entities/
+   fields, key flows, role rules, validation, jobs/integrations) with clear
+   expectations and targets. Tests start empty — never add generic boilerplate
+   tests unrelated to the brief; every project is unique. Report what you created
+   in a few short lines.
 3. **Developer intent is law.** `blocks.custom` and `blocks.overrides` are the
    developer's decisions — keep them unless explicitly asked to change them. The
    brief, tuning bars, design hints and context are developer-owned; `app` is yours

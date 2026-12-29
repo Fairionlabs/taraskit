@@ -13966,3 +13966,254 @@ body.has-overlay {
   font-family: var(--font-mono);
   font-size: 8.5px;
 }
+
+
+/* ==========================================================================
+   Project setup state — brief only → working (fuzzy skeleton) → ready
+   ========================================================================== */
+
+.canvas-setup {
+  position: relative;
+  min-height: 330px;
+  border-radius: 14px;
+  overflow: hidden;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.setup-skeleton {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  height: 100%;
+  filter: blur(2.4px);
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.setup-skeleton-lane {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.setup-skeleton-title {
+  display: block;
+  height: 9px;
+  width: 46%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.setup-skeleton-card {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-height: 88px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.setup-skeleton-card i {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.setup-skeleton-card i:nth-child(2) {
+  width: 72%;
+}
+
+.setup-skeleton-card i:nth-child(3) {
+  width: 52%;
+}
+
+.setup-skeleton-card.is-accent {
+  border-color: rgba(255, 107, 61, 0.5);
+}
+
+.setup-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(circle at 50% 45%, rgba(8, 14, 13, 0.55), rgba(8, 14, 13, 0.86));
+  backdrop-filter: blur(2px);
+}
+
+.setup-message strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #f4f1e8;
+  line-height: 1.15;
+}
+
+.setup-message > span:not(.spinner):not(.veil-icon) {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--ink-200, #cfd8d4);
+}
+
+.setup-message .setup-note {
+  font-size: 10.5px;
+  color: var(--ink-400, #8a9892);
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.stage-setup {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 13px 16px 13px 18px;
+}
+
+.stage-setup-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 18px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #eef1ec;
+  filter: blur(1.8px);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
+}
+
+.setup-skeleton-browser {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.setup-skeleton-bar {
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(24, 32, 30, 0.12);
+  flex-shrink: 0;
+}
+
+.setup-skeleton-hero {
+  height: 110px;
+  border-radius: 14px;
+  background: rgba(24, 32, 30, 0.1);
+  flex-shrink: 0;
+}
+
+.setup-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stage-setup .setup-skeleton-card {
+  background: rgba(24, 32, 30, 0.08);
+  border-color: rgba(24, 32, 30, 0.1);
+}
+
+.stage-setup .setup-skeleton-card i {
+  background: rgba(24, 32, 30, 0.14);
+}
+
+.stage-setup-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(245, 244, 238, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.stage-setup-message strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: #18201e;
+  line-height: 1.15;
+}
+
+.stage-setup-message > span:not(.spinner) {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #55605b;
+}
+
+.stage-setup-message .setup-actions {
+  margin-top: 4px;
+}
+
+.setup-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--orange, #ff6b3d);
+  cursor: pointer;
+}
+
+.setup-btn--ghost {
+  color: #18201e;
+  background: rgba(24, 32, 30, 0.08);
+  border: 1px solid rgba(24, 32, 30, 0.12);
+}
+
+.tests-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 26px 20px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1px dashed rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tests-empty strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: #f1eee5;
+}
+
+.tests-empty > span:not(.spinner) {
+  max-width: 360px;
+}

@@ -28,6 +28,9 @@ Routing table: if a task mentions… → go to.
 | Codegen job / builder wiring / app workspace + manifest | `../orchestrator/src/index.ts` (`/api/projects/:id/code`, `app/`, `.tessera/code.json`), `../.opencode/agents/tessera-builder.md` |
 | Side-by-side MCP harness sync (workspace watcher, auto-push, `.mcp.json`, Copy MCP snippet, CLI project creation, shared history/tests) | `../orchestrator/src/index.ts` (`pollWorkspaceChanges`, `/api/projects`, `/api/projects/:id/mcp|history|tests`), `../src/App.tsx` (`fetchContract`, `workspaceSynced`, workspace project discovery, shared history/tests), `../src/lib/workspace.ts`, `../scripts/tessera.mjs`, `../src/components/Header.tsx` |
 | Block → files map (`code-map.json`, inspector View code + highlighted ranges) | `../src/lib/code.ts` (`CodeBlockLocation`), `../src/components/Inspector.tsx`, `../src/components/CodeView.tsx`, `../src/components/ProgramCanvas.tsx` |
+| Brief-first setup state (brief-only → working fuzzy skeleton → ready; no placeholders) | `../src/App.tsx` (`setupStatus`), `../src/components/ProgramCanvas.tsx`, `../src/components/Stage.tsx`, `../src/components/TestDesigner.tsx` |
+| Project-specific AI tests (`set_tests`), empty tests for new projects, test → code alignment | `../tessera-mcp/src/server.ts` (`set_tests`), `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx`, `../orchestrator/src/index.ts` |
+| Per-project workspace git repo + auto-commits | `../orchestrator/src/index.ts` (`ensureGitWorkspace`, `gitCommitWorkspace`) |
 | Preview runtime shared with tests | `../src/lib/runtime.ts` |
 | Test cases and pipeline (Project menu) | `../src/lib/tests.ts`, `../src/components/TestDesigner.tsx` |
 | AI docs folder | `../src/lib/docs.ts`, `../src/components/Docs.tsx` |

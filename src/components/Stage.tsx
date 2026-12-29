@@ -13,6 +13,7 @@ import type {
   DesignHints,
   DesignId,
   ProjectModal,
+  SetupStatus,
   SiteReference,
   Sliders,
   StudioTab,
@@ -54,6 +55,9 @@ interface StageProps {
   }) => void;
   isGenerating: boolean;
   isTuning: boolean;
+  setupStatus?: SetupStatus;
+  setupStep?: string;
+  onRetrySetup?: () => void;
   design: DesignTheme;
   designs: DesignTheme[];
   designId: DesignId;
@@ -133,6 +137,9 @@ export function Stage({
   onTestsRun,
   isGenerating,
   isTuning,
+  setupStatus = 'ready',
+  setupStep = '',
+  onRetrySetup,
   design,
   designs,
   designId,
@@ -190,17 +197,23 @@ export function Stage({
             : `case-${test.id}`;
       return enabledCases.has(caseId);
     });
-    const custom: TestDef[] = testCases
-      .filter((entry) => entry.origin === 'custom' && entry.enabled)
+    const autoIds = new Set(auto.map((test) => test.id));
+    const presentSet = new Set(program.blocks.map((block) => block.id));
+    // AI-authored and custom test cases: verify the intent is present and its target exists.
+    const authored: TestDef[] = testCases
+      .filter((entry) => entry.enabled && !autoIds.has(entry.id) && entry.id !== 'case-capacity' && entry.id !== 'case-required' && entry.id !== 'case-contract' && entry.id !== 'case-total' && entry.id !== 'case-store' && entry.id !== 'case-output')
       .map((entry) => ({
         id: entry.id,
         label: entry.label,
         requires: entry.target === 'program' ? [] : [entry.target],
         run: () => {
           if (!entry.expectation.trim()) throw new Error('This test has no expectation written yet.');
+          if (entry.target !== 'program' && !presentSet.has(entry.target)) {
+            throw new Error(`Target block ${entry.target} is missing from the program.`);
+          }
         },
       }));
-    return [...auto, ...custom];
+    return [...auto, ...authored];
   }, [spec, program, testCases]);
 
   const [results, setResults] = useState<TestResult[]>(() => initialResults(tests));
@@ -334,14 +347,20 @@ export function Stage({
     onTestSignalChange({ suite, map });
   }, [results, testCases, program.revision, lastRunRevision, onTestSignalChange]);
 
-  const isDraft = selectedOptionId === null;
-  const status = isGenerating
-    ? { tone: 'working', label: 'Researching…' }
-    : isTuning
-      ? { tone: 'working', label: 'Retuning…' }
-      : isDraft
-        ? { tone: 'waiting', label: 'Draft' }
-        : { tone: 'live', label: 'Live' };
+  const setupActive = setupStatus !== 'ready';
+  const isDraft = selectedOptionId === null || setupStatus === 'none';
+  const status =
+    setupStatus === 'working'
+      ? { tone: 'working', label: 'Setting up…' }
+      : setupStatus === 'error'
+        ? { tone: 'waiting', label: 'Setup failed' }
+        : isGenerating
+          ? { tone: 'working', label: 'Researching…' }
+          : isTuning
+            ? { tone: 'working', label: 'Retuning…' }
+            : isDraft
+              ? { tone: 'waiting', label: 'Draft' }
+              : { tone: 'live', label: 'Live' };
 
   const slug = slugify(spec.title);
 
@@ -403,6 +422,8 @@ export function Stage({
               onAddCase={onAddTestCase}
               onRunTests={() => void runTests()}
               onClearFocus={onClearFocusTestCase}
+              setupStatus={setupStatus}
+              setupStep={setupStep}
             />
           )}
           {projectModal === 'docs' && <Docs docs={docs} />}
@@ -505,7 +526,59 @@ export function Stage({
         id={`stage-panel-${tab}`}
         aria-labelledby={`stage-tab-${tab}`}
       >
-        {tab === 'preview' && (
+        {tab === 'preview' && setupActive && (
+          <div className="stage-setup" data-testid="stage-setup" data-setup-status={setupStatus}>
+            <div className="stage-setup-frame" aria-hidden="true">
+              <div className="setup-skeleton-browser">
+                <span className="setup-skeleton-bar" />
+                <span className="setup-skeleton-hero" />
+                <div className="setup-skeleton-grid">
+                  {[0, 1, 2].map((index) => (
+                    <span className="setup-skeleton-card" key={index}>
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="stage-setup-message" role="status" aria-live="polite">
+              {setupStatus === 'working' ? (
+                <>
+                  <span className="spinner spinner--large" aria-hidden="true" />
+                  <strong>Setting up your UI and tests…</strong>
+                  <span>{setupStep || 'The AI is reading the brief, drafting the interface and writing project-specific tests.'}</span>
+                </>
+              ) : setupStatus === 'error' ? (
+                <>
+                  <strong>Setup failed</strong>
+                  <span>{setupStep || 'The AI did not finish setting up this project.'}</span>
+                  <div className="setup-actions">
+                    {onRetrySetup && (
+                      <button type="button" className="setup-btn" onClick={onRetrySetup}>
+                        Retry setup
+                      </button>
+                    )}
+                    <button type="button" className="setup-btn setup-btn--ghost" onClick={onOpenBrief}>
+                      Open Project Brief
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <strong>Your app will appear here</strong>
+                  <span>Commit the brief — the AI will set up the UI, program graph and tests for this project.</span>
+                  <button type="button" className="setup-btn" onClick={onOpenBrief}>
+                    Open Project Brief
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'preview' && !setupActive && (
           <div className="preview-panel">
             {isDraft && !isGenerating && (
               <div className="stale-banner">
@@ -591,7 +664,43 @@ export function Stage({
           </div>
         )}
 
-        {tab === 'designs' && (
+        {tab === 'designs' && setupActive && (
+          <div className="stage-setup" data-testid="stage-setup" data-setup-status={setupStatus}>
+            <div className="stage-setup-frame" aria-hidden="true">
+              <div className="setup-skeleton-browser">
+                <span className="setup-skeleton-bar" />
+                <div className="setup-skeleton-grid">
+                  {[0, 1, 2, 3].map((index) => (
+                    <span className="setup-skeleton-card" key={index}>
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="stage-setup-message" role="status" aria-live="polite">
+              {setupStatus === 'working' ? (
+                <>
+                  <span className="spinner spinner--large" aria-hidden="true" />
+                  <strong>Setting up design directions…</strong>
+                  <span>{setupStep || 'The AI is drafting distinct design directions for this project.'}</span>
+                </>
+              ) : (
+                <>
+                  <strong>No designs yet</strong>
+                  <span>Commit the brief — the AI will create project-specific design directions.</span>
+                  <button type="button" className="setup-btn" onClick={onOpenBrief}>
+                    Open Project Brief
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === 'designs' && !setupActive && (
           <Designs
             spec={spec}
             designs={designs}

@@ -8,6 +8,7 @@ import {
   AppModelSchema,
   AppSpecSchema,
   DesignDirectionSchema,
+  TestCaseSchema,
   TesseraProjectSchema,
   type BlockPort,
   type CustomBlock,
@@ -202,6 +203,42 @@ server.registerTool(
         roles: parsed.data.roles.map((role) => role.id),
         jobs: parsed.data.jobs.map((job) => job.id),
       });
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : String(error));
+    }
+  },
+);
+
+server.registerTool(
+  'set_tests',
+  {
+    title: 'Set tests',
+    description:
+      'Replace the project test cases (tests.cases) with project-specific tests derived from the brief and model. Each case: { id, label, target, kind, expectation, origin, enabled }. Use during brief setup and whenever behavior changes — no generic boilerplate tests.',
+    inputSchema: {
+      cases: z.array(z.record(z.string(), z.unknown())).max(64),
+      runMode: z.enum(['demand', 'deploy', 'both']).optional(),
+    },
+  },
+  async ({ cases, runMode }) => {
+    const parsed: NonNullable<TesseraProject['tests']['cases']> = [];
+    const ids = new Set<string>();
+    for (let index = 0; index < cases.length; index += 1) {
+      const result = TestCaseSchema.safeParse(cases[index]);
+      if (!result.success) return fail(`Test case ${index + 1} validation failed`, result.error.issues);
+      if (ids.has(result.data.id)) return fail(`Test case id “${result.data.id}” is duplicated`);
+      ids.add(result.data.id);
+      parsed.push(result.data);
+    }
+    try {
+      const project = readRaw();
+      project.tests = {
+        ...project.tests,
+        cases: parsed,
+        ...(runMode ? { runMode } : {}),
+      };
+      writeRaw(project);
+      return ok({ ok: true, cases: parsed.length, ids: parsed.map((entry) => entry.id) });
     } catch (error) {
       return fail(error instanceof Error ? error.message : String(error));
     }
@@ -666,8 +703,19 @@ server.registerTool(
       const parsed = checkProject(project);
       if (!parsed.success) return fail('Contract is invalid — run validate', parsed.error.issues);
       const program = compile(parsed.data);
-      const tests = buildTests(parsed.data.app, program);
-      const results = tests.map((test) => {
+      const cases = parsed.data.tests?.cases ?? [];
+      const enabledCases = cases.filter((entry) => entry.enabled);
+      const enabledIds = new Set(enabledCases.map((entry) => entry.id));
+      const caseIdFor = (testId: string) =>
+        testId.startsWith('model-')
+          ? testId
+          : testId === 'capacity' || testId === 'reference'
+            ? 'case-capacity'
+            : `case-${testId}`;
+      const autoTests = buildTests(parsed.data.app, program).filter((test) => enabledIds.has(caseIdFor(test.id)));
+      const autoIds = new Set(autoTests.map((test) => test.id));
+      const presentBlocks = new Set(program.blocks.map((block) => block.id));
+      const results = autoTests.map((test) => {
         try {
           test.run();
           return { id: test.id, label: test.label, status: 'pass' as const, detail: 'ok' };
@@ -675,6 +723,28 @@ server.registerTool(
           return { id: test.id, label: test.label, status: 'fail' as const, detail: error instanceof Error ? error.message : String(error) };
         }
       });
+      for (const entry of enabledCases) {
+        const mappedAuto = entry.id.startsWith('model-')
+          ? autoIds.has(entry.id)
+          : entry.id === 'case-capacity'
+            ? autoIds.has('capacity') || autoIds.has('reference')
+            : autoIds.has(entry.id.replace(/^case-/, ''));
+        if (mappedAuto) continue;
+        try {
+          if (!entry.expectation.trim()) throw new Error('This test has no expectation written yet.');
+          if (entry.target !== 'program' && !presentBlocks.has(entry.target)) {
+            throw new Error(`Target block ${entry.target} is missing from the program.`);
+          }
+          results.push({ id: entry.id, label: entry.label, status: 'pass' as const, detail: 'ok' });
+        } catch (error) {
+          results.push({
+            id: entry.id,
+            label: entry.label,
+            status: 'fail' as const,
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
       const failed = results.filter((result) => result.status === 'fail').length;
       const payload = {
         ranAt: Date.now(),

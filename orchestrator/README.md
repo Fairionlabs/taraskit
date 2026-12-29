@@ -47,6 +47,7 @@ service is not reachable.
   - `AGENTS.md` — workspace guide (created if missing; never overwritten)
   - `.opencode` — symlink to the repo's agents + Block Reference skill
   - `app/` — generated app files + `code-map.json` (block id → file line ranges)
+  - `.git/` — each workspace is its own git repo: initial commit on first contract write; auto-commit after AI Co-op runs, `/code` builder runs and partial timed-out progress (`.gitignore` excludes ephemeral session/env files)
 - **Side-by-side watcher**: every `TESSERA_WATCH_MS` (1500ms) for sessions with SSE subscribers,
   polls `.tessera/project.json`, `.tessera/code.json`, and the `app/` content hash; emits `contract`
   / `code` events when an external agent harness changes them (writes a manifest with

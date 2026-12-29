@@ -32,5 +32,11 @@ Given a brief or chosen direction:
    flows, several views, roles/permissions, jobs), author the App Model with `set_model`
    (entities, flows, views, roles, jobs, integrations). Simple apps can rely on the
    AppSpec adapter — do not invent a model when the simple shape is enough.
-7. Call `validate` before finishing; fix every reported issue. Call `compile` to confirm
+7. Write the project’s tests with `set_tests` (`tests.cases`) — 4–10 concrete cases
+   derived from the brief and model (entities/fields, flows, roles/permissions,
+   validation, jobs/integrations), with clear expectations and targets. Tests start
+   empty: no generic boilerplate; every project is unique. When the behavior changes
+   later, update the affected tests too (tests are part of the blueprint and code
+   alignment).
+8. Call `validate` before finishing; fix every reported issue. Call `compile` to confirm
    the program builds. Return a short summary of what changed.

@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import { LANES, PALETTE_BY_KEY, kindLabel, laneForKind } from '../data/config';
-import type { AppSpec, BlockDef, BlockKey, CompiledProgram, OptionalMap, Sliders, TestCase, TestSignal } from '../types';
+import type { AppSpec, BlockDef, BlockKey, CompiledProgram, OptionalMap, SetupStatus, Sliders, TestCase, TestSignal } from '../types';
 import { hasSystemView } from '../lib/system';
 import { BlockIcon, Icon } from './Icons';
 import { Inspector } from './Inspector';
@@ -33,6 +33,9 @@ interface ProgramCanvasProps {
   onToggleFullscreen?: () => void;
   codeStatus?: import('../lib/code').CodeStatus;
   codeBlockMap?: Record<string, import('../lib/code').CodeBlockLocation[]>;
+  setupStatus?: SetupStatus;
+  setupStep?: string;
+  onRetrySetup?: () => void;
 }
 
 function laneFor(block: BlockDef): BlockDef['lane'] {
@@ -75,6 +78,9 @@ export function ProgramCanvas({
   onToggleFullscreen,
   codeStatus,
   codeBlockMap,
+  setupStatus = 'ready',
+  setupStep = '',
+  onRetrySetup,
 }: ProgramCanvasProps) {
   const [dragOver, setDragOver] = useState(false);
   const selected = selectedBlock ? program.blocks.find((block) => block.id === selectedBlock) : undefined;
@@ -83,8 +89,10 @@ export function ProgramCanvas({
     (lane) => lane.blocks.length > 0,
   );
 
+  const setupActive = setupStatus !== 'ready';
+
   const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (isGenerating || isStale) return;
+    if (setupActive || isGenerating || isStale) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
     if (!dragOver) setDragOver(true);
@@ -98,7 +106,7 @@ export function ProgramCanvas({
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragOver(false);
-    if (isGenerating || isStale) return;
+    if (setupActive || isGenerating || isStale) return;
     const raw = event.dataTransfer.getData('application/x-tessera-block') || event.dataTransfer.getData('text/plain');
     if (raw && raw in PALETTE_BY_KEY) onAdd(raw as BlockKey);
   };
@@ -133,9 +141,15 @@ export function ProgramCanvas({
         </div>
         <div className="canvas-head-actions">
           <span className="canvas-meta">
-            {program.blocks.length} block{program.blocks.length === 1 ? '' : 's'} · compiled {clock(program.compiledAt)}
+            {setupActive
+              ? setupStatus === 'working'
+                ? 'setting up…'
+                : setupStatus === 'error'
+                  ? 'setup failed'
+                  : 'waiting for brief'
+              : `${program.blocks.length} block${program.blocks.length === 1 ? '' : 's'} · compiled ${clock(program.compiledAt)}`}
           </span>
-          {!isFullscreen && (
+          {!setupActive && !isFullscreen && (
             <>
               <button
                 type="button"
@@ -152,7 +166,7 @@ export function ProgramCanvas({
               </button>
             </>
           )}
-          {!isFullscreen && onToggleFullscreen && (
+          {!setupActive && !isFullscreen && onToggleFullscreen && (
             <button
               type="button"
               className="canvas-fs-btn"
@@ -210,6 +224,67 @@ export function ProgramCanvas({
         </div>
       ) : (
         <div className={`canvas-scroll${systemMode ? ' is-system' : ''}`}>
+        {setupActive ? (
+          <div className="canvas-setup" data-testid="setup-state" data-setup-status={setupStatus}>
+            <div className="setup-skeleton" aria-hidden="true">
+              {[0, 1, 2].map((lane) => (
+                <div className="setup-skeleton-lane" key={lane}>
+                  <span className="setup-skeleton-title" />
+                  {[0, 1, 2].map((card) => (
+                    <span className={`setup-skeleton-card${lane === 1 && card === 0 ? ' is-accent' : ''}`} key={card}>
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
+            <div className="setup-message" role="status" aria-live="polite">
+              {setupStatus === 'working' ? (
+                <>
+                  <span className="spinner spinner--large" aria-hidden="true" />
+                  <strong>Setting up your program graph, UI and tests…</strong>
+                  <span>{setupStep || 'Reading the brief and building this project from scratch.'}</span>
+                  <span className="setup-note">The AI is analyzing the brief, drafting the app and deriving the blocks. Nothing is shown until it is ready.</span>
+                </>
+              ) : setupStatus === 'error' ? (
+                <>
+                  <span className="veil-icon" aria-hidden="true">
+                    <Icon name="x" size={24} />
+                  </span>
+                  <strong>Setup failed</strong>
+                  <span>{setupStep || 'The AI did not finish setting up this project.'}</span>
+                  <div className="setup-actions">
+                    {onRetrySetup && (
+                      <button type="button" className="veil-btn" onClick={onRetrySetup}>
+                        Retry setup
+                        <Icon name="reset" size={14} />
+                      </button>
+                    )}
+                    <button type="button" className="veil-btn veil-btn--ghost" onClick={onOpenBrief}>
+                      Open Project Brief
+                      <Icon name="arrow-right" size={15} />
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <span className="veil-icon" aria-hidden="true">
+                    <Icon name="compass" size={24} />
+                  </span>
+                  <strong>Start with the brief</strong>
+                  <span>Describe what you want to build — the AI will set up the program graph, UI and tests for this project.</span>
+                  <button type="button" className="veil-btn" onClick={onOpenBrief}>
+                    Open Project Brief
+                    <Icon name="arrow-right" size={15} />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
         {systemMode && (
           <SystemGraph program={program} selectedBlock={selectedBlock} onSelect={onSelect} />
         )}
@@ -329,6 +404,9 @@ export function ProgramCanvas({
           </div>
         )}
 
+          </>
+        )}
+
         <div className="drop-hint" aria-hidden="true">
           <Icon name="plus" size={13} />
           Drop a block anywhere to generate it for this brief
@@ -336,7 +414,7 @@ export function ProgramCanvas({
         </div>
       )}
 
-      {isGenerating && (
+      {!setupActive && isGenerating && (
         <div className="canvas-veil canvas-veil--working" role="status" aria-live="polite">
           <span className="scanline" aria-hidden="true" />
           <span className="spinner spinner--large" aria-hidden="true" />
@@ -345,7 +423,7 @@ export function ProgramCanvas({
         </div>
       )}
 
-      {!isGenerating && isStale && (
+      {!setupActive && !isGenerating && isStale && (
         <div className="canvas-veil canvas-veil--stale">
           <span className="veil-icon" aria-hidden="true">
             <Icon name="compass" size={24} />
@@ -359,7 +437,7 @@ export function ProgramCanvas({
         </div>
       )}
 
-      {selected && (
+      {!setupActive && selected && (
         <Inspector
           spec={spec}
           block={selected}

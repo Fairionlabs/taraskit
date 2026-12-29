@@ -365,8 +365,10 @@ export const DEFAULT_TEST_CASES: TestCase[] = [
 const TEST_KINDS: TestKind[] = ['contract', 'validation', 'unit', 'integration', 'e2e'];
 
 export function normalizeTestCases(value: unknown): TestCase[] {
+  // New projects start with an empty test list; only legacy snapshots without a
+  // tests field fall back to the starter demo cases.
   if (!Array.isArray(value)) return DEFAULT_TEST_CASES.map((entry) => ({ ...entry }));
-  const cases = value
+  return value
     .map((raw): TestCase | null => {
       const entry = raw as Partial<TestCase>;
       if (typeof entry.id !== 'string' || typeof entry.label !== 'string' || !entry.label.trim()) return null;
@@ -382,7 +384,6 @@ export function normalizeTestCases(value: unknown): TestCase[] {
       };
     })
     .filter((entry): entry is TestCase => entry !== null);
-  return cases.length ? cases : DEFAULT_TEST_CASES.map((entry) => ({ ...entry }));
 }
 
 export function initialResults(tests: TestDef[]): TestResult[] {
@@ -489,10 +490,6 @@ export function testCodeFor(test: TestCase, _program: CompiledProgram): string {
         'assert(Boolean(result.confirmation) && Boolean(result.outbound), "missing confirmation or outbound");',
       ].join('\n');
     default:
-      return [
-        `// Custom test: ${test.label}`,
-        `// expectation: ${test.expectation || '(none)'}`,
-        '// Custom tests are metadata-only today — add an expectation; execution is planned for Phase D.',
-      ].join('\n');
+      return '';
   }
 }
