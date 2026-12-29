@@ -951,6 +951,13 @@ test('Studio 3001 shell: deck rail tools, command palette and shortcuts', async 
   const pinnedFlyout = await page.locator('.block-flyout').boundingBox();
   const pinnedCanvas = await page.locator('.canvas-col').boundingBox();
   expect(pinnedFlyout && pinnedCanvas && pinnedFlyout.x + pinnedFlyout.width <= pinnedCanvas.x + 1).toBeTruthy();
+  // Pinned left side does not stop the right deck from collapsing to its rail.
+  await page.locator('.deck-rail-btn[aria-label="Preview"]').click();
+  await expect(page.locator('.deck')).toHaveClass(/is-collapsed/);
+  const collapsedDeck = await page.locator('.deck').boundingBox();
+  expect(collapsedDeck && collapsedDeck.width <= 60).toBeTruthy();
+  await page.locator('.deck-rail-btn[aria-label="Preview"]').click();
+  await expect(page.locator('.deck')).not.toHaveClass(/is-collapsed/);
   await page.locator('[aria-label="Unpin blocks menu"]').click();
   await expect(page.locator('.studio')).not.toHaveClass(/is-palette-pinned/);
   await page.locator('[aria-label="Toggle blocks palette"]').click();

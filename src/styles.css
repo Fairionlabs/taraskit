@@ -16040,3 +16040,12 @@ body.has-overlay {
   border-color: rgba(255, 107, 61, 0.45);
   color: var(--orange);
 }
+
+/* Pinned blocks flyout + collapsed right deck: deck collapses to its 48px rail */
+.studio--deck.is-palette-pinned.is-deck-collapsed {
+  grid-template-columns: 48px var(--palette-w, 264px) minmax(0, 1fr) 8px 48px;
+}
+
+.studio--deck.is-palette-pinned.is-deck-collapsed .deck {
+  width: 48px;
+}
