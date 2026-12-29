@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="designs/taraskit-logo.png" width="140" alt="TarasKit logo" />
+</p>
+
 # TarasKit
 
 **TarasKit is an open-source, developer-first programming flow for building complex apps with AI — without giving up control.**
