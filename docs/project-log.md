@@ -1,6 +1,6 @@
 # Project Log — tessera
 
-Updated: Mon Dec 28 2026
+Updated: Tue Dec 29 2026
 Session: Whole-design reference profiles + blueprint/app-code clarity + M1 builder wiring (generate app code, manifest, stale detection, file viewer)
 Next action: Phase 2 — sandboxed runner for generated apps (Cloudflare Sandbox), real-app preview/tests, then Workers deploy/share per `docs/opencode-integration-plan.md`; add optimistic contract revision/conflict handling + code-only edit tracking.
 
@@ -155,6 +155,8 @@ back to the scripted engine automatically.
 | 2026-12-28 | Agent surface model: AI Co-op = optional built-in Studio agent; external harness = peer via `tessera-mcp`; workspace contract/code/history/tests are the shared state; transcript/metrics stay harness-specific | Keep control over design/stack/architecture; no lock-in |
 | 2026-12-28 | Design selection is sticky: hint edits no longer clear directions/reset to Workbench; contract sync preserves the current selection by id/name; `/code` embeds the selected direction explicitly in the builder prompt and refuses a missing selection. Design cards render scaled live `PreviewApp` prototypes with an "Open clickable prototype" overlay. | User: selected design was being reset before codegen and Design cards were static/basic; prototypes must be high-fidelity decision surfaces and generated code must match the chosen direction. |
 | 2026-12-28 | Designer pass now authors a project-specific `prototype` blueprint per direction (`summary`, `primaryKind`, `interaction`, ordered `sections`: hero/board/cards/list/form/stats/steps/tabs/text/result) through `set_design_directions`; `PrototypeApp` renders it interactively (playable board, tabs, form submit) and the builder prompt includes the selected prototype to mirror in code. | User: regenerated designs were still generic catalogue+form for a game; the AI must design the actual UI per direction before codegen, both for new projects and regenerate. |
+
+| 2026-12-29 | Example UI study `designs/studio-3001/` (separate from `src/`): “summon, don’t navigate” — all tools dock in a collapsible right deck with a status rail; top-bar Tests/Code chips open their panes; ⌘K palette (tools/actions/blocks/Ask AI); floating inspector on selection; Tune pill/panel; Co-op prompt bar; project switcher popover; zero-build offline HTML/CSS/JS with mock projects (Hookline, Kiln & Co., Pulse, draft brief flow). Same visual tokens as the studio, no flashy chrome. | Design reference only; not wired to the real app. Verified in Chrome via file:// (no console errors): tuning → rev bump → code stale → /tests 8/8 → /code aligns; add block, switch project, draft commit, palette, maximize/collapse deck, live/mobile preview. |
 
 ## Experiments
 

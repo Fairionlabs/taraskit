@@ -45,6 +45,7 @@ Routing table: if a task mentions… → go to.
 | Dark project-tool theme (Tests/Docs/History/Plan) | end of `../src/styles.css` — "Project tool theme" section |
 | E2E tests | `../playwright.config.ts`, `../tests/e2e.spec.ts` |
 | Self-contained build / file:// fix | `../scripts/inline-build.mjs` |
+| Studio 3001 example UI (summonable deck, ⌘K palette, status chips, mock data) | `../designs/studio-3001/README.md`, `../designs/studio-3001/index.html` |
 | Real AI backbone (OpenCode) integration plan | `docs/opencode-integration-plan.md` |
 
 File map:
@@ -75,5 +76,6 @@ File map:
 | `packages/tessera-schema/` | Phase 0 draft contract package (not imported by the app) | Draft |
 | `tests/e2e.spec.ts` | Playwright e2e suite (21 specs, orchestrator blocked) | Current |
 | `scripts/` | Screenshot + exploratory Playwright scripts (dev-only) | Current |
+| `designs/studio-3001/` | Standalone example UI study for the developer studio (zero-build, mock data, open `index.html`) | Current |
 
 Maintenance rule: new files get a row above; retired files get their rows updated.
