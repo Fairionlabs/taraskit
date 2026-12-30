@@ -528,6 +528,9 @@ export function Stage({
     );
   }
 
+  const showRealApp =
+    previewMode === 'live' || (previewMode === 'blueprint' && codeStatus === 'ready' && Boolean(orchestratorOnline));
+
   return (
     <section className="stage" aria-label="Live stage">
       <div
@@ -684,7 +687,7 @@ export function Stage({
                   Live app
                 </button>
               </div>
-              {previewMode === 'live' && (
+              {showRealApp && (
                 <div className="runner-controls" data-testid="runner-controls">
                   <span className={`runner-status runner-status--${runner.status}`} data-testid="runner-status">
                     <span className="status-dot" aria-hidden="true" />
@@ -732,7 +735,7 @@ export function Stage({
                   )}
                 </div>
               )}
-              {previewMode === 'live' && orchestratorOnline && codeStatus === 'ready' && (
+              {showRealApp && orchestratorOnline && codeStatus === 'ready' && (
                 <div className="deploy-controls" data-testid="deploy-controls">
                   {deployState.status === 'ready' && deployState.url ? (
                     <>
@@ -770,8 +773,13 @@ export function Stage({
                 </div>
               )}
             </div>
-            {previewMode === 'live' ? (
+            {showRealApp ? (
               <div className="live-app-panel" data-testid="live-app-panel" data-runner-status={runner.status}>
+                {previewMode === 'blueprint' && (
+                  <div className="preview-real-note" data-testid="preview-real-note">
+                    Blueprint preview — showing the aligned real app. It matches Live app 1:1; switch to Live app for the same controls and logs.
+                  </div>
+                )}
                 {codeStatus !== 'ready' ? (
                   <div className="live-app-message">
                     <Icon name="code" size={22} />
@@ -1017,6 +1025,8 @@ export function Stage({
             onHintsChange={onHintsChange}
             onRegenerateDesigns={onRegenerateDesigns}
             onOpenFullPage={onOpenFullPage}
+            liveAppUrl={codeStatus === 'ready' && runner.status === 'running' ? runner.url ?? null : null}
+            liveAppKey={liveReloadKey}
           />
         )}
       </div>

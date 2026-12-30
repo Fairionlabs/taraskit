@@ -160,7 +160,7 @@ to the local orchestrator (and falls back to the scripted engine).
 | **Tuning bench** (`TuningBench.tsx`) | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Changing bars retunes blocks, code, strategy, config and tests. |
 | **AI Co-op** (`CoopTerminal.tsx`) | Developer authoring surface: bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. TarasKit commands run locally; OpenCode commands go through the orchestrator. |
 | **Right deck** (`Stage.tsx`) | Tool rail toggles the deck for every tool: Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config. |
-| **Preview** | **Blueprint preview** (deterministic in-browser preview of the contract/model) and **Live app** (iframe of the real generated app). Shows app health strip and deploy/share controls. |
+| **Preview** | **Blueprint preview** (design prototype before code exists) and **Live app** (iframe of the real generated app). When code is aligned and the runner is running, Blueprint preview shows the same real app 1:1; Designs' selected direction also previews the running app. Shows app health strip and deploy/share controls. |
 | **Designs** (`Designs.tsx`, `PrototypeApp.tsx`) | Four distinct directions with palettes/layouts and project-specific clickable prototypes. Selection is explicit. |
 | **Project editor** (`CodeView.tsx`) | Blueprint (`taraskit.tsr`) and **App code** file browser, status banner, misalignment details (changed lines, areas, impacted block chips), block highlight ranges. |
 | **Tests** (`TestDesigner.tsx`) | Test cases (intent), pipeline mode, **App tests** card (real `app/tests/*.test.mjs` results). |
