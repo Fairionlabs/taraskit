@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "default_agent": "taraskit-coop",
   "mcp": {
     "servers": {
       "taraskit": {
@@ -13,6 +14,43 @@
           "TARASKIT_PROJECT_FILE": "/home/rasha/taraskit-workspaces/my-app/.taraskit/project.json"
         }
       }
+    }
+  },
+  "commands": {
+    "code": {
+      "description": "TarasKit /code \u2014 update app/ in place from the blueprint",
+      "agent": "taraskit-coop",
+      "template": "Run the TarasKit /code workflow now.\\n1. Read the blueprint with the taraskit MCP tools: get_project, compile, get_changes.\\n2. Compare with app/ and app/code-map.json. Update app/ IN PLACE \u2014 never delete app/ or rewrite unrelated files; preserve working code, structure, comments and code-only work.\\n3. Implement changed blocks/system/model/design/tests/config from the blueprint. Keep every code file owned by a block in app/code-map.json and refresh line ranges.\\n4. Run validate + compile and the generated app tests if present.\\n5. Report files created, changed or left untouched, and any conflicts. Do not edit .taraskit/project.json by hand."
+    },
+    "validate": {
+      "description": "TarasKit /validate \u2014 validate and compile the blueprint",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tools validate and compile on .taraskit/project.json. Report every error or warning. Fix issues you introduced through the MCP tools; do not edit app/ code unless asked."
+    },
+    "compile": {
+      "description": "TarasKit /compile \u2014 compile the blueprint and summarize it",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tool compile on .taraskit/project.json. Summarize the target, strategy, blocks, connections, constraints and model. Do not edit app/ code."
+    },
+    "tests": {
+      "description": "TarasKit /tests \u2014 run blueprint + generated app tests",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tool run_tests and run the generated app tests (node --test app/tests/*.test.mjs if present). Report pass/fail details and fix failures via the blueprint tools and app/ in place. Do not delete app/."
+    },
+    "blocks": {
+      "description": "TarasKit /blocks \u2014 list blocks, connections, constraints and model",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tools list_blocks and get_project. Show the block graph, connections, constraints and a short App Model summary. Do not edit files."
+    },
+    "context": {
+      "description": "TarasKit /context \u2014 show current blueprint context",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tools get_project and compile. Summarize the brief, blocks, model, tests, design direction and config so I can steer the next change. Do not edit files."
+    },
+    "commit": {
+      "description": "TarasKit /commit \u2014 commit a blueprint snapshot",
+      "agent": "taraskit-coop",
+      "template": "Use the taraskit MCP tool commit_snapshot with a short message describing the current blueprint state. Report the commit id/message. Do not edit app/ code."
     }
   }
 }
