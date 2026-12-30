@@ -622,6 +622,64 @@ test('App Model preview runs entities, flows, roles and jobs; model tests are ge
   await page.locator('.test-modal-head .icon-btn').click();
 });
 
+test('agent-authored design prototype takes priority over generic model preview', async ({ page }) => {
+  await resetStudio(page);
+  await page.waitForFunction(() => Boolean(localStorage.getItem('taraskit:project:v1')));
+  await page.evaluate(() => {
+    const snap = JSON.parse(localStorage.getItem('taraskit:project:v1') || '{}');
+    snap.model = {
+      entities: [
+        { id: 'projects', name: 'Project', fields: [{ id: 'name', label: 'Name', type: 'text', required: true }] },
+        { id: 'tasks', name: 'Task', fields: [{ id: 'title', label: 'Title', type: 'text', required: true }] },
+      ],
+      flows: [{ id: 'create_task', label: 'Create task', steps: [{ op: 'create', entity: 'tasks' }] }],
+      views: [
+        { id: 'task_list', label: 'Tasks', kind: 'list', entity: 'tasks', fields: ['title'] },
+        { id: 'task_form', label: 'New task', kind: 'form', entity: 'tasks', fields: ['title'] },
+      ],
+      roles: [],
+      jobs: [],
+      integrations: [],
+    };
+    snap.designId = 'studio-3001';
+    snap.designDirections = [
+      {
+        id: 'studio-3001',
+        name: 'Ink Shell',
+        essence: 'Real shell',
+        tags: ['dark'],
+        layout: 'split',
+        radius: 'soft',
+        display: 'sans',
+        density: 'compact',
+        bg: '#0b1211',
+        card: '#15201e',
+        ink: '#f3efe5',
+        accent: '#ff6b3d',
+        soft: '#1a2724',
+        muted: '#7d948d',
+        danger: '#d64b3c',
+        dark: true,
+        prototype: {
+          summary: 'Real shell prototype',
+          primaryKind: 'dashboard',
+          interaction: ['open deck'],
+          sections: [
+            { id: 'deck', kind: 'tabs', title: 'Right deck tools', items: [{ label: 'Preview', value: 'Live app' }, { label: 'Tests', value: 'App tests' }] },
+          ],
+        },
+      },
+    ];
+    localStorage.setItem('taraskit:project:v1', JSON.stringify(snap));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('[data-testid="preview-app"]')).toBeVisible();
+  await expect(page.locator('[data-testid="preview-app"]')).toHaveAttribute('data-prototype', 'dashboard');
+  await expect(page.locator('[data-testid="model-preview"]')).toHaveCount(0);
+  await expect(page.locator('.proto-section--tabs')).toContainText('Right deck tools');
+  await expect(page.locator('.proto-tabs button')).toHaveCount(2);
+});
+
 test('viewing a design prototype does not select it; selection is explicit', async ({ page }) => {
   await resetStudio(page);
   await page.locator('.stage-tab', { hasText: 'Designs' }).click();

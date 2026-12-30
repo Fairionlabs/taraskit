@@ -48,7 +48,8 @@ Prompt: [`examples/adopt-existing/prompt.md`](../examples/adopt-existing/prompt.
 
 Key points:
 - Agent **does not edit `app/`** — it only writes the contract + `app/code-map.json`.
-- Review in Studio: blocks, system graph, constraints, App Model, designs, tests.
+- **Authentic design:** the selected design direction must reproduce the real app UI — exact CSS tokens, typography, layout/chrome and real screen labels; prototype sections mirror the real shell (tabs for decks/tools, cards for areas, stats for layout, steps for flow, text for notes). No fake game board or generic booking form unless the app really is one.
+- Review in Studio: blocks, system graph, constraints, App Model, designs, tests. Blueprint preview now prioritises the authored design prototype (so it mirrors the real UI) over the generic ModelPreview.
 - Run `/validate` (or MCP `validate`) before moving on.
 
 ## 4. Map the code (`app/code-map.json`)
