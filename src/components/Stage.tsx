@@ -63,6 +63,8 @@ interface StageProps {
   runner?: RunnerState;
   runnerBusy?: boolean;
   appHealth?: AppHealth | null;
+  onAcceptCodeDrift?: () => void;
+  codeDriftBusy?: boolean;
   deployState?: DeployState;
   deployBusy?: boolean;
   onDeploy?: () => void;
@@ -165,6 +167,8 @@ export function Stage({
   runner = { status: 'stopped', logs: [] },
   runnerBusy = false,
   appHealth = null,
+  onAcceptCodeDrift,
+  codeDriftBusy = false,
   deployState = { status: 'none' },
   deployBusy = false,
   onDeploy,
@@ -500,6 +504,9 @@ export function Stage({
               codeFiles={codeFiles}
               focusBlock={focusCodeBlock}
               misalignment={misalignment}
+              drift={appHealth?.drift ?? null}
+              onAcceptDrift={onAcceptCodeDrift}
+              driftBusy={codeDriftBusy}
               onSelectBlock={onSelectBlock}
               onFocusBlock={onFocusCodeBlock}
             />
@@ -644,6 +651,16 @@ export function Stage({
                   <i aria-hidden="true" />
                   Aligned: {appHealth.aligned}
                 </span>
+                {appHealth.drift && appHealth.drift.files.length > 0 && (
+                  <span
+                    className="health-chip health-chip--warn"
+                    data-health="drift"
+                    title={`Code edited outside the blueprint: ${appHealth.drift.files.slice(0, 12).join(', ')}${appHealth.drift.files.length > 12 ? ' …' : ''}`}
+                  >
+                    <i aria-hidden="true" />
+                    Code drift: {appHealth.drift.files.length}
+                  </span>
+                )}
                 <span className={`health-chip health-chip--${appHealth.boot === 'running' ? 'ok' : appHealth.boot === 'starting' ? 'warn' : appHealth.boot === 'error' ? 'bad' : 'idle'}`} data-health="boot" title="Local generated-app runner">
                   <i aria-hidden="true" />
                   Boot: {appHealth.boot}

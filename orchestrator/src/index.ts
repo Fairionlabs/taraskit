@@ -841,10 +841,27 @@ function readCodeManifest(session: ProjectSession): CodeManifest {
   return { status: 'none', files: [] };
 }
 
-function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
+function writeCodeManifest(session: ProjectSession, manifest: CodeManifest, options: { keepBaseline?: boolean } = {}) {
   try {
     mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
-    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    let next: CodeManifest = manifest;
+    // A ready manifest normally stamps the current app/ as the aligned baseline.
+    // Watcher updates pass keepBaseline so code-only edits stay visible as drift.
+    if (manifest.status === 'ready' && (!options.keepBaseline || !manifest.appHash)) {
+      const snapshot = appSnapshot(session);
+      if (snapshot.hash) {
+        next = {
+          ...manifest,
+          appHash: snapshot.hash,
+          baselineFiles: snapshot.files,
+        };
+        delete next.codeOnlyEdits;
+      }
+    } else if (manifest.status === 'ready' && manifest.appHash && manifest.appHash === appSnapshot(session).hash) {
+      next = { ...manifest };
+      delete next.codeOnlyEdits;
+    }
+    const text = `${JSON.stringify(next, null, 2)}\n`;
     writeFileSync(codeManifestPath(session), text);
     if (session.watch) {
       session.watch.manifestText = text;
@@ -857,12 +874,13 @@ function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
   }
 }
 
-/** Content hash of the generated app folder — detects code written during a chat run. */
-function appContentFingerprint(session: ProjectSession): string {
+/** Content hash + per-file hashes of the generated app folder. */
+function appSnapshot(session: ProjectSession): { hash: string; files: Record<string, string> } {
   const dir = codeDirPath(session);
   const files = listAppFiles(dir);
-  if (!files.length) return '';
+  if (!files.length) return { hash: '', files: {} };
   let hash = 0x811c9dc5;
+  const map: Record<string, string> = {};
   for (const file of files) {
     let content = '';
     try {
@@ -871,12 +889,39 @@ function appContentFingerprint(session: ProjectSession): string {
       content = '';
     }
     const text = `${file.path}:${content}`;
+    let fileHash = 0x811c9dc5;
     for (let index = 0; index < text.length; index += 1) {
-      hash ^= text.charCodeAt(index);
+      const code = text.charCodeAt(index);
+      hash ^= code;
       hash = Math.imul(hash, 0x01000193) >>> 0;
+      fileHash ^= code;
+      fileHash = Math.imul(fileHash, 0x01000193) >>> 0;
     }
+    map[file.path] = fileHash.toString(36).padStart(7, '0');
   }
-  return hash.toString(36).padStart(7, '0');
+  return { hash: hash.toString(36).padStart(7, '0'), files: map };
+}
+
+/** Content hash of the generated app folder — detects code written during a chat run. */
+function appContentFingerprint(session: ProjectSession): string {
+  return appSnapshot(session).hash;
+}
+
+/** Files changed in app/ since the manifest's aligned baseline (empty when aligned or no baseline). */
+function codeDriftFiles(session: ProjectSession, manifest: CodeManifest): string[] {
+  if (manifest.status !== 'ready' || !manifest.appHash) return [];
+  const snapshot = appSnapshot(session);
+  if (snapshot.hash === manifest.appHash) return [];
+  const baseline = manifest.baselineFiles;
+  if (!baseline) return ['app/'];
+  const changed: string[] = [];
+  for (const [path, hash] of Object.entries(snapshot.files)) {
+    if (baseline[path] !== hash) changed.push(path);
+  }
+  for (const path of Object.keys(baseline)) {
+    if (!(path in snapshot.files)) changed.push(path);
+  }
+  return changed.sort();
 }
 
 function listAppFiles(root: string, base = root, out: { path: string; size: number }[] = []): { path: string; size: number }[] {
@@ -1718,6 +1763,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
 
   const blockMap = readBlockMap(session);
   const orphanFiles = manifest.orphanFiles ?? (files.length ? computeOrphanFiles(listAppFiles(appDir), blockMap) : []);
+  const driftFiles = codeDriftFiles(session, manifest);
 
   let git: AppHealth['git'] = { state: 'no-repo' };
   if (existsSync(join(session.workspaceDir, '.git'))) {
@@ -1736,6 +1782,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
 
   return {
     aligned,
+    drift: { files: driftFiles },
     boot,
     schema,
     tests,
@@ -3897,9 +3944,13 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
 
   let builderTimedOut = false;
   if (opencodeAvailable) {
+    const driftFiles = codeDriftFiles(session, previousManifest);
+    const driftNote = driftFiles.length
+      ? `${instruction ? `${instruction}\n\n` : ''}Existing code-only edits outside the blueprint (preserve them unless the blueprint contradicts them, and report conflicts): ${driftFiles.slice(0, 12).join(', ')}${driftFiles.length > 12 ? ' …' : ''}`
+      : instruction;
     const prompt = buildBuilderPrompt(contract, selected.direction, {
       existingFiles: existingFiles.map((file) => file.path),
-      instruction,
+      instruction: driftNote,
       changes: changeLines,
       fileHints,
     });
@@ -4065,24 +4116,37 @@ function pollWorkspaceChanges() {
             const files = listAppFiles(codeDirPath(session));
             const blockMap = readBlockMap(session);
             const modelMap = syncModelMap(session, contract, blockMap);
+            const previous = readCodeManifest(session);
+            const hadBaseline = previous.status === 'ready' && Boolean(previous.appHash);
+            const orphanFiles = computeOrphanFiles(files, blockMap);
             const manifest: CodeManifest = {
               status: 'ready',
-              generatedAt: Date.now(),
-              contractHash: contractFingerprint(contract),
-              designId: contract?.design?.designId,
+              generatedAt: previous.generatedAt ?? Date.now(),
+              // With an existing baseline, keep the old blueprint fingerprint so a code-only
+              // edit never silently claims the blueprint is aligned.
+              contractHash: hadBaseline ? previous.contractHash : contractFingerprint(contract),
+              designId: hadBaseline ? previous.designId : contract?.design?.designId,
               agent: 'external-agent',
               files,
               ...(blockMap ? { blockMap } : {}),
               ...(modelMap ? { modelMap } : {}),
-              ...(computeOrphanFiles(files, blockMap).length
-                ? { orphanFiles: computeOrphanFiles(files, blockMap) }
+              ...(orphanFiles.length ? { orphanFiles } : {}),
+              ...(hadBaseline
+                ? { appHash: previous.appHash, ...(previous.baselineFiles ? { baselineFiles: previous.baselineFiles } : {}) }
                 : {}),
             };
-            writeCodeManifest(session, manifest);
-            writeAlignedContract(session, contract);
-            emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, {
-              code: manifest,
-            });
+            const drifted = codeDriftFiles(session, manifest);
+            if (drifted.length) manifest.codeOnlyEdits = drifted;
+            writeCodeManifest(session, manifest, { keepBaseline: true });
+            if (!hadBaseline) writeAlignedContract(session, contract);
+            emit(
+              session,
+              'code',
+              drifted.length
+                ? `Code edited outside the blueprint · ${drifted.length} file${drifted.length === 1 ? '' : 's'}`
+                : `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`,
+              { code: manifest },
+            );
           }
         }
       }
@@ -4469,6 +4533,12 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
       if (delta.changed) {
         message += `\n\n[Blueprint changes since the last aligned app code — use this to focus your work, only read what you need: ${delta.lines.slice(0, 12).join(' · ')}]`;
       }
+    }
+    const manifest = readCodeManifest(session);
+    const driftFiles = codeDriftFiles(session, manifest);
+    if (driftFiles.length) {
+      const sample = driftFiles.slice(0, 12).join(', ') + (driftFiles.length > 12 ? ' …' : '');
+      message += `\n\n[Code edited outside the blueprint since the last aligned snapshot: ${sample} — preserve these edits; if they change intended behavior, update the blueprint with the taraskit MCP tools first.]`;
     }
   }
   const agent = options.agent ?? session.agent;
@@ -5032,7 +5102,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|health|deploy|run(?:\/tests)?))?$/);
+    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|health|drift|deploy|run(?:\/tests)?))?$/);
     if (!match) {
       sendJson(res, 404, { error: 'not found' });
       return;
@@ -5150,6 +5220,30 @@ const server = createServer(async (req, res) => {
 
     if (action === 'health' && req.method === 'GET') {
       sendJson(res, 200, { ok: true, health: await computeAppHealth(session) });
+      return;
+    }
+
+    if (action === 'drift' && req.method === 'POST') {
+      if (session.busy) {
+        sendJson(res, 409, { error: 'project session is busy' });
+        return;
+      }
+      const manifest = readCodeManifest(session);
+      if (manifest.status !== 'ready') {
+        sendJson(res, 400, { error: 'No aligned app code to accept as a baseline yet.' });
+        return;
+      }
+      const snapshot = appSnapshot(session);
+      const next: CodeManifest = {
+        ...manifest,
+        generatedAt: Date.now(),
+        agent: 'accepted-drift',
+        ...(snapshot.hash ? { appHash: snapshot.hash, baselineFiles: snapshot.files } : {}),
+      };
+      delete next.codeOnlyEdits;
+      writeCodeManifest(session, next, { keepBaseline: true });
+      emit(session, 'code', `Code drift accepted as the new baseline · ${manifest.files.length} files`, { code: next });
+      sendJson(res, 200, { ok: true, manifest: next });
       return;
     }
 

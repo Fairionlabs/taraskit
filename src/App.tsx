@@ -70,6 +70,7 @@ import {
 } from './lib/docs';
 import { describeChanges, loadHistory, makeCommitId, persistHistory } from './lib/history';
 import {
+  acceptCodeDrift,
   deleteWorkspaceProject,
   fetchCodeState,
   fetchContract,
@@ -571,6 +572,7 @@ export default function App() {
   const [runner, setRunner] = useState<RunnerState>(EMPTY_RUNNER);
   const [runnerBusy, setRunnerBusy] = useState(false);
   const [appHealth, setAppHealth] = useState<AppHealth | null>(null);
+  const [codeDriftBusy, setCodeDriftBusy] = useState(false);
   const [deployState, setDeployState] = useState<DeployState>(EMPTY_DEPLOY);
   const [deployBusy, setDeployBusy] = useState(false);
   const [previewMode, setPreviewMode] = useState<'blueprint' | 'live'>('blueprint');
@@ -2661,6 +2663,22 @@ export default function App() {
     }
   }, [orchestrator, projectId, showToast]);
 
+  const handleAcceptCodeDrift = useCallback(async () => {
+    if (!orchestrator) {
+      showToast('Start the orchestrator to accept code drift');
+      return;
+    }
+    setCodeDriftBusy(true);
+    const result = await acceptCodeDrift(projectId);
+    setCodeDriftBusy(false);
+    if (result.ok && result.manifest) {
+      setCodeManifest(result.manifest);
+      showToast('Code drift accepted as the new aligned baseline');
+    } else {
+      showToast(result.error || 'Could not accept code drift — is the orchestrator online?');
+    }
+  }, [orchestrator, projectId, showToast]);
+
   /** Whole-project code scaffold — triggered by the `/code` Co-op command or a chat request. */
   const startCodegen = useCallback(
     (instruction?: string) => {
@@ -3490,6 +3508,7 @@ export default function App() {
         branch={commitBranch}
         testStatus={testStatus.suite}
         codeStatus={codeStatus}
+        codeDrift={appHealth?.drift?.files.length ?? 0}
         coopOpen={coopOpen}
         onOpenPalette={() => setCommandOpen(true)}
         projects={projects.map((entry) => ({
@@ -3723,6 +3742,8 @@ export default function App() {
             runner={runner}
             runnerBusy={runnerBusy}
             appHealth={appHealth}
+            onAcceptCodeDrift={() => void handleAcceptCodeDrift()}
+            codeDriftBusy={codeDriftBusy}
             deployState={deployState}
             deployBusy={deployBusy}
             onDeploy={() => void handleDeploy()}

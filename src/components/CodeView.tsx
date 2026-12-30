@@ -15,6 +15,10 @@ interface CodeViewProps {
   codeFiles?: CodeFile[];
   focusBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
   misalignment?: MisalignmentView | null;
+  /** Files edited in app/ outside the blueprint since the last aligned snapshot. */
+  drift?: { files: string[] } | null;
+  onAcceptDrift?: () => void;
+  driftBusy?: boolean;
   onSelectBlock?: (blockId: BlockKey) => void;
   onFocusBlock?: (blockId: BlockKey, view?: 'blueprint' | 'app') => void;
 }
@@ -69,6 +73,9 @@ export function CodeView({
   codeFiles = [],
   focusBlock = null,
   misalignment = null,
+  drift = null,
+  onAcceptDrift,
+  driftBusy = false,
   onSelectBlock,
   onFocusBlock,
 }: CodeViewProps) {
@@ -193,6 +200,34 @@ export function CodeView({
           <span>{statusDetail(codeStatus, codeManifest)}</span>
         </div>
       </div>
+
+      {drift && drift.files.length > 0 && (
+        <section className="code-drift" data-testid="code-drift">
+          <div className="code-drift-head">
+            <strong>Code edited outside the blueprint</strong>
+            <span>
+              {drift.files.length} file{drift.files.length === 1 ? '' : 's'} changed since the last aligned snapshot
+            </span>
+          </div>
+          <ul className="code-drift-files">
+            {drift.files.slice(0, 12).map((file) => (
+              <li key={file}>
+                <code>{file}</code>
+              </li>
+            ))}
+            {drift.files.length > 12 && <li className="code-drift-more">+{drift.files.length - 12} more files</li>}
+          </ul>
+          <p className="code-drift-note">
+            The blueprint is still the source of truth. Run /code to reconcile these edits with the blueprint, or accept
+            the current code as the new aligned baseline.
+          </p>
+          {onAcceptDrift && (
+            <button type="button" className="code-drift-accept" onClick={onAcceptDrift} disabled={driftBusy}>
+              {driftBusy ? 'Accepting…' : 'Accept code as baseline'}
+            </button>
+          )}
+        </section>
+      )}
 
       {codeStatus === 'stale' && (
         <section className="misalignment" data-testid="misalignment">

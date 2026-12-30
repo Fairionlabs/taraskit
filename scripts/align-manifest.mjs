@@ -90,6 +90,28 @@ const orphanFiles = files
       !path.endsWith('/wrangler.jsonc'),
   );
 
+// Same content fingerprint as the orchestrator's appSnapshot (FNV-1a over path:content).
+function appSnapshot() {
+  if (!files.length) return { hash: '', files: {} };
+  let hash = 0x811c9dc5;
+  const map = {};
+  for (const file of files) {
+    const content = readFileSync(join(appDir, file.path), 'utf8');
+    const text = `${file.path}:${content}`;
+    let fileHash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+      const code = text.charCodeAt(index);
+      hash ^= code;
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+      fileHash ^= code;
+      fileHash = Math.imul(fileHash, 0x01000193) >>> 0;
+    }
+    map[file.path] = fileHash.toString(36).padStart(7, '0');
+  }
+  return { hash: hash.toString(36).padStart(7, '0'), files: map };
+}
+
+const snapshot = appSnapshot();
 const hash = contractFingerprint(contract);
 const manifest = {
   status: 'ready',
@@ -100,6 +122,7 @@ const manifest = {
   files,
   ...(blockMap ? { blockMap } : {}),
   ...(orphanFiles.length ? { orphanFiles } : {}),
+  ...(snapshot.hash ? { appHash: snapshot.hash, baselineFiles: snapshot.files } : {}),
 };
 writeFileSync(join(ws, '.taraskit', 'code.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 writeFileSync(join(ws, '.taraskit', 'aligned-contract.json'), `${JSON.stringify(contract, null, 2)}\n`);

@@ -192,6 +192,23 @@ export async function generateAppCode(
   }
 }
 
+/** Accept code-only edits as the new aligned baseline (blueprint stays unchanged). */
+export async function acceptCodeDrift(
+  projectId: string,
+): Promise<{ ok: boolean; manifest?: CodeManifest; error?: string }> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/drift`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = (await response.json().catch(() => ({}))) as { manifest?: CodeManifest; error?: string };
+    if (response.ok && data?.manifest) return { ok: true, manifest: data.manifest };
+    return { ok: false, error: data?.error || `HTTP ${response.status}` };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function fetchOrchestratorHealth(): Promise<OrchestratorHealth | null> {
   try {
     const controller = new AbortController();
