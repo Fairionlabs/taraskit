@@ -4637,16 +4637,44 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
    HTTP
    -------------------------------------------------------------------------- */
 
-function corsHeaders(): Record<string, string> {
+function allowedOriginFor(requestOrigin: string | undefined): string {
+  const configured = (process.env.TARASKIT_STUDIO_ORIGIN ?? 'http://localhost:5173')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const fallback = configured[0] ?? ALLOWED_ORIGIN;
+  if (!requestOrigin) return fallback;
+  if (configured.includes('*') || configured.includes(requestOrigin)) return requestOrigin;
+  try {
+    const parsed = new URL(requestOrigin);
+    const host = parsed.hostname;
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    ) {
+      return requestOrigin;
+    }
+  } catch {
+    // ignore malformed origin
+  }
+  return fallback;
+}
+
+function corsHeaders(res?: ServerResponse): Record<string, string> {
+  const origin = (res as (ServerResponse & { __corsOrigin?: string }) | undefined)?.__corsOrigin ?? ALLOWED_ORIGIN;
   return {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+    'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
+    Vary: 'Origin',
   };
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders() });
+  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders(res) });
   res.end(JSON.stringify(body));
 }
 
@@ -4663,8 +4691,11 @@ async function readBody(req: IncomingMessage): Promise<any> {
 }
 
 const server = createServer(async (req, res) => {
+  (res as ServerResponse & { __corsOrigin?: string }).__corsOrigin = allowedOriginFor(
+    typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+  );
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, corsHeaders(res));
     res.end();
     return;
   }
@@ -5258,7 +5289,7 @@ const server = createServer(async (req, res) => {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         Connection: 'keep-alive',
-        ...corsHeaders(),
+        ...corsHeaders(res),
       });
       res.write(`data: ${JSON.stringify({ id: 'connected', kind: 'info', text: 'connected', time: Date.now() })}\n\n`);
       session.subscribers.add(res);
