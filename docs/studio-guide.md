@@ -294,6 +294,8 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
     the app to answer on `127.0.0.1`.
 
 ### 2.7 OpenCode agents + Block Reference (`.opencode/`)
+
+Workspaces set `default_agent: taraskit-coop` in `opencode.jsonc`, so `opencode` inside a workspace starts as the Co-op agent; slash commands `/code`, `/validate`, `/compile`, `/tests`, `/blocks`, `/context`, `/commit` are configured there too. `AGENTS.md` carries the same Co-op rules for any other MCP-capable client.
 - `taraskit-coop` — primary developer conversation agent (brief setup, system/model edits,
   design pass, tests, `/code` intent).
 - `taraskit-architect` — designs blocks/system/model from the brief.

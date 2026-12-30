@@ -86,6 +86,7 @@ npm run dev
 - `opencode` on `PATH` → orchestrator runs in **opencode** mode.
 - Force scripted mode even if OpenCode is installed: `TARASKIT_OPENCODE=off npm run dev` inside `orchestrator/`.
 - **No manual MCP config needed** — the orchestrator generates per-workspace `opencode.jsonc` + `.mcp.json`, symlinks `.opencode` (agents + Block Reference), and points OpenCode at `taraskit-mcp`.
+- **OpenCode opens as `taraskit-coop`** in a workspace (`default_agent`) and preconfigures TarasKit slash commands: `/code`, `/validate`, `/compile`, `/tests`, `/blocks`, `/context`, `/commit`. Any other MCP client reads the workspace `AGENTS.md` for the same Co-op behaviour.
 - Each workspace is a portable folder: `.taraskit/project.json` (blueprint), `app/` (generated app), `app/code-map.json`, MCP configs, agents link and `.git`.
 - **No OpenCode?** Use any MCP-capable agent (Claude Code, Cursor, Codex, …) via **Project switch → Copy MCP snippet**, or stay on the offline scripted engine.
 
