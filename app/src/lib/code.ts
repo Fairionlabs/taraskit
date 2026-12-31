@@ -34,7 +34,11 @@ export interface CodeManifest {
   /** Files not mapped to any block and not project-level docs/config (should be empty). */
   orphanFiles?: string[];
   message?: string;
-  /** Future: code-only edits that are not reflected in the blueprint. */
+  /** Content fingerprint of app/ at the last aligned snapshot (baseline for code-drift detection). */
+  appHash?: string;
+  /** Per-file content hashes at the last aligned snapshot, used to list drifted files. */
+  baselineFiles?: Record<string, string>;
+  /** Files changed in app/ since the aligned snapshot without a matching blueprint change. */
   codeOnlyEdits?: string[];
 }
 

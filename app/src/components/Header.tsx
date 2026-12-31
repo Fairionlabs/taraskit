@@ -9,6 +9,8 @@ interface HeaderProps {
   branch?: string;
   testStatus: TestSignal;
   codeStatus: CodeStatus;
+  /** Files edited in app/ outside the blueprint since the last aligned snapshot. */
+  codeDrift?: number;
   coopOpen: boolean;
   onOpenPalette?: () => void;
   projects: { id: string; title: string; active: boolean; updatedAt?: number }[];
@@ -27,6 +29,7 @@ export function Header({
   branch,
   testStatus,
   codeStatus,
+  codeDrift = 0,
   coopOpen,
   onOpenPalette,
   projects,
@@ -187,32 +190,36 @@ export function Header({
 
         <button
           type="button"
-          className={`topbar-btn topbar-code topbar-code--${codeStatus}`}
+          className={`topbar-btn topbar-code topbar-code--${codeStatus === 'ready' && codeDrift > 0 ? 'drift' : codeStatus}`}
           onClick={() => onOpenProjectModal('editor')}
           data-testid="code-status-btn"
           title={
-            codeStatus === 'ready'
-              ? 'App code is generated and aligned — open the code view'
-              : codeStatus === 'stale'
-                ? 'Blueprint changed since the app was scaffolded — run /code in AI Co-op to align them'
-                : codeStatus === 'generating'
-                  ? 'The builder agent is scaffolding the app code'
-                  : codeStatus === 'error'
-                    ? 'Code generation failed — run /code in AI Co-op to try again'
-                    : 'Code not generated yet — run /code in AI Co-op to scaffold the whole app'
+            codeStatus === 'ready' && codeDrift > 0
+              ? `Code edited outside the blueprint · ${codeDrift} file${codeDrift === 1 ? '' : 's'} changed since the last aligned snapshot — open the code view to reconcile or accept`
+              : codeStatus === 'ready'
+                ? 'App code is generated and aligned — open the code view'
+                : codeStatus === 'stale'
+                  ? 'Blueprint changed since the app was scaffolded — run /code in AI Co-op to align them'
+                  : codeStatus === 'generating'
+                    ? 'The builder agent is scaffolding the app code'
+                    : codeStatus === 'error'
+                      ? 'Code generation failed — run /code in AI Co-op to try again'
+                      : 'Code not generated yet — run /code in AI Co-op to scaffold the whole app'
           }
         >
           <Icon name="code" size={14} />
           <span className="topbar-btn-label">
-            {codeStatus === 'ready'
-              ? 'View code'
-              : codeStatus === 'stale'
-                ? 'Code not aligned'
-                : codeStatus === 'generating'
-                  ? 'Scaffolding code…'
-                  : codeStatus === 'error'
-                    ? 'Code generation failed'
-                    : 'Code not generated'}
+            {codeStatus === 'ready' && codeDrift > 0
+              ? `Code drift · ${codeDrift}`
+              : codeStatus === 'ready'
+                ? 'View code'
+                : codeStatus === 'stale'
+                  ? 'Code not aligned'
+                  : codeStatus === 'generating'
+                    ? 'Scaffolding code…'
+                    : codeStatus === 'error'
+                      ? 'Code generation failed'
+                      : 'Code not generated'}
           </span>
         </button>
 

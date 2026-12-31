@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PALETTE } from '../data/config';
 import type { DesignTheme, ImageCue } from '../lib/designs';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
+import type { PseudocodeEntry, PseudocodeMap } from '../lib/pseudocode';
 import type { MisalignmentView } from '../lib/alignment';
 import type { AppHealth, AppTestRun, DeployState, RunnerState } from '../lib/runner';
 import { buildTests, initialResults, missingLabel, testCodeFor, type TestDef } from '../lib/tests';
@@ -63,6 +64,8 @@ interface StageProps {
   runner?: RunnerState;
   runnerBusy?: boolean;
   appHealth?: AppHealth | null;
+  onAcceptCodeDrift?: () => void;
+  codeDriftBusy?: boolean;
   deployState?: DeployState;
   deployBusy?: boolean;
   onDeploy?: () => void;
@@ -88,6 +91,8 @@ interface StageProps {
   codeStatus?: CodeStatus;
   codeManifest?: CodeManifest;
   codeFiles?: CodeFile[];
+  pseudocode?: PseudocodeMap;
+  onGeneratePseudocode?: (file: string, content: string) => Promise<PseudocodeEntry | null>;
   focusCodeBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
   collapsed: boolean;
   onToggleCollapse: (collapsed: boolean) => void;
@@ -165,6 +170,8 @@ export function Stage({
   runner = { status: 'stopped', logs: [] },
   runnerBusy = false,
   appHealth = null,
+  onAcceptCodeDrift,
+  codeDriftBusy = false,
   deployState = { status: 'none' },
   deployBusy = false,
   onDeploy,
@@ -190,6 +197,8 @@ export function Stage({
   codeStatus,
   codeManifest,
   codeFiles,
+  pseudocode,
+  onGeneratePseudocode,
   focusCodeBlock,
   collapsed,
   onToggleCollapse,
@@ -498,8 +507,13 @@ export function Stage({
               codeStatus={codeStatus}
               codeManifest={codeManifest}
               codeFiles={codeFiles}
+              pseudocode={pseudocode}
+              onGeneratePseudocode={onGeneratePseudocode}
               focusBlock={focusCodeBlock}
               misalignment={misalignment}
+              drift={appHealth?.drift ?? null}
+              onAcceptDrift={onAcceptCodeDrift}
+              driftBusy={codeDriftBusy}
               onSelectBlock={onSelectBlock}
               onFocusBlock={onFocusCodeBlock}
             />
@@ -527,6 +541,9 @@ export function Stage({
       </section>
     );
   }
+
+  const showRealApp =
+    previewMode === 'live' || (previewMode === 'blueprint' && codeStatus === 'ready' && Boolean(orchestratorOnline));
 
   return (
     <section className="stage" aria-label="Live stage">
@@ -641,6 +658,16 @@ export function Stage({
                   <i aria-hidden="true" />
                   Aligned: {appHealth.aligned}
                 </span>
+                {appHealth.drift && appHealth.drift.files.length > 0 && (
+                  <span
+                    className="health-chip health-chip--warn"
+                    data-health="drift"
+                    title={`Code edited outside the blueprint: ${appHealth.drift.files.slice(0, 12).join(', ')}${appHealth.drift.files.length > 12 ? ' …' : ''}`}
+                  >
+                    <i aria-hidden="true" />
+                    Code drift: {appHealth.drift.files.length}
+                  </span>
+                )}
                 <span className={`health-chip health-chip--${appHealth.boot === 'running' ? 'ok' : appHealth.boot === 'starting' ? 'warn' : appHealth.boot === 'error' ? 'bad' : 'idle'}`} data-health="boot" title="Local generated-app runner">
                   <i aria-hidden="true" />
                   Boot: {appHealth.boot}
@@ -684,7 +711,7 @@ export function Stage({
                   Live app
                 </button>
               </div>
-              {previewMode === 'live' && (
+              {showRealApp && (
                 <div className="runner-controls" data-testid="runner-controls">
                   <span className={`runner-status runner-status--${runner.status}`} data-testid="runner-status">
                     <span className="status-dot" aria-hidden="true" />
@@ -732,7 +759,7 @@ export function Stage({
                   )}
                 </div>
               )}
-              {previewMode === 'live' && orchestratorOnline && codeStatus === 'ready' && (
+              {showRealApp && orchestratorOnline && codeStatus === 'ready' && (
                 <div className="deploy-controls" data-testid="deploy-controls">
                   {deployState.status === 'ready' && deployState.url ? (
                     <>
@@ -770,8 +797,13 @@ export function Stage({
                 </div>
               )}
             </div>
-            {previewMode === 'live' ? (
+            {showRealApp ? (
               <div className="live-app-panel" data-testid="live-app-panel" data-runner-status={runner.status}>
+                {previewMode === 'blueprint' && (
+                  <div className="preview-real-note" data-testid="preview-real-note">
+                    Blueprint preview — showing the aligned real app. It matches Live app 1:1; switch to Live app for the same controls and logs.
+                  </div>
+                )}
                 {codeStatus !== 'ready' ? (
                   <div className="live-app-message">
                     <Icon name="code" size={22} />
@@ -1017,6 +1049,8 @@ export function Stage({
             onHintsChange={onHintsChange}
             onRegenerateDesigns={onRegenerateDesigns}
             onOpenFullPage={onOpenFullPage}
+            liveAppUrl={codeStatus === 'ready' && runner.status === 'running' ? runner.url ?? null : null}
+            liveAppKey={liveReloadKey}
           />
         )}
       </div>

@@ -112,6 +112,8 @@ export type HealthLevel = 'ok' | 'warn' | 'bad' | 'idle';
 
 export interface AppHealth {
   aligned: 'aligned' | 'stale' | 'none' | 'generating' | 'error';
+  /** Code edited in app/ since the last aligned snapshot without a matching blueprint change. */
+  drift?: { files: string[] };
   boot: 'running' | 'stopped' | 'starting' | 'error';
   schema: 'ready' | 'missing' | 'not-required' | 'error';
   tests: { status: 'pass' | 'fail' | 'none'; passed: number; failed: number; ranAt?: number };

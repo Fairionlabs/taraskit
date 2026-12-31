@@ -1,5 +1,9 @@
 # TarasKit workspace — agent guide
 
+## Session startup
+Read `docs/index.md` first (it routes to everything), then `docs/project-log.md`
+(current status, open threads, lessons). Keep both updated as work completes.
+
 You are working in a TarasKit workspace. Act as the TarasKit Co-op: speak naturally,
 treat the blueprint as the source of truth, and use the `taraskit` MCP server for every
 blueprint change. Load `.opencode/skills/block-reference/SKILL.md` before editing blocks.

@@ -26,6 +26,9 @@ interface DesignsProps {
   onHintsChange: (hints: DesignHints) => void;
   onRegenerateDesigns?: () => void;
   onOpenFullPage: (id: DesignId, device: 'desktop' | 'mobile') => void;
+  /** When the generated app is aligned and the live runner is running, the selected design previews the real app. */
+  liveAppUrl?: string | null;
+  liveAppKey?: number;
 }
 
 const COLOR_FIELDS: { key: ColorHintKey; label: string }[] = [
@@ -60,11 +63,15 @@ function ScaledPrototype({
   design,
   sliders,
   present,
+  liveAppUrl,
+  liveAppKey,
 }: {
   spec: AppSpec;
   design: DesignTheme;
   sliders: Sliders;
   present: Set<BlockKey>;
+  liveAppUrl?: string | null;
+  liveAppKey?: number;
 }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.34);
@@ -87,14 +94,25 @@ function ScaledPrototype({
   return (
     <div className="design-prototype-viewport" ref={viewportRef} aria-hidden="true">
       <div className="design-prototype-canvas" style={{ width: PROTOTYPE_WIDTH, transform: `scale(${scale})` }}>
-        <PreviewApp
-          spec={spec}
-          design={design}
-          sliders={sliders}
-          present={present}
-          onEvent={() => undefined}
-          mobile={false}
-        />
+        {liveAppUrl ? (
+          <iframe
+            key={`${liveAppUrl}-${liveAppKey ?? 0}`}
+            className="design-live-frame"
+            src={liveAppUrl}
+            title={`${design.name} live app`}
+            data-testid="design-live-frame"
+            tabIndex={-1}
+          />
+        ) : (
+          <PreviewApp
+            spec={spec}
+            design={design}
+            sliders={sliders}
+            present={present}
+            onEvent={() => undefined}
+            mobile={false}
+          />
+        )}
       </div>
     </div>
   );
@@ -105,18 +123,22 @@ function DesignThumbnail({
   design,
   sliders,
   present,
+  liveAppUrl,
+  liveAppKey,
 }: {
   spec: AppSpec;
   design: DesignTheme;
   sliders: Sliders;
   present: Set<BlockKey>;
+  liveAppUrl?: string | null;
+  liveAppKey?: number;
 }) {
   return (
     <div
       className={`design-thumb design-thumb--${design.layout} design-thumb--${design.radius}${design.dark ? ' is-dark' : ''}`}
       style={thumbStyle(design)}
     >
-      <ScaledPrototype spec={spec} design={design} sliders={sliders} present={present} />
+      <ScaledPrototype spec={spec} design={design} sliders={sliders} present={present} liveAppUrl={liveAppUrl} liveAppKey={liveAppKey} />
     </div>
   );
 }
@@ -134,6 +156,8 @@ export function Designs({
   onHintsChange,
   onRegenerateDesigns,
   onOpenFullPage,
+  liveAppUrl = null,
+  liveAppKey,
 }: DesignsProps) {
   const [linkDraft, setLinkDraft] = useState('');
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -349,7 +373,14 @@ export function Designs({
             >
               {selected && <span className="design-selected-ribbon">Selected · implemented in Preview</span>}
               <div className="design-thumb-wrap">
-                <DesignThumbnail spec={spec} design={design} sliders={sliders} present={present} />
+                <DesignThumbnail
+                  spec={spec}
+                  design={design}
+                  sliders={sliders}
+                  present={present}
+                  liveAppUrl={selected ? liveAppUrl : null}
+                  liveAppKey={liveAppKey}
+                />
                 <button
                   type="button"
                   className="design-prototype-open"

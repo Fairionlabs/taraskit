@@ -6,7 +6,7 @@ import { BlockIcon, Icon } from './Icons';
 import { Inspector } from './Inspector';
 import { SystemGraph } from './SystemGraph';
 
-interface ProgramCanvasProps {
+export interface ProgramCanvasProps {
   program: CompiledProgram;
   spec: AppSpec;
   sliders: Sliders;

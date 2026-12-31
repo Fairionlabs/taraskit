@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { highlightLine } from '../lib/highlight';
 import type { MisalignmentView } from '../lib/alignment';
 import type { CodeFile, CodeManifest, CodeStatus } from '../lib/code';
+import { hashSource, type PseudocodeEntry, type PseudocodeMap } from '../lib/pseudocode';
 import type { BlockKey, CompiledProgram } from '../types';
 import { Icon } from './Icons';
 
@@ -13,8 +14,14 @@ interface CodeViewProps {
   codeStatus?: CodeStatus;
   codeManifest?: CodeManifest;
   codeFiles?: CodeFile[];
+  pseudocode?: PseudocodeMap;
+  onGeneratePseudocode?: (file: string, content: string) => Promise<PseudocodeEntry | null>;
   focusBlock?: { blockId: string; at: number; view?: 'blueprint' | 'app' } | null;
   misalignment?: MisalignmentView | null;
+  /** Files edited in app/ outside the blueprint since the last aligned snapshot. */
+  drift?: { files: string[] } | null;
+  onAcceptDrift?: () => void;
+  driftBusy?: boolean;
   onSelectBlock?: (blockId: BlockKey) => void;
   onFocusBlock?: (blockId: BlockKey, view?: 'blueprint' | 'app') => void;
 }
@@ -25,6 +32,19 @@ function blockCode(lines: { text: string; blockId?: BlockKey }[], blockId: Block
     .map((line) => line.text)
     .join('\n');
 }
+
+/** Collapse a block's code locations into one chip per file (ranges joined). */
+function groupLocations(locations: { file: string; start: number; end: number }[]): { file: string; ranges: string[] }[] {
+  const map = new Map<string, string[]>();
+  locations.forEach((location) => {
+    const ranges = map.get(location.file) ?? [];
+    ranges.push(location.start === location.end ? `${location.start}` : `${location.start}–${location.end}`);
+    map.set(location.file, ranges);
+  });
+  return [...map.entries()].map(([file, ranges]) => ({ file, ranges }));
+}
+
+const VISIBLE_LOCATION_CHIPS = 6;
 
 function statusTitle(status: CodeStatus): string {
   switch (status) {
@@ -67,14 +87,23 @@ export function CodeView({
   codeStatus = 'none',
   codeManifest,
   codeFiles = [],
+  pseudocode,
+  onGeneratePseudocode,
   focusBlock = null,
   misalignment = null,
+  drift = null,
+  onAcceptDrift,
+  driftBusy = false,
   onSelectBlock,
   onFocusBlock,
 }: CodeViewProps) {
   const [copied, setCopied] = useState(false);
   const [view, setView] = useState<'blueprint' | 'app'>('blueprint');
   const [selectedFile, setSelectedFile] = useState('');
+  const [locationsExpanded, setLocationsExpanded] = useState(false);
+  const [showPseudocode, setShowPseudocode] = useState(false);
+  const [pseudocodeBusy, setPseudocodeBusy] = useState(false);
+  const [pseudocodeError, setPseudocodeError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const appScrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
@@ -106,6 +135,11 @@ export function CodeView({
   }, [codeFiles, selectedFile]);
 
   const focusLocations = focusBlock ? codeManifest?.blockMap?.[focusBlock.blockId] ?? [] : [];
+  const locationGroups = groupLocations(focusLocations);
+
+  useEffect(() => {
+    setLocationsExpanded(false);
+  }, [focusBlock?.blockId, focusBlock?.at]);
 
   // Jump into the generated app code at the block's locations when opened from the inspector.
   // Stale (not aligned) code still opens — it is the last generated code.
@@ -159,9 +193,49 @@ export function CodeView({
   );
 
   const activeFile = codeFiles.find((file) => file.path === selectedFile) ?? codeFiles[0];
+  const activeContent = activeFile?.content ?? '';
+  const activeHash = hashSource(activeContent);
+  const pseudocodeEntry = activeFile ? pseudocode?.[activeFile.path] : undefined;
+  const pseudocodeStale = Boolean(pseudocodeEntry && pseudocodeEntry.sourceHash !== activeHash);
+
+  // Picking another file (or focusing a block) always lands on the real code first.
+  useEffect(() => {
+    setShowPseudocode(false);
+    setPseudocodeError(null);
+  }, [selectedFile, focusBlock?.at]);
+
+  const generatePseudocodeForActive = async () => {
+    if (!activeFile || pseudocodeBusy) return;
+    if (!onGeneratePseudocode) {
+      setPseudocodeError('Pseudocode is not available right now — reload the Studio and try again.');
+      return;
+    }
+    const file = activeFile.path;
+    setPseudocodeBusy(true);
+    setPseudocodeError(null);
+    try {
+      const entry = await onGeneratePseudocode(file, activeFile.content ?? '');
+      if (entry) setShowPseudocode(true);
+      else setPseudocodeError('Could not generate pseudocode — is the orchestrator running? Try again.');
+    } catch {
+      setPseudocodeError('Could not generate pseudocode — is the orchestrator running? Try again.');
+    } finally {
+      setPseudocodeBusy(false);
+    }
+  };
+
+  const togglePseudocode = () => {
+    if (pseudocodeBusy) return;
+    if (pseudocodeEntry) {
+      setShowPseudocode((open) => !open);
+      return;
+    }
+    void generatePseudocodeForActive();
+  };
 
   const handleCopy = async () => {
-    const text = view === 'app' ? activeFile?.content ?? '' : program.code;
+    const text =
+      view === 'app' ? (showPseudocode ? pseudocodeEntry?.text ?? '' : activeFile?.content ?? '') : program.code;
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -193,6 +267,34 @@ export function CodeView({
           <span>{statusDetail(codeStatus, codeManifest)}</span>
         </div>
       </div>
+
+      {drift && drift.files.length > 0 && (
+        <section className="code-drift" data-testid="code-drift">
+          <div className="code-drift-head">
+            <strong>Code edited outside the blueprint</strong>
+            <span>
+              {drift.files.length} file{drift.files.length === 1 ? '' : 's'} changed since the last aligned snapshot
+            </span>
+          </div>
+          <ul className="code-drift-files">
+            {drift.files.slice(0, 12).map((file) => (
+              <li key={file}>
+                <code>{file}</code>
+              </li>
+            ))}
+            {drift.files.length > 12 && <li className="code-drift-more">+{drift.files.length - 12} more files</li>}
+          </ul>
+          <p className="code-drift-note">
+            The blueprint is still the source of truth. Run /code to reconcile these edits with the blueprint, or accept
+            the current code as the new aligned baseline.
+          </p>
+          {onAcceptDrift && (
+            <button type="button" className="code-drift-accept" onClick={onAcceptDrift} disabled={driftBusy}>
+              {driftBusy ? 'Accepting…' : 'Accept code as baseline'}
+            </button>
+          )}
+        </section>
+      )}
 
       {codeStatus === 'stale' && (
         <section className="misalignment" data-testid="misalignment">
@@ -327,52 +429,150 @@ export function CodeView({
               </div>
             ) : null}
             <div className="app-code-head">
-              <span className="code-filename">{activeFile?.path ?? 'file'}</span>
-              <button type="button" className="copy-btn" onClick={handleCopy} aria-label="Copy app code file">
-                <Icon name={copied ? 'check' : 'copy'} size={14} />
-                {copied ? 'Copied' : 'Copy'}
-              </button>
+              <span className="code-filename">
+                {showPseudocode ? 'Pseudocode · ' : ''}
+                {activeFile?.path ?? 'file'}
+              </span>
+              {showPseudocode && pseudocodeEntry && (
+                <span className="pseudocode-meta">
+                  <span className="pseudocode-badge">{pseudocodeEntry.engine === 'ai' ? 'AI' : 'scripted'}</span>
+                  {pseudocodeStale && (
+                    <>
+                      <span className="pseudocode-badge pseudocode-badge--stale" data-testid="pseudocode-stale">
+                        Outdated — code changed
+                      </span>
+                      <button
+                        type="button"
+                        className="pseudocode-regenerate"
+                        data-testid="pseudocode-regenerate"
+                        onClick={() => void generatePseudocodeForActive()}
+                        disabled={pseudocodeBusy}
+                      >
+                        {pseudocodeBusy ? 'Regenerating…' : 'Regenerate'}
+                      </button>
+                    </>
+                  )}
+                </span>
+              )}
+              <div className="app-code-head-actions">
+                <button
+                  type="button"
+                  className={`copy-btn pseudocode-toggle${showPseudocode ? ' is-active' : ''}`}
+                  data-testid="pseudocode-toggle"
+                  onClick={togglePseudocode}
+                  disabled={pseudocodeBusy}
+                  aria-pressed={showPseudocode}
+                  title={
+                    pseudocodeEntry
+                      ? showPseudocode
+                        ? 'Back to code'
+                        : pseudocodeStale
+                          ? 'Show pseudocode (outdated — regenerate to refresh)'
+                          : 'Show pseudocode'
+                      : 'Generate pseudocode for this file'
+                  }
+                >
+                  {pseudocodeBusy ? (
+                    <span className="spinner spinner--small" aria-hidden="true" />
+                  ) : (
+                    <Icon name="sparkles" size={14} />
+                  )}
+                  {pseudocodeBusy ? 'Generating…' : pseudocodeEntry ? (showPseudocode ? 'Code' : 'Pseudocode') : 'Pseudocode'}
+                </button>
+                <button
+                  type="button"
+                  className="copy-btn"
+                  onClick={handleCopy}
+                  aria-label={showPseudocode ? 'Copy pseudocode' : 'Copy app code file'}
+                >
+                  <Icon name={copied ? 'check' : 'copy'} size={14} />
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
             </div>
-            {focusLocations.length > 0 && (
-              <div className="app-code-locations" data-testid="app-code-locations">
-                <span className="app-code-locations-label">Block code</span>
-                {focusLocations.map((location) => (
-                  <button
-                    type="button"
-                    key={`${location.file}:${location.start}:${location.end}`}
-                    className={`app-code-location${location.file === activeFile?.path ? ' is-active' : ''}`}
-                    onClick={() => setSelectedFile(location.file)}
-                    title={location.symbol}
-                  >
-                    <code>{location.file}</code>
-                    <span>
-                      {location.start}–{location.end}
-                    </span>
-                  </button>
-                ))}
+            {pseudocodeBusy && (
+              <div className="pseudocode-loading" role="status" data-testid="pseudocode-loading">
+                <span className="spinner spinner--small" aria-hidden="true" />
+                <span>
+                  Generating pseudocode for <code>{activeFile?.path ?? 'this file'}</code>… this can take a few seconds.
+                </span>
               </div>
             )}
-            <div className="code-scroll app-code-scroll" ref={appScrollRef}>
-              <pre className="code-pre app-code-pre" aria-label={`Generated app file ${activeFile?.path ?? ''}`}>
-                <code>
-                  {(activeFile?.content ?? '// No content returned for this file.').split('\n').map((line, index) => {
-                    const lineNumber = index + 1;
-                    const inFocus = focusLocations.some(
-                      (location) =>
-                        location.file === activeFile?.path && lineNumber >= location.start && lineNumber <= location.end,
-                    );
-                    return (
-                      <div className={`app-code-line${inFocus ? ' is-highlighted' : ''}`} key={lineNumber}>
+            {pseudocodeError && (
+              <div className="pseudocode-error" role="alert" data-testid="pseudocode-error">
+                {pseudocodeError}
+              </div>
+            )}
+            {locationGroups.length > 0 && (() => {
+              const visibleGroups = locationsExpanded ? locationGroups : locationGroups.slice(0, VISIBLE_LOCATION_CHIPS);
+              const hiddenGroups = locationGroups.length - visibleGroups.length;
+              return (
+                <div className="app-code-locations" data-testid="app-code-locations">
+                  <span className="app-code-locations-label">Block code</span>
+                  {visibleGroups.map((group) => (
+                    <button
+                      type="button"
+                      key={group.file}
+                      className={`app-code-location${group.file === activeFile?.path ? ' is-active' : ''}`}
+                      onClick={() => setSelectedFile(group.file)}
+                      title={`${group.file} · ${group.ranges.join(', ')}`}
+                    >
+                      <code>{group.file}</code>
+                      <span>{group.ranges.join(', ')}</span>
+                    </button>
+                  ))}
+                  {locationGroups.length > VISIBLE_LOCATION_CHIPS && (
+                    <button
+                      type="button"
+                      className="app-code-locations-toggle"
+                      data-testid="app-code-locations-toggle"
+                      aria-expanded={locationsExpanded}
+                      onClick={() => setLocationsExpanded((open) => !open)}
+                    >
+                      {locationsExpanded ? 'Show fewer' : `+${hiddenGroups} more file${hiddenGroups === 1 ? '' : 's'}`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+            {showPseudocode && pseudocodeEntry ? (
+              <div className="code-scroll app-code-scroll" data-testid="pseudocode-view">
+                <pre className="code-pre app-code-pre pseudocode-pre" aria-label={`Pseudocode for ${activeFile?.path ?? ''}`}>
+                  <code>
+                    {pseudocodeEntry.text.split('\n').map((line, index) => (
+                      <div className="app-code-line" key={index}>
                         <span className="line-num" aria-hidden="true">
-                          {String(lineNumber).padStart(2, '0')}
+                          {String(index + 1).padStart(2, '0')}
                         </span>
                         <span className="line-text">{line || ' '}</span>
                       </div>
-                    );
-                  })}
-                </code>
-              </pre>
-            </div>
+                    ))}
+                  </code>
+                </pre>
+              </div>
+            ) : (
+              <div className="code-scroll app-code-scroll" ref={appScrollRef}>
+                <pre className="code-pre app-code-pre" aria-label={`Generated app file ${activeFile?.path ?? ''}`}>
+                  <code>
+                    {(activeFile?.content ?? '// No content returned for this file.').split('\n').map((line, index) => {
+                      const lineNumber = index + 1;
+                      const inFocus = focusLocations.some(
+                        (location) =>
+                          location.file === activeFile?.path && lineNumber >= location.start && lineNumber <= location.end,
+                      );
+                      return (
+                        <div className={`app-code-line${inFocus ? ' is-highlighted' : ''}`} key={lineNumber}>
+                          <span className="line-num" aria-hidden="true">
+                            {String(lineNumber).padStart(2, '0')}
+                          </span>
+                          <span className="line-text">{line || ' '}</span>
+                        </div>
+                      );
+                    })}
+                  </code>
+                </pre>
+              </div>
+            )}
           </div>
         </div>
       ) : (

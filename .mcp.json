@@ -3,7 +3,7 @@
     "taraskit": {
       "command": "node",
       "args": [
-        "/home/rasha/tessera/taraskit-mcp/dist/server.js"
+        "/home/rasha/taraskit-workspaces/my-app/app/taraskit-mcp/dist/server.js"
       ],
       "env": {
         "TARASKIT_PROJECT_FILE": "/home/rasha/taraskit-workspaces/my-app/.taraskit/project.json"

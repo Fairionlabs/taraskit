@@ -44,6 +44,85 @@ async function coop(page: import('@playwright/test').Page, command: string) {
   await input.press('Enter');
 }
 
+function fnvHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36).padStart(7, '0');
+}
+
+interface PseudocodeStore {
+  posts: string[];
+  files: Record<string, unknown>;
+  delayMs?: number;
+}
+
+/** Mock a connected orchestrator whose code manifest is ready (for inspector/code-state tests). */
+async function mockOrchestratorWithCode(
+  page: import('@playwright/test').Page,
+  projectId: string,
+  manifest: Record<string, unknown>,
+  files: unknown[] = [],
+  pseudocodeStore: PseudocodeStore | null = null,
+) {
+  await page.route('http://127.0.0.1:4317/**', async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname === '/health') return route.fulfill({ json: { ok: true, mode: 'opencode', agent: 'taraskit-coop' } });
+    if (url.pathname === '/api/projects') return route.fulfill({ json: { projects: [] } });
+    if (url.pathname.endsWith('/code') && method === 'GET') {
+      return route.fulfill({ json: { manifest, contractHash: null, files } });
+    }
+    if (url.pathname.endsWith('/pseudocode') && method === 'GET') {
+      return route.fulfill({ json: { files: pseudocodeStore?.files ?? {} } });
+    }
+    if (url.pathname.endsWith('/pseudocode') && method === 'POST') {
+      const body = route.request().postDataJSON() as { file?: string; content?: string };
+      if (!pseudocodeStore || !body?.file) return route.fulfill({ status: 400, json: { error: 'file required' } });
+      if (pseudocodeStore.delayMs) await new Promise((resolve) => setTimeout(resolve, pseudocodeStore.delayMs));
+      pseudocodeStore.posts.push(body.file);
+      const entry = {
+        text: `1. Regenerated steps for ${body.file}\n2. Done`,
+        sourceHash: fnvHash(body.content ?? ''),
+        generatedAt: Date.now(),
+        engine: 'scripted',
+      };
+      pseudocodeStore.files[body.file] = entry;
+      return route.fulfill({ json: { ok: true, entry } });
+    }
+    if (url.pathname.endsWith('/health') && url.pathname !== '/health') {
+      return route.fulfill({
+        json: {
+          health: {
+            aligned: 'aligned',
+            boot: 'stopped',
+            schema: 'ready',
+            tests: { status: 'none', passed: 0, failed: 0 },
+            orphans: { count: 0, files: [] },
+            git: { state: 'clean' },
+          },
+        },
+      });
+    }
+    if (url.pathname.endsWith('/run') && method === 'GET') return route.fulfill({ json: { run: { status: 'stopped', logs: [] } } });
+    if (url.pathname.endsWith('/deploy') && method === 'GET') return route.fulfill({ json: { deploy: { status: 'none' } } });
+    if (url.pathname.endsWith('/run/tests') && method === 'GET') return route.fulfill({ json: { run: null } });
+    if (url.pathname.endsWith('/tests') && method === 'GET') return route.fulfill({ json: { tests: null } });
+    if (url.pathname.endsWith('/history') && method === 'GET') return route.fulfill({ json: { entries: [] } });
+    if (url.pathname.endsWith('/session') && method === 'GET') {
+      return route.fulfill({ json: { projectId, busy: false, events: [], metrics: null } });
+    }
+    if (url.pathname.endsWith('/contract') && method === 'GET') return route.fulfill({ status: 404, json: { error: 'no contract' } });
+    return route.fulfill({ status: 200, json: { ok: true } });
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
+}
+
 test('right side is UI-only: preview and designs (no directions tab)', async ({ page }) => {
   await resetStudio(page);
   await expect(page.locator('.stage-tab')).toHaveCount(2);
@@ -140,6 +219,224 @@ test('block inspector shows ports, per-block code and opens the editor focused o
   await closeProject(page);
 });
 
+test('block inspector is the same in full screen: View code enabled and opens focused', async ({ page }) => {
+  await mockOrchestratorWithCode(page, 'proj-fs-inspector', {
+    status: 'ready',
+    files: [{ path: 'src/app.js', size: 40 }],
+    agent: 'scripted',
+  });
+
+  // Normal canvas: View code is enabled when app code exists.
+  await page.locator('[data-block="storage"]').click();
+  await expect(page.locator('.inspector-btn--primary')).toBeEnabled();
+  await page.locator('.inspector .icon-btn').click();
+
+  // Full screen: same inspector props — View code is enabled and opens the editor focused on the block.
+  await page.locator('[aria-label="View program graph in full screen"]').click();
+  await expect(page.locator('.graph-fullscreen')).toBeVisible();
+  await page.locator('.graph-fullscreen [data-block="storage"]').click();
+  await expect(page.locator('.graph-fullscreen .inspector h3')).toHaveText('Reservation store');
+  await expect(page.locator('.graph-fullscreen .inspector-btn--primary')).toBeEnabled();
+  await page.locator('.graph-fullscreen .inspector-btn--primary').click();
+  await expect(page.locator('.graph-fullscreen')).toHaveCount(0);
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
+  await closeProject(page);
+});
+
+test('block inspector keeps actions visible when "Code lives in" is long', async ({ page }) => {
+  const locations = Array.from({ length: 24 }, (_, index) => ({
+    file: `src/very/deep/generated/folder/block-file-${index + 1}.tsx`,
+    start: index * 10 + 1,
+    end: index * 10 + 9,
+  }));
+  await mockOrchestratorWithCode(page, 'proj-long-code-map', {
+    status: 'ready',
+    files: [{ path: 'src/app.tsx', size: 40 }],
+    agent: 'scripted',
+    blockMap: { storage: locations },
+  });
+
+  const assertActionsVisible = async (scope: string) => {
+    await expect(page.locator(`${scope}.inspector-code-files`)).toBeVisible();
+    // Code locations scroll with the panel content, not pushing the action row out.
+    await expect(page.locator(`${scope}.inspector-scroll .inspector-code-files`)).toBeVisible();
+    const actions = page.locator(`${scope}.inspector-actions`);
+    await expect(actions).toBeVisible();
+    const box = await actions.boundingBox();
+    expect(box).not.toBeNull();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900);
+    await page.locator(`${scope}.inspector-btn`, { hasText: 'View in blueprint' }).click();
+    await expect(page.locator('.graph-fullscreen')).toHaveCount(0);
+    await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
+    await closeProject(page);
+  };
+
+  // Regular view.
+  await page.locator('[data-block="storage"]').click();
+  await assertActionsVisible('');
+  await page.locator('.inspector .icon-btn').click();
+
+  // Full screen.
+  await page.locator('[aria-label="View program graph in full screen"]').click();
+  await expect(page.locator('.graph-fullscreen')).toBeVisible();
+  await page.locator('.graph-fullscreen [data-block="storage"]').click();
+  await assertActionsVisible('.graph-fullscreen ');
+});
+
+test('View code shows code even when a block maps to many files', async ({ page }) => {
+  const files = Array.from({ length: 12 }, (_, index) => {
+    const path = `src/very/deep/generated/folder/block-file-${index + 1}.tsx`;
+    return {
+      path,
+      size: 140,
+      content: Array.from({ length: 20 }, (_, line) => `const line${line + 1} = ${line + 1};`).join('\n'),
+    };
+  });
+  const blockMap = {
+    storage: files.flatMap((file) => [
+      { file: file.path, start: 1, end: 3 },
+      { file: file.path, start: 10, end: 12 },
+    ]),
+  };
+  await mockOrchestratorWithCode(
+    page,
+    'proj-long-code-files',
+    { status: 'ready', files: files.map(({ path, size }) => ({ path, size })), agent: 'scripted', blockMap },
+    files,
+  );
+
+  await page.locator('[data-block="storage"]').click();
+  await page.locator('.inspector-btn--primary').click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
+  await expect(page.locator('[data-testid="app-code-view"]')).toBeVisible();
+
+  // Chips are grouped by file (two ranges → one chip) and capped: 12 files → 6 visible + "+6 more files".
+  const chips = page.locator('.app-code-location');
+  await expect(chips).toHaveCount(6);
+  await expect(page.locator('[data-testid="app-code-locations-toggle"]')).toHaveText('+6 more files');
+  await expect(page.locator('.app-code-locations')).toContainText('1–3, 10–12');
+
+  // The code area stays visible and scrollable instead of being pushed out by the chip bar.
+  const scroll = page.locator('.app-code-scroll');
+  const scrollBox = await scroll.boundingBox();
+  expect(scrollBox).not.toBeNull();
+  expect(scrollBox?.height ?? 0).toBeGreaterThan(120);
+  expect((scrollBox?.y ?? 0) + (scrollBox?.height ?? 0)).toBeLessThanOrEqual(900);
+  await expect(page.locator('.app-code-line').first()).toBeVisible();
+
+  // Expanding shows every file chip (bounded by its own scroll), and a chip jumps to its file.
+  await page.locator('[data-testid="app-code-locations-toggle"]').click();
+  await expect(chips).toHaveCount(12);
+  await expect(page.locator('[data-testid="app-code-locations-toggle"]')).toHaveText('Show fewer');
+  const locationsBox = await page.locator('.app-code-locations').boundingBox();
+  expect(locationsBox?.height ?? 0).toBeLessThanOrEqual(80);
+  await chips.filter({ hasText: 'block-file-9.tsx' }).click();
+  await expect(page.locator('.code-filename')).toContainText('block-file-9.tsx');
+  await expect(page.locator('.app-code-scroll')).toContainText('const line10 = 10;');
+});
+
+test('View code generates pseudocode on demand, marks it outdated and regenerates on request', async ({ page }) => {
+  const fileA = 'src/a.tsx';
+  const fileB = 'src/b.tsx';
+  const contentA = 'export function A() {\n  return 1;\n}\n';
+  const contentB = 'export function B() {\n  return 2;\n}\n';
+  const files = [
+    { path: fileA, size: contentA.length, content: contentA },
+    { path: fileB, size: contentB.length, content: contentB },
+  ];
+  const store: PseudocodeStore = {
+    posts: [],
+    delayMs: 300,
+    files: {
+      [fileA]: { text: '1. Old cached step', sourceHash: 'oldhash', generatedAt: 1, engine: 'scripted' },
+    },
+  };
+  await mockOrchestratorWithCode(
+    page,
+    'proj-pseudocode',
+    {
+      status: 'ready',
+      files: files.map(({ path, size }) => ({ path, size })),
+      agent: 'scripted',
+      blockMap: {
+        storage: [
+          { file: fileA, start: 1, end: 3 },
+          { file: fileB, start: 1, end: 3 },
+        ],
+      },
+    },
+    files,
+    store,
+  );
+
+  await page.locator('[data-block="storage"]').click();
+  await page.locator('.inspector-btn--primary').click();
+  await expect(page.locator('[data-testid="app-code-view"]')).toBeVisible();
+  await expect(page.locator('.app-code-scroll')).toContainText('export function A()');
+
+  // Cached pseudocode opens without calling the AI; changed code marks it outdated (no auto-regenerate).
+  const toggle = page.locator('[data-testid="pseudocode-toggle"]');
+  await expect(toggle).toContainText('Pseudocode');
+  await toggle.click();
+  await expect(page.locator('[data-testid="pseudocode-view"]')).toContainText('Old cached step');
+  await expect(page.locator('[data-testid="pseudocode-stale"]')).toContainText('Outdated — code changed');
+  expect(store.posts).toHaveLength(0);
+
+  // Regenerate on request shows a visible loading banner, updates the cache and clears the outdated badge.
+  await page.locator('[data-testid="pseudocode-regenerate"]').click();
+  await expect(page.locator('[data-testid="pseudocode-loading"]')).toBeVisible();
+  await expect(page.locator('[data-testid="pseudocode-view"]')).toContainText(`Regenerated steps for ${fileA}`, {
+    timeout: 10_000,
+  });
+  await expect(page.locator('[data-testid="pseudocode-loading"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="pseudocode-stale"]')).toHaveCount(0);
+  expect(store.posts).toEqual([fileA]);
+
+  // Toggle back to code and to pseudocode again: cached, no extra generation.
+  await expect(toggle).toContainText('Code');
+  await toggle.click();
+  await expect(page.locator('.app-code-scroll')).toContainText('export function A()');
+  await toggle.click();
+  await expect(page.locator('[data-testid="pseudocode-view"]')).toContainText(`Regenerated steps for ${fileA}`);
+  expect(store.posts).toEqual([fileA]);
+
+  // Another file with no cache lands on code first, then generates on first click.
+  await page.locator('.app-code-location', { hasText: 'b.tsx' }).click();
+  await expect(page.locator('.app-code-scroll')).toContainText('export function B()');
+  await expect(toggle).toContainText('Pseudocode');
+  await toggle.click();
+  await expect(page.locator('[data-testid="pseudocode-view"]')).toContainText(`Regenerated steps for ${fileB}`, {
+    timeout: 10_000,
+  });
+  expect(store.posts).toEqual([fileA, fileB]);
+  await expect(page.locator('[data-testid="pseudocode-stale"]')).toHaveCount(0);
+});
+
+test('block inspector stays inside the viewport and scrolls on narrow screens', async ({ page }) => {
+  await resetStudio(page);
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.locator('[data-block="storage"]').click();
+
+  // The floating inspector never extends below the viewport, so its actions stay reachable.
+  const box = await page.locator('.inspector').boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(600);
+  const actions = await page.locator('.inspector-actions').boundingBox();
+  expect((actions?.y ?? 0) + (actions?.height ?? 0)).toBeLessThanOrEqual(600);
+
+  // Its content scrolls inside the panel and the actions remain visible.
+  const scroll = page.locator('.inspector-scroll');
+  const before = await scroll.evaluate((el) => ({ scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+  expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
+  await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+  await page.locator('.inspector-btn', { hasText: 'View in blueprint' }).click();
+  await expect(page.locator('.project-modal-head h3')).toHaveText('Project editor');
+});
+
 test('double-click collapses and expands sections', async ({ page }) => {
   await resetStudio(page);
   await page.locator('[aria-label="Toggle blocks palette"]').click();
@@ -233,6 +530,91 @@ test('AI Co-op applies natural-language requests to the graph', async ({ page })
   await coop(page, 'add a cache block');
   await expect(page.locator('.coop-line--success').last()).toContainText('Applied to the project', { timeout: 10_000 });
   await expect(page.locator('[data-block="cache"]')).toBeVisible();
+});
+
+test('AI Co-op switches between build and plan mode', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.topbar-btn--coop').click();
+  const toggle = page.locator('[data-testid="coop-mode-toggle"]');
+  await expect(toggle).toContainText('Build');
+
+  // Plan mode is read-only: mutating slash commands and natural-language edits are blocked.
+  await toggle.click();
+  await expect(toggle).toContainText('Plan');
+  await expect(page.locator('.coop-terminal')).toHaveClass(/is-plan/);
+  await coop(page, '/add modifier PDF export --role "Renders a PDF receipt"');
+  await expect(page.locator('.coop-line--error').last()).toContainText('Plan mode is read-only');
+  await expect(page.locator('[data-block="pdf-export"]')).toHaveCount(0);
+
+  await coop(page, 'add a cache block');
+  await expect(page.locator('.coop-terminal')).toContainText('proposal only; nothing changed');
+  await expect(page.locator('[data-block="cache"]')).toHaveCount(0);
+
+  // /build switches back; mutations apply.
+  await coop(page, '/build');
+  await expect(toggle).toContainText('Build');
+  await coop(page, '/add modifier PDF export --role "Renders a PDF receipt"');
+  await expect(page.locator('.coop-line--success').last()).toContainText('Added pdf-export', { timeout: 10_000 });
+  await expect(page.locator('[data-block="pdf-export"]')).toBeVisible();
+
+  // Tab toggles the mode when the command palette is closed, and the mode persists per project.
+  const input = page.getByLabel('AI Co-op command');
+  await input.focus();
+  await input.press('Tab');
+  await expect(toggle).toContainText('Plan');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.locator('.topbar-btn--coop').click();
+  await expect(page.locator('[data-testid="coop-mode-toggle"]')).toContainText('Plan');
+});
+
+test('AI Co-op /config and /tune edit config keys and tuning bars from the terminal', async ({ page }) => {
+  await resetStudio(page);
+  await page.locator('.topbar-btn--coop').click();
+  await expect(page.locator('[data-testid="coop-status"]')).toBeVisible();
+  await expect(page.locator('.coop-prompt')).toContainText('build');
+
+  // /config list shows the generated keys.
+  await coop(page, '/config');
+  await expect(page.locator('.coop-line--output').last()).toContainText('STRIPE_SECRET_KEY', { timeout: 10_000 });
+
+  // /config add creates a custom key; /config set edits it.
+  await coop(page, '/config add PAYMENTS_WEBHOOK_SECRET --provider Stripe --env production --note "Webhook signing"');
+  await expect(page.locator('.coop-line--success').last()).toContainText('Added config key PAYMENTS_WEBHOOK_SECRET', {
+    timeout: 10_000,
+  });
+  await coop(page, '/config set PAYMENTS_WEBHOOK_SECRET --provider "Stripe Billing" --env preview');
+  await expect(page.locator('.coop-line--success').last()).toContainText('Updated config key PAYMENTS_WEBHOOK_SECRET', {
+    timeout: 10_000,
+  });
+
+  // /tune sets a tuning bar (debounced retune).
+  await coop(page, '/tune security 80');
+  await expect(page.locator('.coop-line--success').last()).toContainText('Security bar → 80', { timeout: 10_000 });
+
+  // Config window lists the custom key with its edited provider.
+  await page.locator('.topbar-btn--coop').click();
+  await openProject(page, 'Config');
+  await expect(page.locator('.config-item', { hasText: 'PAYMENTS_WEBHOOK_SECRET' })).toContainText('Stripe Billing');
+  await closeProject(page);
+
+  // Plan mode blocks /config changes and /tune, but /config list still works.
+  await page.locator('.topbar-btn--coop').click();
+  await coop(page, '/plan');
+  await expect(page.locator('.coop-prompt')).toContainText('plan');
+  await coop(page, '/config add BLOCKED_KEY');
+  await expect(page.locator('.coop-line--error').last()).toContainText('Plan mode is read-only');
+  await coop(page, '/tune security 20');
+  await expect(page.locator('.coop-line--error').last()).toContainText('Plan mode is read-only');
+  await coop(page, '/config');
+  await expect(page.locator('.coop-line--output').last()).toContainText('PAYMENTS_WEBHOOK_SECRET');
+  await coop(page, '/config remove PAYMENTS_WEBHOOK_SECRET');
+  await expect(page.locator('.coop-line--error').last()).toContainText('Plan mode is read-only');
+
+  // Ctrl+L clears the transcript like a terminal.
+  const input = page.getByLabel('AI Co-op command');
+  await input.focus();
+  await input.press('Control+l');
+  await expect(page.locator('.coop-line')).toHaveCount(0);
 });
 
 test('AI Co-op accepts attachments and expands to full screen', async ({ page }) => {

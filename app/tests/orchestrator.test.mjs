@@ -4,7 +4,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { startOrchestrator, sampleSystemContract, waitFor } from './orchestrator-harness.mjs';
+import { pathToFileURL } from 'node:url';
+import { appRoot, startOrchestrator, sampleSystemContract, waitFor } from './orchestrator-harness.mjs';
+import { registerTsHooks } from './ts-hooks.mjs';
+
+registerTsHooks();
+const { hashSource } = await import(pathToFileURL(join(appRoot, 'src/lib/pseudocode.ts')).href);
 
 let orch;
 
@@ -157,4 +162,173 @@ test('t-workspace-sync: Workspace folder is the shared source of truth', async (
   assert.equal(manifest.status, 'ready');
   assert.ok(manifest.files.some((file) => file.path === 'index.html'));
   subscription.close();
+});
+
+test('t-pseudocode: Pseudocode is generated on request and cached per file', async () => {
+  const created = await orch.api('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Pseudo Co-op' }),
+  });
+  assert.equal(created.status, 200);
+  const projectId = created.data.projectId;
+  const workspaceDir = created.data.workspaceDir;
+
+  const empty = await orch.api(`/api/projects/${projectId}/pseudocode`);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(empty.data.files, {});
+
+  const content = 'export function add(a, b) {\n  if (!a) return 0;\n  return a + b;\n}\n';
+  const generated = await orch.api(`/api/projects/${projectId}/pseudocode`, {
+    method: 'POST',
+    body: JSON.stringify({ file: 'src/math.js', content }),
+  });
+  assert.equal(generated.status, 200);
+  assert.equal(generated.data.ok, true);
+  const entry = generated.data.entry;
+  assert.equal(entry.engine, 'scripted');
+  assert.match(entry.text, /add\(a, b\)/);
+  assert.match(entry.text, /If not a/);
+  assert.match(entry.text, /Return a \+ b/);
+  assert.equal(entry.sourceHash, hashSource(content));
+
+  // Persisted in workspace .taraskit/pseudocode.json and returned by GET.
+  const stored = JSON.parse(readFileSync(join(workspaceDir, '.taraskit', 'pseudocode.json'), 'utf8'));
+  assert.equal(stored.files['src/math.js'].text, entry.text);
+  const fetched = await orch.api(`/api/projects/${projectId}/pseudocode`);
+  assert.equal(fetched.data.files['src/math.js'].sourceHash, entry.sourceHash);
+
+  // Changing code does not regenerate: the cached entry keeps its old hash until a POST is requested.
+  const changed = 'export function add(a, b) {\n  return a + b;\n}\n';
+  const before = await orch.api(`/api/projects/${projectId}/pseudocode`);
+  assert.equal(before.data.files['src/math.js'].sourceHash, hashSource(content));
+  assert.notEqual(hashSource(content), hashSource(changed));
+  const regenerated = await orch.api(`/api/projects/${projectId}/pseudocode`, {
+    method: 'POST',
+    body: JSON.stringify({ file: 'src/math.js', content: changed }),
+  });
+  assert.equal(regenerated.data.entry.sourceHash, hashSource(changed));
+  assert.doesNotMatch(regenerated.data.entry.text, /If not a/);
+
+  // Unsafe paths are rejected.
+  const bad = await orch.api(`/api/projects/${projectId}/pseudocode`, {
+    method: 'POST',
+    body: JSON.stringify({ file: '../escape.js', content }),
+  });
+  assert.equal(bad.status, 400);
+});
+
+test('orchestrator: local Studio dev ports are allowed via CORS', async () => {
+  const local = await fetch(`${orch.base}/health`, { headers: { Origin: 'http://localhost:46417' } });
+  assert.equal(local.status, 200);
+  assert.equal(local.headers.get('access-control-allow-origin'), 'http://localhost:46417');
+
+  const loopback = await fetch(`${orch.base}/api/projects/my-app/pseudocode`, {
+    headers: { Origin: 'http://127.0.0.1:5174' },
+  });
+  assert.equal(loopback.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5174');
+
+  const foreign = await fetch(`${orch.base}/health`, { headers: { Origin: 'https://evil.example' } });
+  assert.equal(foreign.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+});
+
+test('t-coop-mode: Co-op switches between build and plan mode (read-only)', async () => {
+  const created = await orch.api('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Mode Co-op' }),
+  });
+  assert.equal(created.status, 200);
+  const projectId = created.data.projectId;
+  const workspaceDir = created.data.workspaceDir;
+
+  // Default session mode is build.
+  const initial = await orch.api(`/api/projects/${projectId}/session`);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.data.mode, 'build');
+
+  // `/plan` switches the session to read-only plan mode and persists it.
+  const plan = await orch.api(`/api/projects/${projectId}/coop`, {
+    method: 'POST',
+    body: JSON.stringify({ command: '/plan' }),
+  });
+  assert.equal(plan.status, 202);
+  await waitFor(
+    async () => {
+      const session = await orch.api(`/api/projects/${projectId}/session`);
+      return session.data.mode === 'plan' && !session.data.busy;
+    },
+    { label: 'plan mode' },
+  );
+  const stored = JSON.parse(readFileSync(join(workspaceDir, '.taraskit', 'coop-session.json'), 'utf8'));
+  assert.equal(stored.mode, 'plan');
+
+  // Plan mode blocks codegen.
+  const codegen = await orch.api(`/api/projects/${projectId}/code`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+  assert.equal(codegen.status, 409);
+  assert.match(codegen.data.error, /Plan mode is read-only/);
+
+  // Plan mode blocks mutating slash commands.
+  await orch.api(`/api/projects/${projectId}/coop`, {
+    method: 'POST',
+    body: JSON.stringify({ command: '/code' }),
+  });
+  await waitFor(
+    async () => {
+      const session = await orch.api(`/api/projects/${projectId}/session`);
+      return (
+        !session.data.busy &&
+        session.data.events.some((event) => event.kind === 'error' && /Plan mode is read-only/.test(event.text))
+      );
+    },
+    { label: 'blocked /code' },
+  );
+
+  // A natural-language command in plan mode returns a read-only proposal, never "Applied".
+  await orch.api(`/api/projects/${projectId}/coop`, {
+    method: 'POST',
+    body: JSON.stringify({ command: 'add a cache block' }),
+  });
+  await waitFor(
+    async () => {
+      const session = await orch.api(`/api/projects/${projectId}/session`);
+      return (
+        !session.data.busy &&
+        session.data.events.some((event) => event.kind === 'success' && /Plan ready/.test(event.text))
+      );
+    },
+    { label: 'plan proposal' },
+  );
+  const planSession = await orch.api(`/api/projects/${projectId}/session`);
+  assert.ok(planSession.data.events.some((event) => event.kind === 'output' && /read-only proposal/.test(event.text)));
+  assert.ok(!planSession.data.events.some((event) => event.kind === 'success' && /Applied to the project/.test(event.text)));
+
+  // `POST /mode` (and `/build`) switches back to build; mutations are allowed again.
+  const build = await orch.api(`/api/projects/${projectId}/mode`, {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'build' }),
+  });
+  assert.equal(build.status, 200);
+  assert.equal(build.data.mode, 'build');
+  const buildSession = await orch.api(`/api/projects/${projectId}/session`);
+  assert.equal(buildSession.data.mode, 'build');
+
+  // A coop command can carry its mode too: mode "plan" switches the session before running.
+  await orch.api(`/api/projects/${projectId}/coop`, {
+    method: 'POST',
+    body: JSON.stringify({ command: '/status', mode: 'plan' }),
+  });
+  await waitFor(
+    async () => {
+      const session = await orch.api(`/api/projects/${projectId}/session`);
+      return session.data.mode === 'plan' && !session.data.busy;
+    },
+    { label: 'mode via coop payload' },
+  );
+  const badMode = await orch.api(`/api/projects/${projectId}/mode`, {
+    method: 'POST',
+    body: JSON.stringify({ mode: 'turbo' }),
+  });
+  assert.equal(badMode.status, 400);
 });

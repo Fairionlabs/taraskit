@@ -77,6 +77,12 @@ export function PreviewApp({ spec, design, sliders, present, onEvent, mobile, mo
     return () => window.clearInterval(timer);
   }, [hasRealtime]);
 
+  // An agent-authored project prototype mirrors the real app UI — show it first.
+  // Generic ModelPreview is the fallback for rich models without an authored prototype.
+  if (design.prototype) {
+    return <PrototypeApp spec={spec} design={design} present={present} onEvent={onEvent} mobile={mobile} />;
+  }
+
   // Complex App Models get the multi-view, role-aware model preview.
   if (isRichModel(model)) {
     return <ModelPreview spec={spec} design={design} model={model!} onEvent={onEvent} mobile={mobile} />;
@@ -382,14 +388,6 @@ export function PreviewApp({ spec, design, sliders, present, onEvent, mobile, mo
           </div>
         </div>
       </div>
-    );
-  }
-
-  /* ---------------- Agent-authored project prototype ---------------- */
-
-  if (design.prototype) {
-    return (
-      <PrototypeApp spec={spec} design={design} present={present} onEvent={onEvent} mobile={mobile} />
     );
   }
 

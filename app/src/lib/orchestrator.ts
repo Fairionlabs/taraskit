@@ -2,6 +2,7 @@
 
 import type { SiteReference } from '../types';
 import type { CodeFile, CodeManifest, ContractChangeSummary } from './code';
+import type { PseudocodeEntry, PseudocodeMap } from './pseudocode';
 
 export const ORCHESTRATOR_URL = 'http://127.0.0.1:4317';
 
@@ -15,6 +16,7 @@ export interface CoopMetrics {
   model: string | null;
   provider: string | null;
   agent: string;
+  mode?: 'build' | 'plan';
   tokensIn: number;
   tokensOut: number;
   tokensReasoning: number;
@@ -164,10 +166,45 @@ export interface CodeState {
 
 export async function fetchCodeState(projectId: string): Promise<CodeState | null> {
   try {
-    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/code`);
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/code`, {
+      cache: 'no-store',
+    });
     if (!response.ok) return null;
     const data = (await response.json()) as CodeState;
     return data?.manifest ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPseudocode(projectId: string): Promise<PseudocodeMap | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/pseudocode`, {
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { files?: PseudocodeMap };
+    return data?.files && typeof data.files === 'object' ? data.files : {};
+  } catch {
+    return null;
+  }
+}
+
+/** Generate pseudocode for one file on request (cached in the workspace by the orchestrator). */
+export async function generatePseudocode(
+  projectId: string,
+  file: string,
+  content: string,
+): Promise<PseudocodeEntry | null> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/pseudocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file, content }),
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { entry?: PseudocodeEntry };
+    return data?.entry && typeof data.entry.text === 'string' ? data.entry : null;
   } catch {
     return null;
   }
@@ -192,11 +229,28 @@ export async function generateAppCode(
   }
 }
 
+/** Accept code-only edits as the new aligned baseline (blueprint stays unchanged). */
+export async function acceptCodeDrift(
+  projectId: string,
+): Promise<{ ok: boolean; manifest?: CodeManifest; error?: string }> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/drift`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = (await response.json().catch(() => ({}))) as { manifest?: CodeManifest; error?: string };
+    if (response.ok && data?.manifest) return { ok: true, manifest: data.manifest };
+    return { ok: false, error: data?.error || `HTTP ${response.status}` };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function fetchOrchestratorHealth(): Promise<OrchestratorHealth | null> {
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 1200);
-    const response = await fetch(`${ORCHESTRATOR_URL}/health`, { signal: controller.signal });
+    const response = await fetch(`${ORCHESTRATOR_URL}/health`, { signal: controller.signal, cache: 'no-store' });
     window.clearTimeout(timer);
     if (!response.ok) return null;
     const data = (await response.json()) as OrchestratorHealth;
@@ -208,8 +262,10 @@ export async function fetchOrchestratorHealth(): Promise<OrchestratorHealth | nu
 
 export async function fetchContract(projectId: string): Promise<unknown | null> {
   try {
-    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/contract`);
-    if (!response.ok) return null;
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/contract`, {
+      cache: 'no-store',
+    });
+    if (!response.ok || response.status === 204) return null;
     return (await response.json()) as unknown;
   } catch {
     return null;
@@ -256,12 +312,32 @@ export async function sendCoopCommand(
   projectId: string,
   command: string,
   context?: string,
+  mode?: 'build' | 'plan',
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/coop`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ command, context }),
+      body: JSON.stringify({ command, context, ...(mode ? { mode } : {}) }),
+    });
+    if (response.ok) return { ok: true };
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, error: data?.error || `HTTP ${response.status}` };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/** Switch the orchestrator session between build (apply changes) and plan (read-only). */
+export async function setProjectMode(
+  projectId: string,
+  mode: 'build' | 'plan',
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
     });
     if (response.ok) return { ok: true };
     const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -302,6 +378,7 @@ export async function fetchModels(projectId: string): Promise<ModelList | null> 
     const timer = window.setTimeout(() => controller.abort(), 8000);
     const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/models`, {
       signal: controller.signal,
+      cache: 'no-store',
     });
     window.clearTimeout(timer);
     if (!response.ok) return null;
@@ -317,6 +394,7 @@ export interface OrchestratorSession {
   busy: boolean;
   opencodeSessionId: string | null;
   agent?: string;
+  mode?: 'build' | 'plan';
   model?: string | null;
   metrics?: CoopMetrics;
   events: OrchestratorEvent[];
@@ -324,7 +402,9 @@ export interface OrchestratorSession {
 
 export async function fetchProjectSession(projectId: string): Promise<OrchestratorSession | null> {
   try {
-    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/session`);
+    const response = await fetch(`${ORCHESTRATOR_URL}/api/projects/${encodeURIComponent(projectId)}/session`, {
+      cache: 'no-store',
+    });
     if (!response.ok) return null;
     return (await response.json()) as OrchestratorSession;
   } catch {

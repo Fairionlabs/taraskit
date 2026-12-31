@@ -1,4 +1,4 @@
-import { kindLabel, laneForKind } from '../data/config';
+import { kindLabel, laneForKind, SLIDERS } from '../data/config';
 import { validateSystem } from './system';
 import { validateModel } from './model';
 import type {
@@ -7,12 +7,17 @@ import type {
   BlockKind,
   BlockPort,
   CompiledProgram,
+  ConfigEnv,
   CustomBlock,
   LaneId,
   PortDirection,
+  SliderKey,
 } from '../types';
 
 export type CoopLineKind = 'input' | 'thinking' | 'output' | 'success' | 'error' | 'info';
+
+/** Co-op behaviour mode: build applies changes; plan is read-only analysis + proposals. */
+export type CoopMode = 'build' | 'plan';
 
 export interface CoopLine {
   id: string;
@@ -23,6 +28,7 @@ export interface CoopLine {
 export type CoopCommand =
   | { type: 'help' }
   | { type: 'clear' }
+  | { type: 'mode'; mode: CoopMode }
   | { type: 'blocks' }
   | { type: 'context' }
   | { type: 'validate' }
@@ -43,6 +49,23 @@ export type CoopCommand =
     }
   | { type: 'connect'; from: string; to: string; protocol?: string }
   | { type: 'constraint'; text: string }
+  | { type: 'config'; action: 'list' }
+  | {
+      type: 'config';
+      action: 'add';
+      key: string;
+      provider: string;
+      env: ConfigEnv;
+      note: string;
+    }
+  | {
+      type: 'config';
+      action: 'set';
+      target: string;
+      patch: { key?: string; provider?: string; env?: ConfigEnv; note?: string };
+    }
+  | { type: 'config'; action: 'remove'; target: string }
+  | { type: 'tune'; bar: SliderKey; value: number }
   | { type: 'runtime'; target: string; runtime?: string; hosting?: string }
   | { type: 'system' }
   | { type: 'move'; target: string; lane: LaneId }
@@ -66,6 +89,8 @@ export const COOP_COMMANDS: CoopCommandInfo[] = [
   { command: '/add', args: '<kind> <label> [--role …] [--runtime …] [--hosting …] [--owns a,b] [--rule …] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]', description: 'Add a custom or system block', group: 'TarasKit' },
   { command: '/connect', args: '<from> <to> [protocol]', description: 'Connect two blocks or ports', group: 'TarasKit' },
   { command: '/constraint', args: '<text>', description: 'Add a system constraint', group: 'TarasKit' },
+  { command: '/config', args: '[list | add KEY --provider "…" --env production|preview|local --note "…" | set KEY --provider … | remove KEY]', description: 'List or edit environment config keys', group: 'TarasKit' },
+  { command: '/tune', args: '<bar> <0–100>', description: 'Set a tuning bar (performance, speed, reliability, concurrency, cost, security, observability, consistency)', group: 'TarasKit' },
   { command: '/runtime', args: '<block> <runtime> [| hosting]', description: 'Set a block runtime / hosting', group: 'TarasKit' },
   { command: '/system', description: 'Infer system blocks from the brief', group: 'TarasKit' },
   { command: '/move', args: '<block> <interfaces|loop|modifiers>', description: 'Move a block to another lane', group: 'TarasKit' },
@@ -73,6 +98,8 @@ export const COOP_COMMANDS: CoopCommandInfo[] = [
   { command: '/port', args: '<block> <in|out> <name> <type>', description: 'Add a typed port to a block', group: 'TarasKit' },
   { command: '/unport', args: '<block> <name>', description: 'Remove a port from a block', group: 'TarasKit' },
   { command: '/remove', args: '<block>', description: 'Remove a block', group: 'TarasKit' },
+  { command: '/plan', description: 'Plan mode — read-only analysis and proposals, no changes', group: 'TarasKit' },
+  { command: '/build', description: 'Build mode — apply changes to the blueprint and code', group: 'TarasKit' },
   { command: '/code', description: 'Scaffold the whole app from the blueprint', group: 'TarasKit' },
   { command: '/blocks', description: 'List the current blocks', group: 'TarasKit' },
   { command: '/validate', description: 'Validate the block graph', group: 'TarasKit' },
@@ -99,8 +126,10 @@ export const COOP_HELP: string[] = [
   'TarasKit',
   '  /add <kind> <label>  (kind: interface | processor | store | modifier | dependency)  [--role "..."] [--lane …] [--audience …] [--runtime …] [--hosting …] [--owns a,b] [--rule "..."] [--parent id] [--applies-to a,b] [--in name:type] [--out name:type]',
   '  /connect <from> <to> [REST|SQL|import|event] · /constraint "<rule>" · /runtime <block> <runtime> [| hosting] · /system',
+  '  /config [list | add KEY --provider "…" --env production|preview|local --note "…" | set KEY --provider … | remove KEY] · /tune <bar> <0–100>',
   '  /move <block> <interfaces|loop|modifiers> · /role <block> <functionality…>',
   '  /port <block> <in|out> <name> <type> · /unport <block> <name> · /remove <block>',
+  '  /plan · plan mode (read-only — analyze and propose, no changes) · /build · build mode (apply changes)',
   '  /code · scaffold the whole app (UI + Worker API/MCP) from the blueprint',
   '  /blocks · /validate · /context · /commit [message]',
   'OpenCode',
@@ -207,6 +236,17 @@ function parsePortFlag(
     });
 }
 
+const CONFIG_ENVS: ConfigEnv[] = ['production', 'preview', 'local'];
+
+function normalizeConfigKey(value: string): string {
+  return value.trim().toUpperCase().replace(/\s+/g, '_').slice(0, 64);
+}
+
+function parseConfigEnv(value: string | undefined): ConfigEnv | null {
+  const env = (value ?? '').toLowerCase();
+  return CONFIG_ENVS.includes(env as ConfigEnv) ? (env as ConfigEnv) : null;
+}
+
 export function parseCommand(raw: string): CoopCommand {
   const input = raw.trim();
   if (!input) return { type: 'error', text: 'Empty command.' };
@@ -223,6 +263,10 @@ export function parseCommand(raw: string): CoopCommand {
     case 'clear':
     case 'cls':
       return { type: 'clear' };
+    case 'plan':
+      return { type: 'mode', mode: 'plan' };
+    case 'build':
+      return { type: 'mode', mode: 'build' };
     case 'blocks':
     case 'ls':
       return { type: 'blocks' };
@@ -294,6 +338,77 @@ export function parseCommand(raw: string): CoopCommand {
       if (!text) return { type: 'error', text: 'Usage: /constraint <rule>' };
       return { type: 'constraint', text };
     }
+    case 'config': {
+      const tokens = tokenize(rest);
+      const action = (tokens[0] ?? '').toLowerCase();
+      if (!action || action === 'list' || action === 'ls') return { type: 'config', action: 'list' };
+      if (action === 'add') {
+        const { positional, flags } = splitFlags(tokens.slice(1));
+        const key = normalizeConfigKey(positional[0] ?? '');
+        if (!key) {
+          return { type: 'error', text: 'Usage: /config add KEY [--provider "…"] [--env production|preview|local] [--note "…"]' };
+        }
+        let env: ConfigEnv = 'production';
+        if (flags.env?.length) {
+          const parsedEnv = parseConfigEnv(flags.env[0]);
+          if (!parsedEnv) return { type: 'error', text: 'Config env must be production, preview or local.' };
+          env = parsedEnv;
+        }
+        return {
+          type: 'config',
+          action: 'add',
+          key,
+          provider: flags.provider?.join(' ').trim() || 'Custom',
+          env,
+          note: flags.note?.join(' ').trim() ?? '',
+        };
+      }
+      if (action === 'set') {
+        const { positional, flags } = splitFlags(tokens.slice(1));
+        const target = (positional[0] ?? '').trim();
+        if (!target) {
+          return {
+            type: 'error',
+            text: 'Usage: /config set KEY [--key NEW] [--provider "…"] [--env production|preview|local] [--note "…"]',
+          };
+        }
+        const patch: { key?: string; provider?: string; env?: ConfigEnv; note?: string } = {};
+        if (flags.key?.length) {
+          const nextKey = normalizeConfigKey(flags.key.join(' '));
+          if (nextKey) patch.key = nextKey;
+        }
+        if (flags.provider?.length) patch.provider = flags.provider.join(' ').trim() || 'Custom';
+        if (flags.env?.length) {
+          const parsedEnv = parseConfigEnv(flags.env[0]);
+          if (!parsedEnv) return { type: 'error', text: 'Config env must be production, preview or local.' };
+          patch.env = parsedEnv;
+        }
+        if (flags.note?.length) patch.note = flags.note.join(' ').trim();
+        if (!Object.keys(patch).length) {
+          return { type: 'error', text: 'Nothing to set — use --key, --provider, --env or --note.' };
+        }
+        return { type: 'config', action: 'set', target, patch };
+      }
+      if (action === 'remove' || action === 'rm' || action === 'delete') {
+        const target = tokens[1];
+        if (!target) return { type: 'error', text: 'Usage: /config remove KEY' };
+        return { type: 'config', action: 'remove', target };
+      }
+      return { type: 'error', text: `Unknown /config action “${action}” — use list, add, set or remove.` };
+    }
+    case 'tune': {
+      const tokens = tokenize(rest);
+      const bar = (tokens[0] ?? '').toLowerCase();
+      const value = Number(tokens[1]);
+      const known = SLIDERS.some((def) => def.key === bar);
+      if (!known || tokens.length < 2 || !Number.isFinite(value) || value < 0 || value > 100) {
+        return {
+          type: 'error',
+          text: `Usage: /tune <${SLIDERS.map((def) => def.key).join('|')}> <0–100>`,
+        };
+      }
+      return { type: 'tune', bar: bar as SliderKey, value: Math.round(value) };
+    }
     case 'runtime': {
       const tokens = tokenize(rest);
       const target = tokens[0];
@@ -348,6 +463,28 @@ export function parseCommand(raw: string): CoopCommand {
     default:
       return { type: 'error', text: `Unknown command /${verb} — type /help` };
   }
+}
+
+/** Slash verbs that change the blueprint or app code — blocked while the Co-op is in plan mode. */
+export const MUTATING_VERBS = [
+  'add',
+  'move',
+  'role',
+  'port',
+  'unport',
+  'remove',
+  'connect',
+  'constraint',
+  'tune',
+  'runtime',
+  'system',
+  'commit',
+  'code',
+  'scaffold',
+] as const;
+
+export function isMutatingVerb(verb: string): boolean {
+  return (MUTATING_VERBS as readonly string[]).includes(verb.toLowerCase());
 }
 
 export function blockIdFromLabel(label: string): string {

@@ -48,14 +48,16 @@
       {
         "id": "code",
         "title": "Code",
-        "subtitle": "Blueprint taraskit.tsr + app files + misalignment details",
-        "meta": "Deck"
+        "subtitle": "Blueprint taraskit.tsr, app files, on-demand pseudocode and misalignment details",
+        "meta": "Deck",
+        "detail": "Blueprint vs aligned app files with code-map ranges, block code locations and an on-demand per-file pseudocode toggle (AI or offline heuristic, cached until regenerated)."
       },
       {
         "id": "coop",
         "title": "AI Co-op",
-        "subtitle": "Prompt bar, slash commands, models, thinking stream and metrics",
-        "meta": "Bottom bar"
+        "subtitle": "Terminal with build/plan mode, slash commands, config/tune, models and metrics",
+        "meta": "Bottom bar",
+        "detail": "Docked terminal with inline mode prompt, statusline, slash autocomplete, /config and /tune commands, thinking stream and session metrics."
       },
       {
         "id": "brief",
@@ -756,7 +758,11 @@
         "role": "Studio persistence: project snapshot, layout, history, Co-op lines/window and projects registry; fail-soft."
       }
     },
-    "enabled": {},
+    "enabled": {
+      "queue": {
+        "source": "manual"
+      }
+    },
     "removed": [
       "ui",
       "io",
@@ -1244,6 +1250,15 @@
               "id": "updated_at",
               "label": "Updated at",
               "type": "date"
+            },
+            {
+              "id": "mode",
+              "label": "Mode",
+              "type": "enum",
+              "options": [
+                "build",
+                "plan"
+              ]
             }
           ],
           "note": "Per-project orchestrator session persisted in .taraskit/coop-session.json."
@@ -1354,7 +1369,7 @@
         {
           "id": "coop_command",
           "label": "AI Co-op command",
-          "description": "Parse a slash or natural-language command; route to orchestrator or local scripted handler.",
+          "description": "Parse a slash or natural-language command; /plan and /build switch between read-only plan mode and build mode; /config edits env keys and /tune sets a tuning bar; route to orchestrator or local scripted handler.",
           "input": [
             {
               "id": "command",
@@ -1373,7 +1388,8 @@
             {
               "op": "compute",
               "field": "parsed",
-              "value": "parseCommand(command)"
+              "value": "parseCommand(command)",
+              "note": "parseCommand: TarasKit commands (/add, /config, /tune, …), OpenCode slash commands, natural language"
             },
             {
               "op": "call",
@@ -1773,7 +1789,7 @@
           "actions": [
             "generate_code"
           ],
-          "description": "Blueprint taraskit.tsr, aligned app files and code-map ranges."
+          "description": "Blueprint taraskit.tsr, aligned app files and code-map ranges, with on-demand per-file pseudocode (cached, marked outdated when code changes, regenerated only on request)."
         },
         {
           "id": "docs",
@@ -1826,12 +1842,13 @@
           "fields": [
             "agent",
             "model",
-            "updated_at"
+            "updated_at",
+            "mode"
           ],
           "actions": [
             "coop_command"
           ],
-          "description": "Docked/full-screen terminal with slash autocomplete, thinking stream and metrics."
+          "description": "Docked/full-screen terminal with slash autocomplete, build/plan mode, thinking stream and metrics."
         },
         {
           "id": "project_picker",
@@ -2349,6 +2366,15 @@
   },
   "config": [
     {
+      "id": "config-queue",
+      "key": "QUEUE_ID",
+      "provider": "Cloudflare Queues",
+      "env": "production",
+      "note": "Retried writes and outbound jobs",
+      "origin": "generated",
+      "edited": false
+    },
+    {
       "id": "config-studio-ui-public-api-url",
       "key": "PUBLIC_API_URL",
       "provider": "React 19 + Vite · Local browser",
@@ -2465,6 +2491,42 @@
         "target": "cli",
         "kind": "e2e",
         "expectation": "taraskit new creates ./<slug>/.taraskit/project.json, opencode.jsonc, AGENTS.md and app/; list shows it; code triggers codegen via orchestrator.",
+        "origin": "custom",
+        "enabled": true
+      },
+      {
+        "id": "t-coop-mode",
+        "label": "AI Co-op switches between build and plan mode",
+        "target": "studio-ui",
+        "kind": "e2e",
+        "expectation": "The Co-op mode pill and /plan, /build switch the session between build (mutations allowed) and plan (read-only: local mutating commands, codegen and MCP writes are blocked); the mode persists in the session.",
+        "origin": "custom",
+        "enabled": true
+      },
+      {
+        "id": "t-code-drift",
+        "label": "Code-only edits are detected as drift without marking the blueprint misaligned",
+        "target": "orchestrator",
+        "kind": "integration",
+        "expectation": "Manifest stores appHash/baselineFiles; external app edits set codeOnlyEdits while aligned stays aligned; reverting clears drift; POST /drift accepts current code as the new baseline.",
+        "origin": "custom",
+        "enabled": true
+      },
+      {
+        "id": "t-coop-config-tune",
+        "label": "Co-op /config and /tune edit config keys and tuning bars",
+        "target": "studio-ui",
+        "kind": "e2e",
+        "expectation": "From the Co-op terminal, /config lists/adds/sets/removes env config keys (committed to history and docs) and /tune sets a tuning bar 0–100; plan mode blocks config changes and /tune but still allows /config list.",
+        "origin": "custom",
+        "enabled": true
+      },
+      {
+        "id": "t-pseudocode",
+        "label": "View code generates per-file pseudocode on request",
+        "target": "studio-ui",
+        "kind": "e2e",
+        "expectation": "Per-file toggle in code view generates pseudocode on demand (AI online, heuristic offline), caches it in .taraskit/pseudocode.json, marks it outdated when code changes without regenerating, and regenerates only on request.",
         "origin": "custom",
         "enabled": true
       }

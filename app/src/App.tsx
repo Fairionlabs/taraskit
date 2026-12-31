@@ -13,7 +13,7 @@ import { GraphFullscreen } from './components/GraphFullscreen';
 import { Header } from './components/Header';
 import { Icon } from './components/Icons';
 import { Palette } from './components/Palette';
-import { ProgramCanvas } from './components/ProgramCanvas';
+import { ProgramCanvas, type ProgramCanvasProps } from './components/ProgramCanvas';
 import { ResizeHandle } from './components/ResizeHandle';
 import { ShortcutSheet } from './components/ShortcutSheet';
 import { StudioGuide } from './components/StudioGuide';
@@ -39,9 +39,11 @@ import {
   blockIdFromLabel,
   describeBlocks,
   findBlock,
+  isMutatingVerb,
   parseCommand,
   validateProject,
   type CoopLine,
+  type CoopMode,
 } from './lib/coop';
 import {
   buildDesigns,
@@ -70,6 +72,7 @@ import {
 } from './lib/docs';
 import { describeChanges, loadHistory, makeCommitId, persistHistory } from './lib/history';
 import {
+  acceptCodeDrift,
   deleteWorkspaceProject,
   fetchCodeState,
   fetchContract,
@@ -77,16 +80,19 @@ import {
   fetchModels,
   fetchOrchestratorHealth,
   fetchProjectSession,
+  fetchPseudocode,
   fetchReferenceSite,
   fetchWorkspaceHistory,
   fetchWorkspaceProjects,
   fetchWorkspaceTests,
   generateAppCode,
+  generatePseudocode,
   openWorkspacePath,
   pushContract,
   pushHistoryEntry,
   pushTestResults,
   sendCoopCommand,
+  setProjectMode,
   subscribeProjectEvents,
   type CoopMetrics,
   type OrchestratorEvent,
@@ -96,6 +102,7 @@ import {
 } from './lib/orchestrator';
 import { buildMisalignmentView, type MisalignmentView } from './lib/alignment';
 import { contractFingerprint, type CodeFile, type CodeManifest, type CodeStatus, type ContractChangeSummary } from './lib/code';
+import { hashSource, pseudocodeFromCode, type PseudocodeEntry, type PseudocodeMap } from './lib/pseudocode';
 import {
   EMPTY_DEPLOY,
   EMPTY_RUNNER,
@@ -151,6 +158,18 @@ import type {
 
 const STORAGE_KEY = 'taraskit:project:v1';
 const LAYOUT_KEY = 'taraskit:layout:v1';
+
+const coopModeKey = (projectId: string) => `taraskit:coop-mode:v1:${projectId}`;
+
+function loadCoopMode(projectId: string): CoopMode {
+  try {
+    const raw = window.localStorage.getItem(coopModeKey(projectId));
+    if (raw === 'plan' || raw === 'build') return raw;
+  } catch {
+    // storage is best-effort
+  }
+  return 'build';
+}
 
 interface InitialState {
   projectId: string;
@@ -553,9 +572,10 @@ export default function App() {
   const [coopOpen, setCoopOpen] = useState(false);
   const [coopExpanded, setCoopExpanded] = useState(false);
   const [coopHeight, setCoopHeight] = useState(300);
+  const [coopMode, setCoopMode] = useState<CoopMode>(() => loadCoopMode(projectId));
   const [coopBusy, setCoopBusy] = useState(false);
   const [coopLines, setCoopLines] = useState<CoopLine[]>([
-    { id: 'coop-welcome', kind: 'info', text: 'AI Co-op — type /help for commands, or describe a change.' },
+    { id: 'coop-welcome', kind: 'info', text: 'AI Co-op — /plan for read-only analysis, /build to apply, or describe a change.' },
   ]);
   const [orchestrator, setOrchestrator] = useState<OrchestratorHealth | null>(null);
   const [coopMetrics, setCoopMetrics] = useState<CoopMetrics | null>(null);
@@ -564,6 +584,7 @@ export default function App() {
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [codeManifest, setCodeManifest] = useState<CodeManifest>({ status: 'none', files: [] });
   const [codeFiles, setCodeFiles] = useState<CodeFile[]>([]);
+  const [pseudocode, setPseudocode] = useState<PseudocodeMap>({});
   const [codeChanges, setCodeChanges] = useState<ContractChangeSummary | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
   const [currentCodeHash, setCurrentCodeHash] = useState('');
@@ -571,6 +592,7 @@ export default function App() {
   const [runner, setRunner] = useState<RunnerState>(EMPTY_RUNNER);
   const [runnerBusy, setRunnerBusy] = useState(false);
   const [appHealth, setAppHealth] = useState<AppHealth | null>(null);
+  const [codeDriftBusy, setCodeDriftBusy] = useState(false);
   const [deployState, setDeployState] = useState<DeployState>(EMPTY_DEPLOY);
   const [deployBusy, setDeployBusy] = useState(false);
   const [previewMode, setPreviewMode] = useState<'blueprint' | 'live'>('blueprint');
@@ -594,6 +616,8 @@ export default function App() {
   const coopLastCommandRef = useRef('');
   const coopEventRef = useRef<(event: OrchestratorEvent) => void>(() => undefined);
   const coopSkipPersistRef = useRef(false);
+  const coopModeProjectRef = useRef(projectId);
+  const coopModeSkipPersistRef = useRef(false);
 
   const [tab, setTab] = useState<StudioTab>('preview');
   const [selectedBlock, setSelectedBlock] = useState<BlockKey | null>(null);
@@ -2107,7 +2131,10 @@ export default function App() {
     (event: OrchestratorEvent) => {
       if (event.kind === 'input') return;
       if (event.kind === 'metrics') {
-        if (event.metrics) setCoopMetrics(event.metrics);
+        if (event.metrics) {
+          setCoopMetrics(event.metrics);
+          if (event.metrics.mode === 'build' || event.metrics.mode === 'plan') setCoopMode(event.metrics.mode);
+        }
         return;
       }
       if (setupStatusRef.current === 'working') {
@@ -2203,7 +2230,7 @@ export default function App() {
       // ignore corrupt local history
     }
     if (!restored) {
-      setCoopLines([{ id: 'coop-welcome', kind: 'info', text: 'AI Co-op — type /help for commands, or describe a change.' }]);
+      setCoopLines([{ id: 'coop-welcome', kind: 'info', text: 'AI Co-op — /plan for read-only analysis, /build to apply, or describe a change.' }]);
     }
     coopBusyRef.current = false;
     setCoopBusy(false);
@@ -2213,6 +2240,7 @@ export default function App() {
   useEffect(() => {
     setCodeBusy(false);
     setCodeFocus(null);
+    setPseudocode({});
     if (!orchestrator) {
       setCodeManifest({ status: 'none', files: [] });
       setCodeFiles([]);
@@ -2220,15 +2248,30 @@ export default function App() {
       return undefined;
     }
     let alive = true;
-    void fetchCodeState(projectId).then((state) => {
-      if (!alive || !state) return;
-      setCodeManifest(state.manifest);
-      setCodeFiles(state.files);
-      setCodeChanges(state.changes ?? null);
-      if (state.manifest.status === 'generating') setCodeBusy(true);
+    let retryTimer: number | undefined;
+    let attempts = 0;
+    const loadCode = () => {
+      void fetchCodeState(projectId).then((state) => {
+        if (!alive) return;
+        if (!state) {
+          // Transient failures (restarting orchestrator, blocked request) retry briefly.
+          attempts += 1;
+          if (attempts <= 3) retryTimer = window.setTimeout(loadCode, 2500);
+          return;
+        }
+        setCodeManifest(state.manifest);
+        setCodeFiles(state.files);
+        setCodeChanges(state.changes ?? null);
+        if (state.manifest.status === 'generating') setCodeBusy(true);
+      });
+    };
+    loadCode();
+    void fetchPseudocode(projectId).then((map) => {
+      if (alive && map) setPseudocode(map);
     });
     return () => {
       alive = false;
+      if (retryTimer) window.clearTimeout(retryTimer);
     };
   }, [orchestrator, projectId]);
 
@@ -2308,6 +2351,7 @@ export default function App() {
     void fetchProjectSession(projectId).then((session) => {
       if (!alive || !session) return;
       if (session.metrics) setCoopMetrics(session.metrics);
+      if (session.mode === 'build' || session.mode === 'plan') setCoopMode(session.mode);
       if (!session.events.length) return;
       const lines: CoopLine[] = session.events
         .filter((event) => event.kind !== 'metrics')
@@ -2350,6 +2394,26 @@ export default function App() {
       // storage is best-effort
     }
   }, [coopLines, projectId]);
+
+  // Build / plan mode is per project, restored on project switch and persisted locally.
+  useEffect(() => {
+    if (coopModeProjectRef.current === projectId) return;
+    coopModeProjectRef.current = projectId;
+    coopModeSkipPersistRef.current = true;
+    setCoopMode(loadCoopMode(projectId));
+  }, [projectId]);
+
+  useEffect(() => {
+    if (coopModeSkipPersistRef.current) {
+      coopModeSkipPersistRef.current = false;
+      return;
+    }
+    try {
+      window.localStorage.setItem(coopModeKey(projectId), coopMode);
+    } catch {
+      // storage is best-effort
+    }
+  }, [coopMode, projectId]);
 
   // Committing the brief: when OpenCode is online, the AI builds the first version from
   // scratch (brief only → real graph/UI/tests); offline, the local scripted engine does it.
@@ -2530,10 +2594,14 @@ export default function App() {
             runLocalBriefCommit();
             return;
           }
+          // Brief setup writes the blueprint, so it always runs in build mode.
+          setCoopMode('build');
+          void setProjectMode(projectId, 'build');
           const result = await sendCoopCommand(
             projectId,
             command,
             `Brief: ${trimmedIdea}${nextProblem ? ` · Problem: ${nextProblem}` : ''}${nextAudience ? ` · Audience: ${nextAudience}` : ''}`,
+            'build',
           );
           if (!result.ok) {
             const message = result.error || 'Orchestrator unreachable — compiling locally with the scripted engine.';
@@ -2661,6 +2729,22 @@ export default function App() {
     }
   }, [orchestrator, projectId, showToast]);
 
+  const handleAcceptCodeDrift = useCallback(async () => {
+    if (!orchestrator) {
+      showToast('Start the orchestrator to accept code drift');
+      return;
+    }
+    setCodeDriftBusy(true);
+    const result = await acceptCodeDrift(projectId);
+    setCodeDriftBusy(false);
+    if (result.ok && result.manifest) {
+      setCodeManifest(result.manifest);
+      showToast('Code drift accepted as the new aligned baseline');
+    } else {
+      showToast(result.error || 'Could not accept code drift — is the orchestrator online?');
+    }
+  }, [orchestrator, projectId, showToast]);
+
   /** Whole-project code scaffold — triggered by the `/code` Co-op command or a chat request. */
   const startCodegen = useCallback(
     (instruction?: string) => {
@@ -2715,8 +2799,28 @@ export default function App() {
         setCoopBusy(false);
       };
 
+      // `/plan` and `/build` switch the Co-op between read-only plan mode and build mode.
+      if (verb === 'plan' || verb === 'build') {
+        const nextMode: CoopMode = verb === 'plan' ? 'plan' : 'build';
+        setCoopMode(nextMode);
+        pushCoop(
+          'info',
+          nextMode === 'plan'
+            ? 'Plan mode — read-only analysis and proposals. Nothing is changed; /build to apply.'
+            : 'Build mode — changes apply to the blueprint and app code.',
+        );
+        if (orchestrator) void setProjectMode(projectId, nextMode);
+        finishLocal();
+        return;
+      }
+
       // `/code` aligns the existing app with the blueprint IN PLACE (never from scratch).
       if (verb === 'code' || verb === 'scaffold') {
+        if (coopMode === 'plan') {
+          pushCoop('error', 'Plan mode is read-only — /code is blocked. Switch to /build to update app code.');
+          finishLocal();
+          return;
+        }
         if (!orchestrator) {
           pushCoop('info', 'Updating app code needs the orchestrator (OpenCode). Start it with: cd orchestrator && npm run dev');
           finishLocal();
@@ -2733,9 +2837,21 @@ export default function App() {
         !slash &&
         (/\bscaffold\b/i.test(input) ||
           /\b(generate|build|create|update|rebuild|regenerate)\b.*\b(code|app files|project files)\b/i.test(input));
+      if (wantsCodegen && coopMode === 'plan') {
+        pushCoop('error', 'Plan mode is read-only — code updates are blocked. Switch to /build to apply changes.');
+        finishLocal();
+        return;
+      }
       if (wantsCodegen && orchestrator) {
         pushCoop('info', 'Updating the app code in place — existing files are kept, only what changed is edited…');
         startCodegen(input);
+        return;
+      }
+
+      // Mutating slash commands are blocked while the Co-op is in plan mode.
+      if (verb && isMutatingVerb(verb) && coopMode === 'plan') {
+        pushCoop('error', `Plan mode is read-only — /${verb} is blocked. Switch to /build to apply changes.`);
+        finishLocal();
         return;
       }
 
@@ -2809,7 +2925,7 @@ export default function App() {
         return;
       }
 
-      const localVerbs = ['add', 'move', 'role', 'port', 'unport', 'remove', 'connect', 'constraint', 'runtime', 'system', 'blocks', 'validate', 'context', 'commit'];
+      const localVerbs = ['add', 'move', 'role', 'port', 'unport', 'remove', 'connect', 'constraint', 'config', 'tune', 'runtime', 'system', 'blocks', 'validate', 'context', 'commit'];
       const isLocalTarasKit = localVerbs.includes(verb);
       const opencodeOnly = ['models', 'mo', 'agents', 'status', 'new', 'sessions', 'resume', 'continue', 'compact', 'summarize', 'mcps', 'skills', 'init', 'btw'];
       if (orchestrator && !isLocalTarasKit) {
@@ -2821,6 +2937,7 @@ export default function App() {
               projectId,
               input,
               `Project: ${spec.title} · brief: ${idea}${problem ? ` · problem: ${problem}` : ''}${audience ? ` · audience: ${audience}` : ''}`,
+              coopMode,
             );
             if (result.ok) return;
             if (result.error) {
@@ -2885,6 +3002,17 @@ export default function App() {
           case 'error':
             pushCoop('error', command.text);
             break;
+          case 'mode': {
+            setCoopMode(command.mode);
+            pushCoop(
+              'info',
+              command.mode === 'plan'
+                ? 'Plan mode — read-only analysis and proposals. Nothing is changed; /build to apply.'
+                : 'Build mode — changes apply to the blueprint and app code.',
+            );
+            if (orchestrator) void setProjectMode(projectId, command.mode);
+            break;
+          }
           case 'add': {
             await thinkCoop(['reading brief + docs context…', `validating ${command.kind} block against schema…`]);
             const baseId = blockIdFromLabel(command.label);
@@ -3089,6 +3217,80 @@ export default function App() {
             pushCoop('success', `Added constraint: ${command.text}`);
             break;
           }
+          case 'config': {
+            const findConfigItem = (target: string) => {
+              const t = target.trim().toLowerCase();
+              return (
+                config.find((entry) => entry.key.toLowerCase() === t || entry.id.toLowerCase() === t) ??
+                config.find((entry) => entry.key.toLowerCase().includes(t))
+              );
+            };
+            if (command.action === 'list') {
+              const lines = config.map((entry) => {
+                const origin = entry.origin === 'custom' ? 'custom' : entry.edited ? 'edited' : 'AI';
+                return `${entry.key}  ${entry.provider} · ${entry.env} · ${origin}${entry.note ? ` — ${entry.note}` : ''}`;
+              });
+              if (lines.length) pushCoopLines('output', lines.join('\n'));
+              else pushCoop('output', 'No config keys yet — /config add KEY to add one.');
+              break;
+            }
+            if (coopMode === 'plan') {
+              pushCoop(
+                'error',
+                `Plan mode is read-only — /config ${command.action} is blocked. Switch to /build to apply changes.`,
+              );
+              break;
+            }
+            if (command.action === 'add') {
+              await thinkCoop(['reading blocks + tuning for config keys…', `validating ${command.key} against config rules…`]);
+              if (config.some((entry) => entry.key.toUpperCase() === command.key.toUpperCase())) {
+                pushCoop('info', `${command.key} is already in config — use /config set ${command.key} … to change it.`);
+                break;
+              }
+              addConfigItem({
+                key: command.key,
+                provider: command.provider,
+                env: command.env,
+                note: command.note,
+              });
+              pushCoop('success', `Added config key ${command.key} · ${command.provider} (${command.env})`);
+              break;
+            }
+            if (command.action === 'set') {
+              const entry = findConfigItem(command.target);
+              if (!entry) {
+                pushCoop('error', `No config key matches “${command.target}”. Try /config`);
+                break;
+              }
+              if (
+                command.patch.key &&
+                config.some((other) => other.id !== entry.id && other.key.toUpperCase() === command.patch.key!.toUpperCase())
+              ) {
+                pushCoop('error', `${command.patch.key} already exists in config.`);
+                break;
+              }
+              await thinkCoop(['reading config item…', 'updating config + docs…']);
+              updateConfigItem(entry.id, { ...command.patch, edited: true });
+              pushCoop('success', `Updated config key ${command.patch.key ?? entry.key}`);
+              break;
+            }
+            const entry = findConfigItem(command.target);
+            if (!entry) {
+              pushCoop('error', `No config key matches “${command.target}”. Try /config`);
+              break;
+            }
+            await thinkCoop(['removing config key…', 'updating docs…']);
+            removeConfigItem(entry.id);
+            pushCoop('success', `Removed config key ${entry.key}`);
+            break;
+          }
+          case 'tune': {
+            const bar = SLIDERS.find((def) => def.key === command.bar);
+            await thinkCoop(['reading tuning bars…', `retuning ${command.bar} to ${command.value}…`]);
+            handleSliderChange(command.bar, command.value);
+            pushCoop('success', `${bar?.label ?? command.bar} bar → ${command.value} · blocks, code and runbook retune`);
+            break;
+          }
           case 'runtime': {
             const block = findBlock(program, command.target);
             if (!block) {
@@ -3153,6 +3355,10 @@ export default function App() {
               block: undefined,
             });
             pushCoopLines('output', result.reply);
+            if (coopMode === 'plan') {
+              pushCoop('info', 'Plan mode — proposal only; nothing changed. Switch to /build to apply.');
+              break;
+            }
             if (result.action) {
               const action = result.action;
               if (action.type === 'addBlock') addBlock(action.key);
@@ -3192,6 +3398,9 @@ export default function App() {
       docs,
       sliders,
       config,
+      addConfigItem,
+      updateConfigItem,
+      removeConfigItem,
       optionCount,
       buildSnapshot,
       commit,
@@ -3211,6 +3420,7 @@ export default function App() {
       problem,
       audience,
       coopLines,
+      coopMode,
       spec.title,
       modelChoices,
       modelCurrent,
@@ -3482,6 +3692,77 @@ export default function App() {
         }
       : {}),
   } as CSSProperties;
+
+  // One prop set for the program graph — used inline and in the full-screen overlay,
+  // so the inspector (code status, focus, handlers) behaves identically in both.
+  const canvasProps: ProgramCanvasProps = {
+    program,
+    spec,
+    sliders: committedSliders,
+    optional,
+    present,
+    selectedBlock,
+    isGenerating,
+    isStale,
+    collapsed: layout.graphCollapsed,
+    focusActive,
+    onToggleCollapse: (collapsed) => setLayout((previous) => ({ ...previous, graphCollapsed: collapsed })),
+    onToggleFocus: toggleFocus,
+    tests,
+    testStatusMap: testStatus.map,
+    onOpenTest: openTestFromGraph,
+    onSelect: (key) => {
+      setSelectedBlock(key);
+      if (key && !layout.palettePinned) setPaletteOpen(false);
+    },
+    onAdd: addBlock,
+    onRemove: removeBlock,
+    onUpdateBlockRuntime: updateBlockRuntime,
+    onOpenCode: (blockId) => {
+      setGraphFullscreen(false);
+      setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'app' } : null);
+      setProjectModal('editor');
+    },
+    onOpenBlueprint: (blockId) => {
+      setGraphFullscreen(false);
+      setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'blueprint' } : null);
+      setProjectModal('editor');
+    },
+    onOpenBrief: () => {
+      setGraphFullscreen(false);
+      setProjectModal('brief');
+    },
+    onToggleFullscreen: () => setGraphFullscreen(true),
+    codeStatus,
+    codeBlockMap: codeManifest.blockMap,
+    setupStatus,
+    setupStep,
+    onRetrySetup: retrySetup,
+  };
+
+  // Pseudocode is generated per file on request only — cached by the orchestrator (workspace),
+  // with a deterministic offline heuristic fallback. Code changes never trigger regeneration.
+  const handleGeneratePseudocode = useCallback(
+    async (file: string, content: string): Promise<PseudocodeEntry | null> => {
+      if (orchestrator) {
+        const entry = await generatePseudocode(projectId, file, content);
+        if (entry) {
+          setPseudocode((previous) => ({ ...previous, [file]: entry }));
+          return entry;
+        }
+      }
+      const entry: PseudocodeEntry = {
+        text: pseudocodeFromCode(file, content),
+        sourceHash: hashSource(content),
+        generatedAt: Date.now(),
+        engine: 'scripted',
+      };
+      setPseudocode((previous) => ({ ...previous, [file]: entry }));
+      return entry;
+    },
+    [orchestrator, projectId],
+  );
+
   return (
     <div className="app-shell app-shell--3001">
       <Header
@@ -3490,6 +3771,7 @@ export default function App() {
         branch={commitBranch}
         testStatus={testStatus.suite}
         codeStatus={codeStatus}
+        codeDrift={appHealth?.drift?.files.length ?? 0}
         coopOpen={coopOpen}
         onOpenPalette={() => setCommandOpen(true)}
         projects={projects.map((entry) => ({
@@ -3561,45 +3843,7 @@ export default function App() {
 
         <section className="canvas-col" aria-label="Builder">
           <div className="canvas-main">
-            <ProgramCanvas
-              program={program}
-              spec={spec}
-              sliders={committedSliders}
-              optional={optional}
-              present={present}
-              selectedBlock={selectedBlock}
-              isGenerating={isGenerating}
-              isStale={isStale}
-              collapsed={layout.graphCollapsed}
-              focusActive={focusActive}
-              onToggleCollapse={(collapsed) => setLayout((previous) => ({ ...previous, graphCollapsed: collapsed }))}
-              onToggleFocus={toggleFocus}
-              tests={tests}
-              testStatusMap={testStatus.map}
-              onOpenTest={openTestFromGraph}
-              onSelect={(key) => {
-                setSelectedBlock(key);
-                if (key && !layout.palettePinned) setPaletteOpen(false);
-              }}
-              onAdd={addBlock}
-              onRemove={removeBlock}
-              onUpdateBlockRuntime={updateBlockRuntime}
-              onOpenCode={(blockId) => {
-                setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'app' } : null);
-                setProjectModal('editor');
-              }}
-              onOpenBlueprint={(blockId) => {
-                setCodeFocus(blockId ? { blockId, at: Date.now(), view: 'blueprint' } : null);
-                setProjectModal('editor');
-              }}
-              onOpenBrief={() => setProjectModal('brief')}
-              onToggleFullscreen={() => setGraphFullscreen(true)}
-              codeStatus={codeStatus}
-              codeBlockMap={codeManifest.blockMap}
-              setupStatus={setupStatus}
-              setupStep={setupStep}
-              onRetrySetup={retrySetup}
-            />
+            <ProgramCanvas {...canvasProps} />
             {tuningOpen ? (
               <div className="tuning-panel" data-testid="tuning-panel">
                 <button
@@ -3651,6 +3895,7 @@ export default function App() {
               <span className="coop-bar-meta">
                 <span className="dot" aria-hidden="true" />
                 {orchestrator ? (orchestrator.mode === 'opencode' ? 'OpenCode' : 'scripted') : 'local'}
+                {coopMode === 'plan' ? ' · plan' : ''}
               </span>
               <Icon name="chevron-down" size={15} />
             </button>
@@ -3662,6 +3907,7 @@ export default function App() {
             height={coopHeight}
             busy={coopBusy}
             engine={orchestrator ? orchestrator.mode : 'local'}
+            mode={coopMode}
             metrics={coopMetrics}
             lines={coopLines}
             attachments={attachments}
@@ -3676,6 +3922,7 @@ export default function App() {
               setCoopOpen(false);
               setCoopExpanded(false);
             }}
+            onClear={() => setCoopLines([])}
             onHeightChange={setCoopHeight}
             onCommand={(input) => void runCoopCommand(input)}
             onAddAttachments={(files) => {
@@ -3723,6 +3970,8 @@ export default function App() {
             runner={runner}
             runnerBusy={runnerBusy}
             appHealth={appHealth}
+            onAcceptCodeDrift={() => void handleAcceptCodeDrift()}
+            codeDriftBusy={codeDriftBusy}
             deployState={deployState}
             deployBusy={deployBusy}
             onDeploy={() => void handleDeploy()}
@@ -3772,6 +4021,8 @@ export default function App() {
             codeStatus={codeStatus}
             codeManifest={codeManifest}
             codeFiles={codeFiles}
+            pseudocode={pseudocode}
+            onGeneratePseudocode={handleGeneratePseudocode}
             focusCodeBlock={codeFocus}
             onOpenFullPage={openFullPage}
             onOpenPreviewFullPage={openPreviewFullPage}
@@ -3867,43 +4118,7 @@ export default function App() {
         </aside>
       </main>
 
-      {graphFullscreen && (
-        <GraphFullscreen
-          spec={spec}
-          program={program}
-          sliders={committedSliders}
-          optional={optional}
-          present={present}
-          selectedBlock={selectedBlock}
-          isGenerating={isGenerating}
-          isStale={isStale}
-          graphCollapsed={layout.graphCollapsed}
-          focusActive={focusActive}
-          onToggleGraphCollapse={(collapsed) => setLayout((previous) => ({ ...previous, graphCollapsed: collapsed }))}
-          onToggleFocus={toggleFocus}
-          tests={tests}
-          testStatusMap={testStatus.map}
-          onOpenTest={openTestFromGraph}
-          onSelect={setSelectedBlock}
-          onAdd={addBlock}
-          onRemove={removeBlock}
-          onUpdateBlockRuntime={updateBlockRuntime}
-          onOpenCode={() => {
-            setGraphFullscreen(false);
-            setProjectModal('editor');
-          }}
-          onOpenBlueprint={() => {
-            setGraphFullscreen(false);
-            setCodeFocus(null);
-            setProjectModal('editor');
-          }}
-          onOpenBrief={() => {
-            setGraphFullscreen(false);
-            setProjectModal('brief');
-          }}
-          onClose={() => setGraphFullscreen(false)}
-        />
-      )}
+      {graphFullscreen && <GraphFullscreen canvas={canvasProps} onClose={() => setGraphFullscreen(false)} />}
 
       {fullPage && (
         <DesignFullPage

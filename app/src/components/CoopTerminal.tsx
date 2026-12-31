@@ -9,7 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { formatBytes } from '../lib/attachments';
-import { COOP_COMMANDS, type CoopLine } from '../lib/coop';
+import { COOP_COMMANDS, type CoopLine, type CoopMode } from '../lib/coop';
 import type { CoopMetrics } from '../lib/orchestrator';
 import type { Attachment } from '../types';
 import { Icon } from './Icons';
@@ -20,6 +20,7 @@ export interface CoopTerminalProps {
   height: number;
   busy: boolean;
   engine: 'local' | 'scripted' | 'opencode';
+  mode: CoopMode;
   metrics: CoopMetrics | null;
   lines: CoopLine[];
   attachments: Attachment[];
@@ -31,6 +32,7 @@ export interface CoopTerminalProps {
   onCloseModelPicker: () => void;
   onToggleExpanded: () => void;
   onClose: () => void;
+  onClear: () => void;
   onHeightChange: (height: number) => void;
   onCommand: (input: string) => void;
   onAddAttachments: (files: FileList) => void;
@@ -152,6 +154,7 @@ export function CoopTerminal({
   height,
   busy,
   engine,
+  mode,
   metrics,
   lines,
   attachments,
@@ -163,6 +166,7 @@ export function CoopTerminal({
   onCloseModelPicker,
   onToggleExpanded,
   onClose,
+  onClear,
   onHeightChange,
   onCommand,
   onAddAttachments,
@@ -355,6 +359,21 @@ export function CoopTerminal({
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    // Terminal keys: Ctrl+L clears the transcript, Ctrl+C clears the input line.
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l') {
+      event.preventDefault();
+      onClear();
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+      if (draft) {
+        event.preventDefault();
+        setDraft('');
+        setSuppressSuggest(true);
+        setHistoryIndex(null);
+      }
+      return;
+    }
     if (showSuggestions) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -389,6 +408,12 @@ export function CoopTerminal({
         setSuppressSuggest(true);
         return;
       }
+    }
+    // OpenCode-style: Tab toggles build/plan mode when the command palette is closed.
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      onCommand(mode === 'plan' ? '/build' : '/plan');
+      return;
     }
     if (event.key === 'ArrowUp' && history.length) {
       event.preventDefault();
@@ -433,7 +458,7 @@ export function CoopTerminal({
 
   return (
     <section
-      className={`coop-terminal${expanded ? ' is-expanded' : ''}${busy ? ' is-busy' : ''}`}
+      className={`coop-terminal${expanded ? ' is-expanded' : ''}${busy ? ' is-busy' : ''}${mode === 'plan' ? ' is-plan' : ''}`}
       style={expanded ? { left: win.x, top: win.y, width: win.w, height: win.h } : { height }}
       aria-label="AI Co-op terminal"
       data-testid="coop-terminal"
@@ -474,6 +499,22 @@ export function CoopTerminal({
           >
             {engine === 'opencode' ? 'OpenCode' : engine === 'scripted' ? 'Orchestrator · scripted' : 'Local'}
           </span>
+          <button
+            type="button"
+            className={`coop-mode coop-mode--${mode}`}
+            data-testid="coop-mode-toggle"
+            onClick={() => onCommand(mode === 'plan' ? '/build' : '/plan')}
+            title={
+              mode === 'plan'
+                ? 'Plan mode — read-only. Click or press Tab to switch to build mode (/build)'
+                : 'Build mode — changes apply. Click or press Tab to switch to plan mode (/plan)'
+            }
+            aria-label={`Switch to ${mode === 'plan' ? 'build' : 'plan'} mode`}
+            aria-pressed={mode === 'plan'}
+          >
+            <Icon name={mode === 'plan' ? 'compass' : 'code'} size={11} />
+            {mode === 'plan' ? 'Plan' : 'Build'}
+          </button>
         </span>
         <div className="coop-head-actions">
           <button
@@ -629,8 +670,8 @@ export function CoopTerminal({
             aria-label="Upload files to AI Co-op"
             hidden
           />
-          <span className="coop-prompt" aria-hidden="true">
-            ❯
+          <span className={`coop-prompt coop-prompt--${mode}`} aria-hidden="true">
+            {mode} ❯
           </span>
           <input
             ref={inputRef}
@@ -641,7 +682,11 @@ export function CoopTerminal({
               setSuggestIndex(0);
             }}
             onKeyDown={handleKeyDown}
-            placeholder="Type a command or ask for a change… (/help)"
+            placeholder={
+              mode === 'plan'
+                ? 'Ask for a plan or analysis… (/build to edit)'
+                : 'Type a command or ask for a change… (/help · Tab toggles mode)'
+            }
             aria-label="AI Co-op command"
             spellCheck={false}
             autoComplete="off"
@@ -655,37 +700,27 @@ export function CoopTerminal({
         </form>
       </div>
 
-      {metrics && (
-        <div className="coop-metrics" aria-label="Session metrics">
-          <span className="coop-metric">
-            <span className="coop-metric-label">model</span>
-            {modelLabel}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">agent</span>
-            {metrics.agent}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">tokens</span>↑{compactNumber(metrics.tokensIn)} ↓{compactNumber(metrics.tokensOut)}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">cache</span>
-            {compactNumber(metrics.cacheRead)}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">cost</span>${metrics.cost.toFixed(4)}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">context</span>
-            {compactNumber(metrics.contextTokens)}
-            {metrics.contextLimit ? ` / ${compactNumber(metrics.contextLimit)} (${Math.round((metrics.contextTokens / metrics.contextLimit) * 100)}%)` : ''}
-          </span>
-          <span className="coop-metric">
-            <span className="coop-metric-label">steps</span>
-            {metrics.steps}
-          </span>
-        </div>
-      )}
+      <div className="coop-status" aria-label="Session status" data-testid="coop-status">
+        <span className={`coop-status-mode coop-status-mode--${mode}`}>{mode}</span>
+        <span className="coop-status-item">
+          {engine === 'opencode' ? 'OpenCode' : engine === 'scripted' ? 'Orchestrator · scripted' : 'local'}
+        </span>
+        <span className="coop-status-item">{metrics ? modelLabel : 'no model yet'}</span>
+        {metrics && (
+          <>
+            <span className="coop-status-item">agent {metrics.agent}</span>
+            <span className="coop-status-item">
+              ↑{compactNumber(metrics.tokensIn)} ↓{compactNumber(metrics.tokensOut)}
+            </span>
+            <span className="coop-status-item">${metrics.cost.toFixed(4)}</span>
+            <span className="coop-status-item">
+              ctx {compactNumber(metrics.contextTokens)}
+              {metrics.contextLimit ? `/${compactNumber(metrics.contextLimit)}` : ''}
+            </span>
+            <span className="coop-status-item">steps {metrics.steps}</span>
+          </>
+        )}
+      </div>
     </section>
   );
 }

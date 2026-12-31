@@ -442,23 +442,23 @@ export function Inspector({
             </pre>
           )}
         </section>
-      </div>
 
-      {codeAvailable && codeLocations.length > 0 && (
-        <div className="inspector-code-files" data-testid="inspector-code-files">
-          <span className="inspector-code-files-label">
-            Code lives in{codeStatus === 'stale' ? ' · last generated' : ''}
-          </span>
-          {codeLocations.map((location) => (
-            <span className="inspector-code-file" key={`${location.file}:${location.start}:${location.end}`}>
-              <code>{location.file}</code>
-              <span>
-                {location.start}–{location.end}
-              </span>
+        {codeAvailable && codeLocations.length > 0 && (
+          <div className="inspector-code-files" data-testid="inspector-code-files">
+            <span className="inspector-code-files-label">
+              Code lives in{codeStatus === 'stale' ? ' · last generated' : ''}
             </span>
-          ))}
-        </div>
-      )}
+            {codeLocations.map((location) => (
+              <span className="inspector-code-file" key={`${location.file}:${location.start}:${location.end}`}>
+                <code>{location.file}</code>
+                <span>
+                  {location.start}–{location.end}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="inspector-actions">
         <button

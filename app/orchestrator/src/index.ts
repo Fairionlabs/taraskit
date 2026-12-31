@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { contractFingerprint, summarizeContractChanges, type CodeBlockLocation, type CodeManifest } from '../../src/lib/code.ts';
+import { hashSource, pseudocodeFromCode, type PseudocodeEntry, type PseudocodeMap } from '../../src/lib/pseudocode.ts';
 import type { AppHealth, AppTestResult, AppTestRun, DeployState, RunnerLogLine, RunnerState } from '../../src/lib/runner.ts';
 
 // Back-compat: accept legacy TESSERA_* env names for one release.
@@ -26,6 +27,8 @@ for (const [key, value] of Object.entries(process.env)) {
  *   workspace (contract file + opencode.jsonc + .opencode agents/skill).
  * - Handles OpenCode slash commands (/models, /agents, /status, /new, /btw, …) and
  *   streams Co-op events + metrics over SSE; returns the updated contract when changed.
+ * - Co-op build/plan mode per session: /plan (or mode "plan") runs the read-only
+ *   taraskit-coop-plan agent and blocks codegen/contract writes; /build applies changes.
  * - Falls back to a deterministic scripted mode when OpenCode is unavailable.
  */
 
@@ -33,6 +36,7 @@ const PORT = Number(process.env.TARASKIT_ORCHESTRATOR_PORT ?? 4317);
 const HOST = process.env.TARASKIT_ORCHESTRATOR_HOST ?? '127.0.0.1';
 const ALLOWED_ORIGIN = process.env.TARASKIT_STUDIO_ORIGIN ?? 'http://localhost:5173';
 const COOP_AGENT = process.env.TARASKIT_AGENT ?? 'taraskit-coop';
+const COOP_PLAN_AGENT = process.env.TARASKIT_PLAN_AGENT ?? 'taraskit-coop-plan';
 const DEFAULT_MODEL = process.env.TARASKIT_MODEL ?? '';
 const OPENCODE_BIN = process.env.OPENCODE_BIN ?? 'opencode';
 const FORCE_SCRIPTED = process.env.TARASKIT_OPENCODE === 'off';
@@ -82,10 +86,14 @@ interface CoopEvent {
   tests?: unknown;
 }
 
+/** Co-op behaviour mode: build applies changes; plan is read-only analysis + proposals. */
+type CoopMode = 'build' | 'plan';
+
 interface SessionMetrics {
   model: string | null;
   provider: string | null;
   agent: string;
+  mode?: CoopMode;
   tokensIn: number;
   tokensOut: number;
   tokensReasoning: number;
@@ -103,6 +111,8 @@ interface ProjectSession {
   opencodeSessionId: string | null;
   agent: string;
   model: string | null;
+  /** build (default) applies changes; plan is read-only analysis + proposals. */
+  mode: CoopMode;
   metrics: SessionMetrics;
   busy: boolean;
   events: CoopEvent[];
@@ -264,6 +274,7 @@ function persistSession(session: ProjectSession) {
           opencodeSessionId: session.opencodeSessionId,
           agent: session.agent,
           model: session.model,
+          mode: session.mode,
           metrics: session.metrics,
           events: session.events.slice(-120),
         },
@@ -287,6 +298,7 @@ function sessionFor(projectId: string): ProjectSession {
       opencodeSessionId: null,
       agent: COOP_AGENT,
       model: DEFAULT_MODEL || null,
+      mode: 'build',
       metrics: freshMetrics(COOP_AGENT),
       busy: false,
       events: [],
@@ -299,12 +311,14 @@ function sessionFor(projectId: string): ProjectSession {
           opencodeSessionId?: string | null;
           agent?: string;
           model?: string | null;
+          mode?: CoopMode;
           metrics?: Partial<SessionMetrics>;
           events?: CoopEvent[];
         };
         if (typeof stored.opencodeSessionId === 'string') session.opencodeSessionId = stored.opencodeSessionId;
         if (typeof stored.agent === 'string' && stored.agent) session.agent = stored.agent;
         if (typeof stored.model === 'string' && stored.model) session.model = stored.model;
+        if (stored.mode === 'build' || stored.mode === 'plan') session.mode = stored.mode;
         if (stored.metrics && typeof stored.metrics === 'object') {
           session.metrics = { ...freshMetrics(session.agent), ...stored.metrics, agent: session.agent };
         }
@@ -313,6 +327,7 @@ function sessionFor(projectId: string): ProjectSession {
     } catch {
       // ignore corrupt session files
     }
+    session.metrics.mode = session.mode;
     session.watch = snapshotWatchState(session);
     sessions.set(projectId, session);
   }
@@ -375,6 +390,14 @@ function emit(
 
 function emitMetrics(session: ProjectSession) {
   emit(session, 'metrics', 'metrics', { metrics: session.metrics });
+}
+
+/** Switch the Co-op session between build (apply changes) and plan (read-only). */
+function applySessionMode(session: ProjectSession, mode: CoopMode) {
+  session.mode = mode;
+  session.metrics.mode = mode;
+  persistSession(session);
+  emitMetrics(session);
 }
 
 const wait = (ms: number) => new Promise<void>((resolvePromise) => setTimeout(resolvePromise, ms));
@@ -559,6 +582,47 @@ function writeAppTestRun(session: ProjectSession, run: AppTestRun) {
   try {
     mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
     writeFileSync(appTestsPath(session), `${JSON.stringify(run, null, 2)}\n`);
+  } catch {
+    // best effort
+  }
+}
+
+function pseudocodePath(session: ProjectSession): string {
+  return join(session.workspaceDir, '.taraskit', 'pseudocode.json');
+}
+
+/** Per-file pseudocode cache (`.taraskit/pseudocode.json`); entries stay until regenerated. */
+function readPseudocode(session: ProjectSession): PseudocodeMap {
+  try {
+    const path = pseudocodePath(session);
+    if (!existsSync(path)) return {};
+    const raw = JSON.parse(readFileSync(path, 'utf8')) as { files?: PseudocodeMap } | PseudocodeMap;
+    const source =
+      raw && typeof raw === 'object' && 'files' in raw && raw.files && typeof raw.files === 'object'
+        ? raw.files
+        : (raw as PseudocodeMap);
+    const map: PseudocodeMap = {};
+    for (const [file, entry] of Object.entries(source ?? {})) {
+      if (!entry || typeof entry !== 'object') continue;
+      const item = entry as Partial<PseudocodeEntry>;
+      if (typeof item.text !== 'string') continue;
+      map[file] = {
+        text: item.text,
+        sourceHash: typeof item.sourceHash === 'string' ? item.sourceHash : '',
+        generatedAt: typeof item.generatedAt === 'number' ? item.generatedAt : 0,
+        engine: item.engine === 'ai' ? 'ai' : 'scripted',
+      };
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+function writePseudocode(session: ProjectSession, map: PseudocodeMap) {
+  try {
+    mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
+    writeFileSync(pseudocodePath(session), `${JSON.stringify({ files: map }, null, 2)}\n`);
   } catch {
     // best effort
   }
@@ -796,10 +860,27 @@ function readCodeManifest(session: ProjectSession): CodeManifest {
   return { status: 'none', files: [] };
 }
 
-function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
+function writeCodeManifest(session: ProjectSession, manifest: CodeManifest, options: { keepBaseline?: boolean } = {}) {
   try {
     mkdirSync(join(session.workspaceDir, '.taraskit'), { recursive: true });
-    const text = `${JSON.stringify(manifest, null, 2)}\n`;
+    let next: CodeManifest = manifest;
+    // A ready manifest normally stamps the current app/ as the aligned baseline.
+    // Watcher updates pass keepBaseline so code-only edits stay visible as drift.
+    if (manifest.status === 'ready' && (!options.keepBaseline || !manifest.appHash)) {
+      const snapshot = appSnapshot(session);
+      if (snapshot.hash) {
+        next = {
+          ...manifest,
+          appHash: snapshot.hash,
+          baselineFiles: snapshot.files,
+        };
+        delete next.codeOnlyEdits;
+      }
+    } else if (manifest.status === 'ready' && manifest.appHash && manifest.appHash === appSnapshot(session).hash) {
+      next = { ...manifest };
+      delete next.codeOnlyEdits;
+    }
+    const text = `${JSON.stringify(next, null, 2)}\n`;
     writeFileSync(codeManifestPath(session), text);
     if (session.watch) {
       session.watch.manifestText = text;
@@ -812,12 +893,13 @@ function writeCodeManifest(session: ProjectSession, manifest: CodeManifest) {
   }
 }
 
-/** Content hash of the generated app folder — detects code written during a chat run. */
-function appContentFingerprint(session: ProjectSession): string {
+/** Content hash + per-file hashes of the generated app folder. */
+function appSnapshot(session: ProjectSession): { hash: string; files: Record<string, string> } {
   const dir = codeDirPath(session);
   const files = listAppFiles(dir);
-  if (!files.length) return '';
+  if (!files.length) return { hash: '', files: {} };
   let hash = 0x811c9dc5;
+  const map: Record<string, string> = {};
   for (const file of files) {
     let content = '';
     try {
@@ -826,12 +908,39 @@ function appContentFingerprint(session: ProjectSession): string {
       content = '';
     }
     const text = `${file.path}:${content}`;
+    let fileHash = 0x811c9dc5;
     for (let index = 0; index < text.length; index += 1) {
-      hash ^= text.charCodeAt(index);
+      const code = text.charCodeAt(index);
+      hash ^= code;
       hash = Math.imul(hash, 0x01000193) >>> 0;
+      fileHash ^= code;
+      fileHash = Math.imul(fileHash, 0x01000193) >>> 0;
     }
+    map[file.path] = fileHash.toString(36).padStart(7, '0');
   }
-  return hash.toString(36).padStart(7, '0');
+  return { hash: hash.toString(36).padStart(7, '0'), files: map };
+}
+
+/** Content hash of the generated app folder — detects code written during a chat run. */
+function appContentFingerprint(session: ProjectSession): string {
+  return appSnapshot(session).hash;
+}
+
+/** Files changed in app/ since the manifest's aligned baseline (empty when aligned or no baseline). */
+function codeDriftFiles(session: ProjectSession, manifest: CodeManifest): string[] {
+  if (manifest.status !== 'ready' || !manifest.appHash) return [];
+  const snapshot = appSnapshot(session);
+  if (snapshot.hash === manifest.appHash) return [];
+  const baseline = manifest.baselineFiles;
+  if (!baseline) return ['app/'];
+  const changed: string[] = [];
+  for (const [path, hash] of Object.entries(snapshot.files)) {
+    if (baseline[path] !== hash) changed.push(path);
+  }
+  for (const path of Object.keys(baseline)) {
+    if (!(path in snapshot.files)) changed.push(path);
+  }
+  return changed.sort();
 }
 
 function listAppFiles(root: string, base = root, out: { path: string; size: number }[] = []): { path: string; size: number }[] {
@@ -839,6 +948,7 @@ function listAppFiles(root: string, base = root, out: { path: string; size: numb
   try {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.') || entry.name === 'code-map.json') continue;
+      if (entry.isDirectory() && entry.name === 'dist') continue;
       const full = join(root, entry.name);
       if (entry.isDirectory()) listAppFiles(full, base, out);
       else if (entry.isFile()) {
@@ -1561,7 +1671,11 @@ async function runAppTests(session: ProjectSession): Promise<AppTestRun> {
     };
   }
   const result = await new Promise<{ code: number | null; stdout: string; stderr: string; timedOut: boolean }>((resolvePromise) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, WORKER_ENV: 'test' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Nested `node --test` must not inherit the parent runner's child context (it would suppress output).
+    const testEnv = { ...process.env, WORKER_ENV: 'test' };
+    delete testEnv.NODE_TEST_CONTEXT;
+    delete testEnv.NODE_TEST_REPORTER;
+    const child = spawn(command, args, { cwd, env: testEnv, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -1673,6 +1787,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
 
   const blockMap = readBlockMap(session);
   const orphanFiles = manifest.orphanFiles ?? (files.length ? computeOrphanFiles(listAppFiles(appDir), blockMap) : []);
+  const driftFiles = codeDriftFiles(session, manifest);
 
   let git: AppHealth['git'] = { state: 'no-repo' };
   if (existsSync(join(session.workspaceDir, '.git'))) {
@@ -1691,6 +1806,7 @@ async function computeAppHealth(session: ProjectSession): Promise<AppHealth> {
 
   return {
     aligned,
+    drift: { files: driftFiles },
     boot,
     schema,
     tests,
@@ -3852,9 +3968,13 @@ async function runCodegen(session: ProjectSession, contractInput?: unknown, inst
 
   let builderTimedOut = false;
   if (opencodeAvailable) {
+    const driftFiles = codeDriftFiles(session, previousManifest);
+    const driftNote = driftFiles.length
+      ? `${instruction ? `${instruction}\n\n` : ''}Existing code-only edits outside the blueprint (preserve them unless the blueprint contradicts them, and report conflicts): ${driftFiles.slice(0, 12).join(', ')}${driftFiles.length > 12 ? ' …' : ''}`
+      : instruction;
     const prompt = buildBuilderPrompt(contract, selected.direction, {
       existingFiles: existingFiles.map((file) => file.path),
-      instruction,
+      instruction: driftNote,
       changes: changeLines,
       fileHints,
     });
@@ -4020,24 +4140,37 @@ function pollWorkspaceChanges() {
             const files = listAppFiles(codeDirPath(session));
             const blockMap = readBlockMap(session);
             const modelMap = syncModelMap(session, contract, blockMap);
+            const previous = readCodeManifest(session);
+            const hadBaseline = previous.status === 'ready' && Boolean(previous.appHash);
+            const orphanFiles = computeOrphanFiles(files, blockMap);
             const manifest: CodeManifest = {
               status: 'ready',
-              generatedAt: Date.now(),
-              contractHash: contractFingerprint(contract),
-              designId: contract?.design?.designId,
+              generatedAt: previous.generatedAt ?? Date.now(),
+              // With an existing baseline, keep the old blueprint fingerprint so a code-only
+              // edit never silently claims the blueprint is aligned.
+              contractHash: hadBaseline ? previous.contractHash : contractFingerprint(contract),
+              designId: hadBaseline ? previous.designId : contract?.design?.designId,
               agent: 'external-agent',
               files,
               ...(blockMap ? { blockMap } : {}),
               ...(modelMap ? { modelMap } : {}),
-              ...(computeOrphanFiles(files, blockMap).length
-                ? { orphanFiles: computeOrphanFiles(files, blockMap) }
+              ...(orphanFiles.length ? { orphanFiles } : {}),
+              ...(hadBaseline
+                ? { appHash: previous.appHash, ...(previous.baselineFiles ? { baselineFiles: previous.baselineFiles } : {}) }
                 : {}),
             };
-            writeCodeManifest(session, manifest);
-            writeAlignedContract(session, contract);
-            emit(session, 'code', `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`, {
-              code: manifest,
-            });
+            const drifted = codeDriftFiles(session, manifest);
+            if (drifted.length) manifest.codeOnlyEdits = drifted;
+            writeCodeManifest(session, manifest, { keepBaseline: true });
+            if (!hadBaseline) writeAlignedContract(session, contract);
+            emit(
+              session,
+              'code',
+              drifted.length
+                ? `Code edited outside the blueprint · ${drifted.length} file${drifted.length === 1 ? '' : 's'}`
+                : `App code updated · ${files.length} file${files.length === 1 ? '' : 's'}`,
+              { code: manifest },
+            );
           }
         }
       }
@@ -4068,6 +4201,20 @@ function scriptedReply(command: string): { thinking: string[]; output: string; s
 }
 
 async function runScripted(session: ProjectSession, command: string) {
+  if (session.mode === 'plan') {
+    const thinking = ['reading brief, contract + docs (read-only)…', 'drafting a plan — no changes made…'];
+    for (const step of thinking) {
+      emit(session, 'thinking', step);
+      await wait(180);
+    }
+    emit(
+      session,
+      'output',
+      `Plan mode (scripted): “${command}” — read-only proposal. Nothing in the blueprint or app code changed.`,
+    );
+    emit(session, 'success', 'Plan ready — /build to apply');
+    return;
+  }
   const plan = scriptedReply(command);
   for (const step of plan.thinking) {
     emit(session, 'thinking', step);
@@ -4225,6 +4372,7 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
       output(
         [
           'TarasKit: /add /move /role /port /unport /remove /blocks /validate /context /commit',
+          'Mode: /plan (read-only analysis + proposals) · /build (apply changes)',
           'Session: /new /sessions /status /models [provider/model] /agents [name] /btw <question> /init',
           'Inspect: /mcps /skills /compact',
           'Window: /clear /copy /export /exit',
@@ -4234,10 +4382,23 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
       done();
       return true;
     }
+    case 'plan':
+    case 'build': {
+      const mode: CoopMode = verb === 'plan' ? 'plan' : 'build';
+      applySessionMode(session, mode);
+      info(
+        mode === 'plan'
+          ? 'Plan mode — read-only analysis and proposals. Nothing is changed; /build to apply.'
+          : 'Build mode — changes apply to the blueprint and app code.',
+      );
+      done(mode === 'plan' ? 'Mode: plan (read-only)' : 'Mode: build (changes apply)');
+      return true;
+    }
     case 'new':
     case 'clear': {
       session.opencodeSessionId = null;
       session.metrics = freshMetrics(session.agent);
+      session.metrics.mode = session.mode;
       persistSession(session);
       emitMetrics(session);
       info('New OpenCode session — the next message starts fresh context.');
@@ -4261,6 +4422,7 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
           `project   ${session.projectId}`,
           `workspace ${session.workspaceDir}`,
           `agent     ${session.agent}`,
+          `mode      ${session.mode}`,
           `model     ${m.provider && m.model ? `${m.provider}/${m.model}` : session.model ?? 'opencode default'}`,
           `session   ${session.opencodeSessionId ?? 'none'}`,
           `busy      ${session.busy ? 'yes' : 'no'}`,
@@ -4346,6 +4508,10 @@ async function handleSlashCommand(session: ProjectSession, command: string): Pro
       return true;
     }
     case 'init': {
+      if (session.mode === 'plan') {
+        emit(session, 'error', 'Plan mode is read-only — /init writes AGENTS.md. Switch to /build to apply changes.');
+        return true;
+      }
       try {
         ensureWorkspace(session);
         const contract = readContract(session) as any;
@@ -4414,6 +4580,7 @@ interface RunOptions {
 
 async function runOpencode(session: ProjectSession, command: string, context?: string, options: RunOptions = {}): Promise<{ timedOut: boolean }> {
   ensureWorkspace(session);
+  const planMode = session.mode === 'plan' && !options.codegen && !options.sideQuestion;
   let message = context ? `${context}\n\n${command}` : command;
   // Inject what changed since the last aligned code so Co-op focuses on the delta.
   if (!options.codegen && !options.sideQuestion) {
@@ -4425,8 +4592,17 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
         message += `\n\n[Blueprint changes since the last aligned app code — use this to focus your work, only read what you need: ${delta.lines.slice(0, 12).join(' · ')}]`;
       }
     }
+    const manifest = readCodeManifest(session);
+    const driftFiles = codeDriftFiles(session, manifest);
+    if (driftFiles.length) {
+      const sample = driftFiles.slice(0, 12).join(', ') + (driftFiles.length > 12 ? ' …' : '');
+      message += `\n\n[Code edited outside the blueprint since the last aligned snapshot: ${sample} — preserve these edits; if they change intended behavior, update the blueprint with the taraskit MCP tools first.]`;
+    }
   }
-  const agent = options.agent ?? session.agent;
+  if (planMode) {
+    message += '\n\n[Mode: plan — read-only. Analyze and propose a concrete plan with the exact commands or tools you would use; do not change the contract, files or code. End with /build to apply.]';
+  }
+  const agent = options.agent ?? (planMode ? COOP_PLAN_AGENT : session.agent);
   const model = options.model === undefined ? session.model : options.model;
   const args = ['run', '--agent', agent, '--format', 'json', '--auto', '--thinking'];
   if (model) args.push('--model', model);
@@ -4434,6 +4610,7 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   args.push(message);
 
   const before = JSON.stringify(readContract(session) ?? null);
+  const beforeContractRaw = readTextIfExists(contractPath(session));
   const beforeApp = options.sideQuestion || options.codegen ? '' : appContentFingerprint(session);
   const child = spawn(OPENCODE_BIN, args, {
     cwd: session.workspaceDir,
@@ -4452,7 +4629,10 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   }, timeoutMs);
 
   const metrics = options.sideQuestion || options.codegen ? null : session.metrics;
-  if (metrics) metrics.agent = agent;
+  if (metrics) {
+    metrics.agent = agent;
+    metrics.mode = session.mode;
+  }
   if (metrics && model) {
     const [provider, ...parts] = model.split('/');
     if (provider && parts.length) {
@@ -4541,12 +4721,24 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   }
 
   const after = readContract(session);
-  if (after && JSON.stringify(after) !== before && !options.sideQuestion) {
-    emit(session, 'contract', 'Project contract updated', { contract: after });
+  const contractChanged = Boolean(after) && JSON.stringify(after) !== before;
+  if (contractChanged && !options.sideQuestion) {
+    if (planMode) {
+      // Read-only guard: restore the contract snapshot if the agent touched it anyway.
+      try {
+        if (beforeContractRaw) writeFileSync(contractPath(session), beforeContractRaw);
+        else writeContract(session, JSON.parse(before || 'null'));
+      } catch {
+        // best effort — the plan agent already denies mutating tools
+      }
+      emit(session, 'error', 'Plan mode is read-only — contract changes were reverted. Switch to /build to apply them.');
+    } else {
+      emit(session, 'contract', 'Project contract updated', { contract: after });
+    }
   }
   // Chat-driven code scaffold: if the agent wrote/updated files in app/, refresh the manifest so
   // the studio sees the new code and its blueprint fingerprint (alignment stays simple).
-  if (!options.sideQuestion && !options.codegen) {
+  if (!options.sideQuestion && !options.codegen && !planMode) {
     const afterApp = appContentFingerprint(session);
     if (afterApp && afterApp !== beforeApp) {
       const finalContract = readContract(session) as any;
@@ -4577,31 +4769,136 @@ async function runOpencode(session: ProjectSession, command: string, context?: s
   }
   if (!options.sideQuestion && !options.codegen) {
     const afterRun = readContract(session);
-    const contractChanged = JSON.stringify(afterRun ?? null) !== before;
+    const afterChanged = JSON.stringify(afterRun ?? null) !== before;
     const appChanged = Boolean(appContentFingerprint(session)) && appContentFingerprint(session) !== beforeApp;
-    if (contractChanged || appChanged) {
+    if (!planMode && (afterChanged || appChanged)) {
       const short = command.split('\n')[0].replace(/\s+/g, ' ').trim().slice(0, 72);
       gitCommitWorkspace(session, `ai: ${short || 'update project'}`);
     }
-    emit(session, 'success', 'Applied to the project');
+    if (planMode && appChanged) {
+      emit(session, 'info', 'Plan mode — file edits are not applied; switch to /build to make changes.');
+    }
+    emit(session, 'success', planMode ? 'Plan ready — /build to apply' : 'Applied to the project');
   }
   return { timedOut: false };
+}
+
+/** One-shot read-only AI pseudocode for a single file (fresh session, never touches the project). */
+function cleanPseudocodeReply(text: string): string {
+  let out = text.trim();
+  const fenced = out.match(/^```[a-z]*\n([\s\S]*?)\n```$/i);
+  if (fenced) out = fenced[1].trim();
+  return out;
+}
+
+async function pseudocodeFromAi(session: ProjectSession, file: string, content: string): Promise<string | null> {
+  if (!opencodeAvailable) return null;
+  const clipped = content.length > 60000 ? `${content.slice(0, 60000)}\n… (truncated)` : content;
+  const prompt = [
+    `File: ${file}`,
+    '',
+    'Convert this source file into short numbered pseudocode for a developer reading the project.',
+    'Output only the pseudocode — no markdown fences, no preamble, no explanation.',
+    'Rules: 3–10 words per step; indent nested blocks; capture inputs, validation, branches, state/database changes, external calls and responses; ignore boilerplate; keep original names; max ~80 steps.',
+    '',
+    clipped,
+  ].join('\n');
+  const args = ['run', '--agent', 'taraskit-pseudocoder', '--format', 'json', '--auto'];
+  if (session.model) args.push('--model', session.model);
+  args.push(prompt);
+  return new Promise<string | null>((resolvePromise) => {
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(OPENCODE_BIN, args, { cwd: session.workspaceDir, env: { ...process.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch {
+      resolvePromise(null);
+      return;
+    }
+    const parts: string[] = [];
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        // ignore
+      }
+    }, 60000);
+    const rl = createInterface({ input: child.stdout });
+    rl.on('line', (line) => {
+      const text = line.trim();
+      if (!text) return;
+      let event: any;
+      try {
+        event = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (event?.type === 'text' && typeof event.part?.text === 'string') parts.push(event.part.text);
+    });
+    const errRl = createInterface({ input: child.stderr });
+    errRl.on('line', () => undefined);
+    const finish = (value: string | null) => {
+      clearTimeout(timer);
+      rl.close();
+      errRl.close();
+      resolvePromise(value);
+    };
+    child.on('close', () => {
+      const reply = cleanPseudocodeReply(parts.join('\n'));
+      finish(!timedOut && reply ? reply : null);
+    });
+    child.on('error', () => finish(null));
+  });
 }
 
 /* --------------------------------------------------------------------------
    HTTP
    -------------------------------------------------------------------------- */
 
-function corsHeaders(): Record<string, string> {
+/** Allow the configured Studio origin(s) plus localhost/LAN dev servers on any port. */
+function allowedOriginFor(requestOrigin: string | undefined): string {
+  const configured = (process.env.TARASKIT_STUDIO_ORIGIN ?? 'http://localhost:5173')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const fallback = configured[0] ?? ALLOWED_ORIGIN;
+  if (!requestOrigin) return fallback;
+  if (configured.includes('*') || configured.includes(requestOrigin)) return requestOrigin;
+  try {
+    const parsed = new URL(requestOrigin);
+    const host = parsed.hostname;
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)
+    ) {
+      return requestOrigin;
+    }
+  } catch {
+    // ignore malformed origin
+  }
+  return fallback;
+}
+
+function corsHeaders(res?: ServerResponse): Record<string, string> {
+  const origin = (res as (ServerResponse & { __corsOrigin?: string }) | undefined)?.__corsOrigin ?? ALLOWED_ORIGIN;
   return {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+    'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
+    Vary: 'Origin',
   };
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders() });
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Cache-Control': 'no-store',
+    ...corsHeaders(res),
+  });
   res.end(JSON.stringify(body));
 }
 
@@ -4618,8 +4915,11 @@ async function readBody(req: IncomingMessage): Promise<any> {
 }
 
 const server = createServer(async (req, res) => {
+  (res as ServerResponse & { __corsOrigin?: string }).__corsOrigin = allowedOriginFor(
+    typeof req.headers.origin === 'string' ? req.headers.origin : undefined,
+  );
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, corsHeaders(res));
     res.end();
     return;
   }
@@ -4956,7 +5256,7 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|mcp|history|tests|health|deploy|run(?:\/tests)?))?$/);
+    const match = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(events|coop|reset|session|contract|models|code|pseudocode|mcp|history|tests|health|drift|deploy|run(?:\/tests)?|mode))?$/);
     if (!match) {
       sendJson(res, 404, { error: 'not found' });
       return;
@@ -4992,6 +5292,7 @@ const server = createServer(async (req, res) => {
         busy: session.busy,
         opencodeSessionId: session.opencodeSessionId,
         agent: session.agent,
+        mode: session.mode,
         model: session.model,
         metrics: session.metrics,
         events: session.events,
@@ -5077,6 +5378,30 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (action === 'drift' && req.method === 'POST') {
+      if (session.busy) {
+        sendJson(res, 409, { error: 'project session is busy' });
+        return;
+      }
+      const manifest = readCodeManifest(session);
+      if (manifest.status !== 'ready') {
+        sendJson(res, 400, { error: 'No aligned app code to accept as a baseline yet.' });
+        return;
+      }
+      const snapshot = appSnapshot(session);
+      const next: CodeManifest = {
+        ...manifest,
+        generatedAt: Date.now(),
+        agent: 'accepted-drift',
+        ...(snapshot.hash ? { appHash: snapshot.hash, baselineFiles: snapshot.files } : {}),
+      };
+      delete next.codeOnlyEdits;
+      writeCodeManifest(session, next, { keepBaseline: true });
+      emit(session, 'code', `Code drift accepted as the new baseline · ${manifest.files.length} files`, { code: next });
+      sendJson(res, 200, { ok: true, manifest: next });
+      return;
+    }
+
     if (action === 'deploy' && req.method === 'GET') {
       sendJson(res, 200, { deploy: readDeployState(session) });
       return;
@@ -5142,6 +5467,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'POST' && action === 'code') {
       const body = await readBody(req);
+      if (session.mode === 'plan') {
+        sendJson(res, 409, { error: 'Plan mode is read-only — switch to build mode (/build) to update app code.' });
+        return;
+      }
       if (session.busy) {
         sendJson(res, 409, { error: 'project session is busy' });
         return;
@@ -5171,6 +5500,50 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && action === 'pseudocode') {
+      sendJson(res, 200, { files: readPseudocode(session) });
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'pseudocode') {
+      const body = await readBody(req);
+      if (opencodeAvailable) ensureWorkspace(session);
+      const file = String(body?.file ?? '').trim();
+      if (!file || file.includes('..') || file.startsWith('/')) {
+        sendJson(res, 400, { error: 'file path is required (relative to app/)' });
+        return;
+      }
+      let content = typeof body?.content === 'string' ? body.content : '';
+      if (!content) {
+        try {
+          const full = join(codeDirPath(session), file);
+          if (existsSync(full)) content = readFileSync(full, 'utf8');
+        } catch {
+          // fall through to content check
+        }
+      }
+      if (!content) {
+        sendJson(res, 400, { error: 'file content is required' });
+        return;
+      }
+      let engine: PseudocodeEntry['engine'] = 'scripted';
+      let text = '';
+      if (opencodeAvailable) {
+        const ai = await pseudocodeFromAi(session, file, content);
+        if (ai) {
+          text = ai;
+          engine = 'ai';
+        }
+      }
+      if (!text) text = pseudocodeFromCode(file, content);
+      const entry: PseudocodeEntry = { text, sourceHash: hashSource(content), generatedAt: Date.now(), engine };
+      const map = readPseudocode(session);
+      map[file] = entry;
+      writePseudocode(session, map);
+      sendJson(res, 200, { ok: true, entry });
+      return;
+    }
+
     if (req.method === 'GET' && action === 'models') {
       const models = listOpencodeModels();
       const current =
@@ -5182,8 +5555,12 @@ const server = createServer(async (req, res) => {
 
     if (req.method === 'GET' && action === 'contract') {
       const contract = readContract(session);
-      if (!contract) sendJson(res, 404, { error: 'no contract yet' });
-      else sendJson(res, 200, contract);
+      if (!contract) {
+        res.writeHead(204, { 'Cache-Control': 'no-store', ...corsHeaders(res) });
+        res.end();
+        return;
+      }
+      sendJson(res, 200, contract);
       return;
     }
 
@@ -5213,7 +5590,7 @@ const server = createServer(async (req, res) => {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         Connection: 'keep-alive',
-        ...corsHeaders(),
+        ...corsHeaders(res),
       });
       res.write(`data: ${JSON.stringify({ id: 'connected', kind: 'info', text: 'connected', time: Date.now() })}\n\n`);
       session.subscribers.add(res);
@@ -5235,8 +5612,28 @@ const server = createServer(async (req, res) => {
       session.events = [];
       session.opencodeSessionId = null;
       session.metrics = freshMetrics(session.agent);
+      session.metrics.mode = session.mode;
       persistSession(session);
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'POST' && action === 'mode') {
+      const body = await readBody(req);
+      const mode: CoopMode | null = body?.mode === 'plan' ? 'plan' : body?.mode === 'build' ? 'build' : null;
+      if (!mode) {
+        sendJson(res, 400, { error: 'mode must be "build" or "plan"' });
+        return;
+      }
+      applySessionMode(session, mode);
+      emit(
+        session,
+        'info',
+        mode === 'plan'
+          ? 'Plan mode — read-only analysis and proposals. Nothing is changed; /build to apply.'
+          : 'Build mode — changes apply to the blueprint and app code.',
+      );
+      sendJson(res, 200, { ok: true, mode });
       return;
     }
 
@@ -5250,6 +5647,22 @@ const server = createServer(async (req, res) => {
       if (session.busy) {
         sendJson(res, 409, { error: 'project session is busy' });
         return;
+      }
+      const requestedMode: CoopMode | null =
+        body?.mode === 'plan' ? 'plan' : body?.mode === 'build' ? 'build' : null;
+      if (requestedMode && requestedMode !== session.mode) applySessionMode(session, requestedMode);
+      if (session.mode === 'plan') {
+        const blocked = command.match(/^\/(code|scaffold|init|commit)\b/i);
+        if (blocked) {
+          emit(session, 'input', command);
+          emit(
+            session,
+            'error',
+            `Plan mode is read-only — /${blocked[1].toLowerCase()} is blocked. Switch to /build to apply changes.`,
+          );
+          sendJson(res, 202, { ok: true, projectId });
+          return;
+        }
       }
       const coopLock = acquireWriteLock(session, COOP_AGENT, 'coop');
       if (!coopLock.ok) {

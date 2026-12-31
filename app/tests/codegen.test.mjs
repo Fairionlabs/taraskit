@@ -51,11 +51,13 @@ test('t-codegen-align: Codegen job writes app/ in place with code-map manifest',
     'database/schema.sql',
     'shared/index.js',
     'tests/model.test.mjs',
-    'code-map.json',
   ]) {
     assert.ok(paths.includes(expected), `generated ${expected}`);
     assert.ok(existsSync(join(workspaceDir, 'app', expected)), `on disk: ${expected}`);
   }
+  // code-map.json is metadata (hidden from the app file list) but always written on disk.
+  assert.ok(!paths.includes('code-map.json'), 'code-map.json is hidden from the manifest file list');
+  assert.ok(existsSync(join(workspaceDir, 'app', 'code-map.json')), 'on disk: code-map.json');
 
   // Schema is D1/SQLite with tenant_id + index for the tenant-scoped entity.
   const schema = readFileSync(join(workspaceDir, 'app', 'database', 'schema.sql'), 'utf8');

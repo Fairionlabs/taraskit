@@ -42,6 +42,7 @@ function compileContract() {
 }
 
 const EXPECTED_BLOCKS = [
+  'queue',
   'studio-ui',
   'cli',
   'taraskit-mcp',
@@ -60,18 +61,18 @@ const EXPECTED_BLOCKS = [
 test('contract: AppSpec carries the Studio 3001 ink/grid shell copy', () => {
   assert.equal(contract.schemaVersion, '0.2.0');
   assert.equal(contract.app.title, 'TarasKit');
-  assert.equal(contract.app.kicker, 'Developer-first programming flow');
+  assert.equal(contract.app.kicker, 'Studio');
   assert.equal(contract.app.headline, 'Own the blueprint. Let AI move fast inside it.');
   assert.equal(contract.app.ctaLabel, 'Open Studio');
-  assert.equal(contract.app.formTitle, 'Project brief');
+  assert.equal(contract.app.formTitle, 'Project Brief');
   assert.equal(contract.app.submitLabel, 'Commit brief');
   assert.equal(contract.app.successTitle, 'Blueprint committed');
   assert.equal(contract.app.theme, 'ink');
   assert.equal(contract.app.motif, 'grid');
-  assert.equal(contract.app.itemsLabel, 'Studio tools');
+  assert.equal(contract.app.itemsLabel, 'Studio areas');
   assert.deepEqual(
     contract.app.items.map((item) => item.id),
-    ['program-graph', 'app-model', 'designs', 'tests', 'code', 'coop', 'docs-history', 'plan'],
+    ['program-graph', 'preview', 'designs', 'tests', 'code', 'coop', 'brief', 'config', 'docs-history', 'plan'],
   );
   assert.deepEqual(
     contract.app.fields.map((field) => field.id),
@@ -83,8 +84,12 @@ test('contract: AppSpec carries the Studio 3001 ink/grid shell copy', () => {
   assert.deepEqual(contract.app.tags, ['studio', 'open-source']);
 });
 
-test('contract: 13 system blocks, 16 connections, 7 constraints and the App Model', () => {
-  assert.deepEqual(contract.blocks.custom.map((block) => block.id).sort(), [...EXPECTED_BLOCKS].sort());
+test('contract: 13 system blocks + write queue, 16 connections, 7 constraints and the App Model', () => {
+  assert.deepEqual(
+    contract.blocks.custom.map((block) => block.id).sort(),
+    [...EXPECTED_BLOCKS].filter((id) => id !== 'queue').sort(),
+  );
+  assert.equal(contract.blocks.enabled.queue.source, 'manual');
   assert.equal(contract.blocks.connections.length, 16);
   assert.equal(contract.blocks.constraints.length, 7);
   assert.deepEqual(contract.blocks.removed, ['ui', 'io', 'processing', 'storage']);
@@ -103,13 +108,17 @@ test('contract: 13 system blocks, 16 connections, 7 constraints and the App Mode
   assert.equal(contract.design.designId, 'studio-3001');
   assert.deepEqual(
     contract.config.map((entry) => entry.key).sort(),
-    ['DATABASE_URL', 'PUBLIC_API_URL', 'SERVICE_TOKEN'],
+    ['DATABASE_URL', 'PUBLIC_API_URL', 'QUEUE_ID', 'SERVICE_TOKEN'],
   );
-  assert.equal(contract.tests.cases.length, 10);
+  assert.equal(contract.tests.cases.length, 14);
+  assert.ok(contract.tests.cases.some((entry) => entry.id === 't-coop-mode'));
+  assert.ok(contract.tests.cases.some((entry) => entry.id === 't-code-drift'));
+  assert.ok(contract.tests.cases.some((entry) => entry.id === 't-coop-config-tune'));
+  assert.ok(contract.tests.cases.some((entry) => entry.id === 't-pseudocode'));
   assert.ok(contract.tests.cases.every((entry) => entry.enabled && entry.expectation.trim().length > 0));
 });
 
-test('contract: deterministic compiler emits all 13 blocks, connections, constraints and model', () => {
+test('contract: deterministic compiler emits all 14 blocks, connections, constraints and model', () => {
   const program = compileContract();
   assert.equal(program.blocks.length, EXPECTED_BLOCKS.length);
   assert.deepEqual(program.blocks.map((block) => block.id).sort(), [...EXPECTED_BLOCKS].sort());
@@ -134,6 +143,7 @@ test('contract: config keys follow resolved system block runtimes', () => {
   assert.ok(keys.has('PUBLIC_API_URL'), 'studio-ui interface proposes PUBLIC_API_URL');
   assert.ok(keys.has('SERVICE_TOKEN'), 'orchestrator processor proposes SERVICE_TOKEN');
   assert.ok(keys.has('DATABASE_URL'), 'browser-storage store proposes DATABASE_URL');
+  assert.ok(keys.has('QUEUE_ID'), 'enabled queue modifier proposes QUEUE_ID');
 });
 
 test('contract: design direction studio-3001 tokens match src/styles.css', () => {
