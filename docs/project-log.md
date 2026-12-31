@@ -222,6 +222,7 @@ back to the scripted engine automatically.
 
 | Date | Learning |
 |---|---|
+| 2026-12-31 | `listAppFiles` skipped `node_modules`, `.git`, dotfiles and `code-map.json` but not build output `dist/`, so `app/dist/index.html` and `app/taraskit-mcp/dist/server.js` showed as orphans (and would have triggered code drift on rebuild). Now any directory named `dist` is skipped in the orchestrator + `npm run align`, so orphans are source-only and rebuilds don't count as drift. |
 | 2026-12-30 | Workspace app copies are snapshots: `~/taraskit-workspaces/my-app/app` (Dec 29) predated the Dec 30 preview fixes (prototype priority + real-app Blueprint preview), so its Blueprint preview showed generic `ModelPreview` even though the blueprint's selected direction had an authored prototype. Sync preview files (`PreviewApp.tsx`, `Stage.tsx`, `Designs.tsx` + CSS) into the workspace app after upstream UI fixes; blueprint data was intact. |
 | 2026-12-26 | `file://` pages cannot load external ES modules/CSS — a self-contained build is required for double-click demos. |
 | 2026-12-27 | Flex children in a fixed-height list shrink by default; `flex-shrink: 0` is required on list rows that can grow (config editing). |

@@ -929,6 +929,7 @@ function listAppFiles(root: string, base = root, out: { path: string; size: numb
   try {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.') || entry.name === 'code-map.json') continue;
+      if (entry.isDirectory() && entry.name === 'dist') continue;
       const full = join(root, entry.name);
       if (entry.isDirectory()) listAppFiles(full, base, out);
       else if (entry.isFile()) {

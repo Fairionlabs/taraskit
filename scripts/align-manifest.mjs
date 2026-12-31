@@ -36,6 +36,7 @@ function listAppFiles(root, base = root, out = []) {
     ) {
       continue;
     }
+    if (entry.isDirectory() && entry.name === 'dist') continue;
     const full = join(root, entry.name);
     if (entry.isDirectory()) listAppFiles(full, base, out);
     else if (entry.isFile()) {
