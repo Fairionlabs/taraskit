@@ -51,11 +51,76 @@ The flow is simple on purpose.
 
 Because the blueprint is the source of truth, the tool can tell you when the code and the blueprint have drifted apart. You can see which blocks changed, what code belongs to which block, and what needs to be updated. No silent divergence.
 
-> **[EXAMPLE: a real blueprint — show the blocks, the connections, and the initial design for a simple app. Keep it short: one screen of the blueprint, one of the generated code.]**
-
 > **[DIAGRAM: brief → blueprint → code → drift detection. Show "blueprint changed / code not aligned" and "code edited outside the blueprint" as two separate states.]**
 
-> **[EXPERIMENTS: 2–3 things I've tried, simple to medium complexity. For each: what I started with → what we ended up with → how the code is split per block → how drift was detected. I'll let you be the judge.]**
+## Three projects, three sizes
+
+These are real blueprints I built while testing TarasKit (some under the earlier Tessera name). I'll let you be the judge of the results.
+
+### 1. Monthwise — simple: a monthly budget calculator
+
+Brief: *"A desktop calculator, but for a monthly budget — given monthly revenue and expenses, propose a better budgeting plan."*
+
+- **Blocks:** the standard set — UI, input/output, processing (the budget-plan logic), store (`budget_plans`), cache.
+- **Design directions:** Compass, Vault, Signal, Broadsheet — I picked **Signal**.
+- **Tests:** 6 cases — interface contract, required fields, totals computed by the logic block, capacity, store persistence, confirmation/output.
+- **Code:** 5 files — `index.html`, `styles.css`, `app.js`, `worker.js`, `README.md` — 6/6 generated tests passing.
+- **Code map:** every block owns its slice, e.g. `processing` → `app.js:50–184` + `worker.js:59–169`; `storage` → `app.js:186–225` + `worker.js:171–198` + `worker.js:336–384`.
+
+### 2. The Tool Shed — medium: a neighborhood tool library
+
+Brief: *"Members browse tools, reserve a pickup date, borrow and return items, and librarians manage inventory and overdue reminders."*
+
+- **Blocks (7):** Frontend (React · Cloudflare Pages), Backend (Node.js · Cloudflare Workers), Database (SQLite · Cloudflare D1), Shared package (TypeScript), Overdue reminders (Workers Cron), Loan rules, Inventory.
+- **Connections (6):** e.g. `frontend.api → backend.api` (REST), `backend.db → database.db` (SQL), `backend → io.send` (event).
+- **Constraints (5):** "Backend owns business logic", "Database access only through backend", "Members can browse and reserve tools but only librarians can check out, return and edit inventory", "Available copies never exceed total copies or drop below zero", "Overdue reminders run daily at 08:00 and never contact the database directly".
+- **Model:** 3 entities (Tool, Member, Loan), 5 flows, 6 views.
+- **Tests:** 9 project-specific cases — from "Tool catalogue shows live availability" to "Daily 08:00 overdue scan reminds members" and "Tool, member and loan data lives behind the backend". 9/9 passing.
+- **Code:** 23 files across `frontend/`, `backend/`, `database/`, `shared/` and `tests/`. The code map covers 13 blocks — e.g. `loan-rules` → `backend/loan-rules.js:1–45`; `overdue-reminders` → `backend/overdue-reminders.js` + `backend/reminders.js` + `backend/worker.js` (`scheduled()`); `database` → `database/schema.sql` + `backend/db.js` (the only module touching `env.DB`) + the local D1 shim.
+
+### 3. Tradeboard — complex: multi-tenant work orders for HVAC and plumbing teams
+
+Brief: *"Office admins create and assign jobs, technicians see only their jobs on mobile and mark them in progress or done with notes, and each team's data is isolated."*
+
+- **Blocks (10):** Frontend (React), Backend (Node.js), Database (PostgreSQL, external), Shared package, Tenancy (modifier), Authentication, Tenant resolution, Authorization, Overdue watcher, MCP server.
+- **Connections (6):** including `mcp-server → backend` (REST) and `mcp-server → shared` (import).
+- **Constraints (8):** tenant isolation is explicit — "Every tenant's data is isolated", "Every table row carries a tenant_id and is filtered by it on read and write", "Technicians only see and update jobs assigned to them", "Agents reach the app only through the MCP server and backend API; no direct database access", "MCP tool calls are tenant-scoped and role-checked exactly like human requests".
+- **Model:** 4 entities (Team (tenant), Team member, Work order, Job note), 6 flows, 4 views.
+- **Tests:** 19 cases — interface, model entity/flow/view tests, tenant and role checks. 19/19 passing.
+- **Code:** 23 files. The code map covers 18 blocks — e.g. `tenancy` → `backend/tenant-resolution.js:1–42` + `backend/database.js:215–316` (tenant-filtered queries) + `database/schema.sql:59–92` (row-level security keyed on `app.tenant_id`); `mcp-server` → `backend/mcp.js:1–280` + `backend/worker.js:148–166`; `overdue-watcher` → `backend/overdue-watcher.js` + the scheduled entry in `worker.js`.
+
+A trimmed piece of the Tradeboard blueprint, so you can see what the constraints look like in the file:
+
+```json
+{
+  "brief": {
+    "name": "Tradeboard",
+    "idea": "A multi-tenant work-order platform for small HVAC and plumbing teams…"
+  },
+  "blocks": {
+    "custom": [
+      {
+        "id": "tenancy",
+        "kind": "modifier",
+        "label": "Tenancy",
+        "role": "Resolves the caller's team from every request and enforces strict per-team data isolation across backend and database."
+      }
+    ],
+    "connections": [
+      { "from": "frontend.api", "to": "backend.api", "protocol": "REST" },
+      { "from": "backend.db", "to": "database.db", "protocol": "SQL" },
+      { "from": "mcp-server", "to": "backend", "protocol": "REST" }
+    ],
+    "constraints": [
+      "Every tenant's data is isolated",
+      "Every table row carries a tenant_id and is filtered by it on read and write",
+      "Agents reach the app only through the MCP server and backend API; no direct database access"
+    ]
+  }
+}
+```
+
+What I like about this spread: the same flow — brief, blueprint, design, tests, code map — works for a one-screen calculator, a community tool library and a tenant-scoped field-service platform. The difference is how much you put in the blueprint, not a different tool.
 
 ## What "deterministic" means here
 
@@ -126,8 +191,7 @@ Alternates if needed: What Comes After Prompting? · The Blueprint Is the Source
 
 ## What I still need before final
 
-1. **Blueprint example** — pull a real one from the workspace and trim it to something readable.
-2. **Experiments** — which 2–3 builds to show; pull blueprint + code map for each and sketch the diagram.
-3. **Links** — GitHub repo, website, contributing guide.
-4. **License line** — confirm with cofounder; currently `[TBD]`.
-5. **Fairion Labs mention** — "I" throughout with one line "I'm building this at Fairion Labs," or leave Fairion Labs out.
+1. **Diagram** — brief → blueprint → code → drift detection (placeholder above).
+2. **Links** — GitHub repo, website, contributing guide.
+3. **License line** — confirm with cofounder; currently `[TBD]`.
+4. **Fairion Labs mention** — "I" throughout with one line "I'm building this at Fairion Labs," or leave Fairion Labs out.
