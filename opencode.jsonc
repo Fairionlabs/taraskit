@@ -6,11 +6,11 @@
         "type": "local",
         "command": [
           "node",
-          "/home/rasha/taraskit-workspaces/my-app/app/taraskit-mcp/dist/server.js"
+          "app/taraskit-mcp/dist/server.js"
         ],
         "cwd": ".",
         "environment": {
-          "TARASKIT_PROJECT_FILE": "/home/rasha/taraskit-workspaces/my-app/.taraskit/project.json"
+          "TARASKIT_PROJECT_FILE": ".taraskit/project.json"
         }
       }
     }

@@ -325,42 +325,42 @@
       {
         "file": "designs/studio-3001/fonts/bricolage-grotesque-latin-standard-normal.woff2",
         "start": 1,
-        "end": 589
+        "end": 1098
       },
       {
         "file": "designs/studio-3001/fonts/dm-sans-latin-standard-normal.woff2",
         "start": 1,
-        "end": 258
+        "end": 515
       },
       {
         "file": "designs/studio-3001/fonts/fraunces-latin-standard-normal.woff2",
         "start": 1,
-        "end": 259
+        "end": 510
       },
       {
         "file": "designs/studio-3001/fonts/jetbrains-mono-latin-wght-normal.woff2",
         "start": 1,
-        "end": 145
+        "end": 300
       },
       {
         "file": "designs/taraskit-favicon.png",
         "start": 1,
-        "end": 33
+        "end": 63
       },
       {
         "file": "designs/taraskit-icon.png",
         "start": 1,
-        "end": 1892
+        "end": 3797
       },
       {
         "file": "designs/taraskit-logo.png",
         "start": 1,
-        "end": 2103
+        "end": 4003
       },
       {
         "file": "designs/taraskit-touch-icon.png",
         "start": 1,
-        "end": 170
+        "end": 337
       },
       {
         "file": "scripts/inline-build.mjs",
@@ -512,7 +512,7 @@
       {
         "file": "taraskit-mcp/src/server.ts",
         "start": 1,
-        "end": 38
+        "end": 878
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -537,24 +537,24 @@
       {
         "file": "taraskit-mcp/package-lock.json",
         "start": 1,
-        "end": 1555
+        "end": 1556
       },
       {
         "file": "opencode.jsonc",
         "start": 1,
-        "end": 15
+        "end": 56
       }
     ],
     "workspace-store": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 409,
-        "end": 502
+        "start": 447,
+        "end": 547
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 555,
-        "end": 698
+        "start": 600,
+        "end": 743
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -582,13 +582,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -617,45 +617,45 @@
       {
         "file": "orchestrator/src/index.ts",
         "start": 151,
-        "end": 408
+        "end": 446
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 503,
-        "end": 554
+        "start": 548,
+        "end": 599
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 699,
-        "end": 810
+        "start": 744,
+        "end": 855
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4187,
-        "end": 4854
+        "start": 4232,
+        "end": 4899
       }
     ],
     "codegen-job": [
       {
         "file": "tests/codegen.test.mjs",
         "start": 1,
-        "end": 92,
+        "end": 94,
         "symbol": "t-codegen-align"
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 811,
-        "end": 1112
+        "start": 856,
+        "end": 1157
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2150,
-        "end": 4075
+        "start": 2195,
+        "end": 4120
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4076,
-        "end": 4186
+        "start": 4121,
+        "end": 4231
       },
       {
         "file": "scripts/align-manifest.mjs",
@@ -673,8 +673,8 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 1113,
-        "end": 2017
+        "start": 1158,
+        "end": 2062
       },
       {
         "file": "orchestrator/runner.mjs",
@@ -706,12 +706,12 @@
       {
         "file": ".opencode/agents/taraskit-coop.md",
         "start": 1,
-        "end": 67
+        "end": 72
       },
       {
         "file": ".opencode/agents/taraskit-designer.md",
         "start": 1,
-        "end": 186
+        "end": 196
       },
       {
         "file": ".opencode/agents/taraskit-researcher.md",
@@ -736,7 +736,7 @@
       {
         "file": "docs/index.md",
         "start": 1,
-        "end": 96
+        "end": 97
       },
       {
         "file": "docs/opencode-integration-plan.md",
@@ -746,12 +746,12 @@
       {
         "file": "docs/project-log.md",
         "start": 1,
-        "end": 238
+        "end": 250
       },
       {
         "file": "docs/studio-guide.md",
         "start": 1,
-        "end": 513
+        "end": 522
       },
       {
         "file": "spec/README.md",
@@ -843,13 +843,31 @@
         "start": 1,
         "end": 72,
         "symbol": "pseudocoder agent"
+      },
+      {
+        "file": ".opencode/agents/taraskit-coop-plan.md",
+        "start": 1,
+        "end": 79,
+        "symbol": "plan-mode agent"
+      },
+      {
+        "file": "docs/adopt-existing.md",
+        "start": 1,
+        "end": 111,
+        "symbol": "adopt existing project guide"
+      },
+      {
+        "file": "examples/adopt-existing/prompt.md",
+        "start": 1,
+        "end": 25,
+        "symbol": "adopt existing project prompt"
       }
     ],
     "e2e-suite": [
       {
         "file": "tests/e2e.spec.ts",
         "start": 1,
-        "end": 1678
+        "end": 1736
       },
       {
         "file": "playwright.config.ts",
@@ -1089,8 +1107,8 @@
     "queue": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -1241,13 +1259,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1292,13 +1310,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1343,13 +1361,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1394,13 +1412,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1445,13 +1463,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1496,13 +1514,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1547,13 +1565,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1598,13 +1616,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1649,13 +1667,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1700,13 +1718,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1751,13 +1769,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1802,13 +1820,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2718,8 +2736,8 @@
     "job:codegen_job": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2732,8 +2750,8 @@
     "job:workspace_watch": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2746,8 +2764,8 @@
     "job:app_tests_job": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2777,13 +2795,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2828,13 +2846,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2879,13 +2897,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2930,13 +2948,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2981,13 +2999,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3032,13 +3050,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {

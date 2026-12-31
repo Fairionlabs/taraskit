@@ -10,15 +10,15 @@ It exercises the full complex-app path: system blocks, App Model (entities/flows
 ## 1. Prerequisites (once)
 
 ```bash
-cd /home/rasha/tessera
+cd app
 # MCP server used by OpenCode (already built if you ran Phase C, rebuild after changes)
 cd taraskit-mcp && npm run build && cd ..
 
 # Terminal 1 — local orchestrator (opencode mode when `opencode` is on PATH)
-cd /home/rasha/tessera/orchestrator && npm run dev
+cd app/orchestrator && npm run dev
 
 # Terminal 2 — Studio (optional, to watch the project live)
-cd /home/rasha/tessera && npm run dev
+cd app && npm run dev
 ```
 
 ## 2. Create the workspace from the command line
@@ -28,7 +28,7 @@ By default the workspace is created in the current directory. Pass `--dir <path>
 In a new terminal:
 
 ```bash
-cd /home/rasha/tessera
+cd app
 npm run taraskit -- new "Tool Library" --brief examples/tool-library/brief.json
 ```
 
@@ -51,7 +51,7 @@ opencode mcp list
 Run the `taraskit-coop` agent directly in the workspace with the setup prompt:
 
 ```bash
-opencode run --agent taraskit-coop --auto "$(cat /home/rasha/tessera/examples/tool-library/setup-prompt.md)"
+opencode run --agent taraskit-coop --auto "$(cat app/examples/tool-library/setup-prompt.md)"
 ```
 
 Or open the interactive OpenCode TUI and paste the contents of `setup-prompt.md`:
@@ -67,7 +67,7 @@ The agent uses the `taraskit` MCP tools to replace the draft AppSpec, build bloc
 From the workspace, run the whole-project builder:
 
 ```bash
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 ```
 
 (Or from the repo root: `npm run taraskit -- code <projectId>`.)
@@ -99,7 +99,7 @@ Ask the OpenCode agent for a change in the workspace, then align the code:
 
 ```bash
 opencode run --agent taraskit-coop --auto "Add a tool waitlist flow with a test for it, keep everything else in place."
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 ```
 
 Editing or adding a test flips the blueprint fingerprint → Studio shows **Code not aligned** → `taraskit code` updates the app in place.

@@ -1,8 +1,8 @@
 # Project Log — TarasKit workspace (my-app)
 
 Updated: Thu Dec 31 2026
-Session: AI Co-op `/config` + `/tune` terminal commands and terminal polish; preview parity + code-drift kept from parallel session
-Next action: verify `:46417` UI (Blueprint preview shows Ink Shell prototype; drift chip/banner/accept works; Co-op terminal commands), review workspace changes, then commit when ready.
+Session: Workspace merged with upstream product updates, made portable, and published as the TarasKit repo (old main kept on `pre-workspace`)
+Next action: verify `:46417` UI; try the app on another machine/clone; keep developing in the workspace with `git push` from the workspace repo.
 
 ## TL;DR
 This workspace holds the TarasKit blueprint (`.taraskit/project.json`) and its aligned app
@@ -25,8 +25,10 @@ writes are blocked; OpenCode runs `taraskit-coop-plan`).
 | Code view block map | ✅ locations grouped per file, capped at 6 chips + "+N more files" toggle, bounded chip bar (max-height 72px) so code always stays visible |
 | On-demand pseudocode | ✅ per-file AI icon in code pane (AI online, offline heuristic), cached in `.taraskit/pseudocode.json`, stale-marked on code change, manual Regenerate only |
 | Blueprint + manifest aligned | ✅ `update_app` / `set_model` / `set_tests` via MCP; `align-manifest` 0 orphans |
-| Node tests (`npm test` in `app/`) | ✅ 49/49 pass (incl. `t-code-drift`, `t-coop-config-tune`) |
-| E2E (`npm run test:e2e`) | ✅ 37/37 pass (incl. fullscreen inspector + narrow scroll) |
+| Published repo layout | ✅ workspace repo is the published repo: root = blueprint + workspace docs, `app/` = product source; portable relative MCP paths + real `.opencode/` dir; root README/LICENSE/NOTICE |
+| Upstream merge | ✅ official README/opencode/designer/examples/docs + orchestrator template/CORS/e2e drift test merged into `app/`; workspace features kept |
+| Node tests (`npm test` in `app/`) | ✅ 55/55 pass (incl. `t-code-drift`, `t-coop-config-tune`, `t-pseudocode`) |
+| E2E (`npm run test:e2e`) | ✅ 41/41 (40 passed + 1 timing flake that passed on rerun) |
 | Build (`npm run build` in `app/`) | ✅ clean |
 
 ## Open threads
@@ -39,6 +41,7 @@ writes are blocked; OpenCode runs `taraskit-coop-plan`).
 
 | Date | Experiment | Outcome |
 |---|---|---|
+| 2026-12-31 | Published workspace repo as `Fairionlabs/taraskit` main; old `main` (`520ba1c`) saved on `pre-workspace` branch | Merge + portability + tests done; `npm run align` 190 files / 0 orphans; build clean |
 | 2026-12-30 | Preview parity after syncing `PreviewApp.tsx` / `Stage.tsx` / `Designs.tsx` + CSS into `app/` | `tsc --noEmit` clean; workspace `npm test` 47/47 then 48/48 |
 | 2026-12-30 | Code drift on `my-app`: edit `app/README.md` → health `drift.files: ['README.md']`, aligned stays `aligned`; `POST /drift` clears drift; watcher stores `codeOnlyEdits` and keeps baseline; revert clears drift; `t-code-drift` in `tests/code-drift.test.mjs` | Passed (48/48) |
 | 2026-12-30 | Orchestrator session `mode` persisted in `.taraskit/coop-session.json`, `POST /mode`, `mode` on `/coop`, plan blocks `/code` (409) and mutating slash verbs | Verified by `t-coop-mode` in `tests/orchestrator.test.mjs` |
@@ -49,6 +52,7 @@ writes are blocked; OpenCode runs `taraskit-coop-plan`).
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-31 | The published repo is a TarasKit workspace (blueprint at root, product source in `app/`) | One copy of the code, no sync mirror; dogfooding visible in the repo |
 | 2026-12-30 | Code-drift is separate from misalignment: blueprint→code mismatch = `Code not aligned`; code-only edit = amber `Code drift · N` + changed files + Accept baseline (`POST /api/projects/:id/drift`); `/code` prompts warn to preserve/reconcile | Blueprint stays source of truth; code-only edits must be visible, not silently absorbed |
 | 2026-12-30 | Added blueprint test case `t-code-drift` via MCP `set_tests` (12 cases total); contract test updated to 12 | Test changes live in the blueprint |
 | 2026-12-30 | Plan mode is enforced on both sides: Studio blocks before routing; orchestrator uses `taraskit-coop-plan` and reverts contract changes if they slip through | Local scripted path and real OpenCode path must both be read-only |

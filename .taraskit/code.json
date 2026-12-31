@@ -1,6 +1,6 @@
 {
   "status": "ready",
-  "generatedAt": 1798704376918,
+  "generatedAt": 1798705137698,
   "contractHash": "0iqypvk",
   "designId": "studio-3001",
   "agent": "external-agent",
@@ -102,8 +102,12 @@
       "size": 46992
     },
     {
+      "path": "docs/adopt-existing.md",
+      "size": 5023
+    },
+    {
       "path": "docs/index.md",
-      "size": 11699
+      "size": 10808
     },
     {
       "path": "docs/opencode-integration-plan.md",
@@ -111,11 +115,15 @@
     },
     {
       "path": "docs/project-log.md",
-      "size": 50096
+      "size": 49370
     },
     {
       "path": "docs/studio-guide.md",
-      "size": 31715
+      "size": 32759
+    },
+    {
+      "path": "examples/adopt-existing/prompt.md",
+      "size": 2191
     },
     {
       "path": "examples/reading-list/brief.json",
@@ -123,7 +131,7 @@
     },
     {
       "path": "examples/reading-list/README.md",
-      "size": 3037
+      "size": 2973
     },
     {
       "path": "examples/reading-list/setup-prompt.md",
@@ -139,7 +147,7 @@
     },
     {
       "path": "examples/repair-cafe/README.md",
-      "size": 3480
+      "size": 3416
     },
     {
       "path": "examples/repair-cafe/setup-prompt.md",
@@ -151,7 +159,7 @@
     },
     {
       "path": "examples/siteguard-inspections/README.md",
-      "size": 3816
+      "size": 3752
     },
     {
       "path": "examples/siteguard-inspections/setup-prompt.md",
@@ -163,7 +171,7 @@
     },
     {
       "path": "examples/tool-library/README.md",
-      "size": 3979
+      "size": 3867
     },
     {
       "path": "examples/tool-library/setup-prompt.md",
@@ -175,7 +183,7 @@
     },
     {
       "path": "examples/webhook-inbox/README.md",
-      "size": 3643
+      "size": 3579
     },
     {
       "path": "examples/webhook-inbox/setup-prompt.md",
@@ -195,7 +203,7 @@
     },
     {
       "path": "opencode.jsonc",
-      "size": 323
+      "size": 3243
     },
     {
       "path": "orchestrator/package-lock.json",
@@ -215,7 +223,7 @@
     },
     {
       "path": "orchestrator/src/index.ts",
-      "size": 237823
+      "size": 241683
     },
     {
       "path": "package-lock.json",
@@ -223,7 +231,7 @@
     },
     {
       "path": "package.json",
-      "size": 1007
+      "size": 1079
     },
     {
       "path": "packages/taraskit-schema/examples/kiln-and-co.project.json",
@@ -347,7 +355,7 @@
     },
     {
       "path": "README.md",
-      "size": 7098
+      "size": 9531
     },
     {
       "path": "run.json",
@@ -711,7 +719,7 @@
     },
     {
       "path": "tests/e2e.spec.ts",
-      "size": 84634
+      "size": 87015
     },
     {
       "path": "tests/mcp.test.mjs",
@@ -929,7 +937,7 @@
       {
         "file": "taraskit-mcp/src/server.ts",
         "start": 1,
-        "end": 38
+        "end": 878
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -954,24 +962,24 @@
       {
         "file": "taraskit-mcp/package-lock.json",
         "start": 1,
-        "end": 1555
+        "end": 1556
       },
       {
         "file": "opencode.jsonc",
         "start": 1,
-        "end": 15
+        "end": 56
       }
     ],
     "workspace-store": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 409,
-        "end": 502
+        "start": 447,
+        "end": 547
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 555,
-        "end": 698
+        "start": 600,
+        "end": 743
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -999,13 +1007,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1034,45 +1042,45 @@
       {
         "file": "orchestrator/src/index.ts",
         "start": 151,
-        "end": 408
+        "end": 446
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 503,
-        "end": 554
+        "start": 548,
+        "end": 599
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 699,
-        "end": 810
+        "start": 744,
+        "end": 855
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4187,
-        "end": 4854
+        "start": 4232,
+        "end": 4899
       }
     ],
     "codegen-job": [
       {
         "file": "tests/codegen.test.mjs",
         "start": 1,
-        "end": 92,
+        "end": 94,
         "symbol": "t-codegen-align"
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 811,
-        "end": 1112
+        "start": 856,
+        "end": 1157
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2150,
-        "end": 4075
+        "start": 2195,
+        "end": 4120
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4076,
-        "end": 4186
+        "start": 4121,
+        "end": 4231
       },
       {
         "file": "scripts/align-manifest.mjs",
@@ -1090,8 +1098,8 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 1113,
-        "end": 2017
+        "start": 1158,
+        "end": 2062
       },
       {
         "file": "orchestrator/runner.mjs",
@@ -1113,7 +1121,7 @@
       {
         "file": "docs/index.md",
         "start": 1,
-        "end": 96
+        "end": 97
       },
       {
         "file": "docs/opencode-integration-plan.md",
@@ -1123,12 +1131,12 @@
       {
         "file": "docs/project-log.md",
         "start": 1,
-        "end": 238
+        "end": 250
       },
       {
         "file": "docs/studio-guide.md",
         "start": 1,
-        "end": 513
+        "end": 522
       },
       {
         "file": "spec/README.md",
@@ -1170,7 +1178,7 @@
       {
         "file": "tests/e2e.spec.ts",
         "start": 1,
-        "end": 1678
+        "end": 1736
       },
       {
         "file": "playwright.config.ts",
@@ -1305,8 +1313,8 @@
     "queue": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -1457,13 +1465,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1508,13 +1516,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1559,13 +1567,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1610,13 +1618,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1661,13 +1669,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1712,13 +1720,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1763,13 +1771,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1814,13 +1822,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1865,13 +1873,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1916,13 +1924,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1967,13 +1975,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2018,13 +2026,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -2934,8 +2942,8 @@
     "job:codegen_job": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2948,8 +2956,8 @@
     "job:workspace_watch": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2962,8 +2970,8 @@
     "job:app_tests_job": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149,
+        "start": 2063,
+        "end": 2194,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -2993,13 +3001,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3044,13 +3052,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3095,13 +3103,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3146,13 +3154,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3197,13 +3205,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3248,13 +3256,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2018,
-        "end": 2149
+        "start": 2063,
+        "end": 2194
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4855,
-        "end": 5729,
+        "start": 4900,
+        "end": 5774,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -3304,6 +3312,8 @@
     "designs/taraskit-icon.png",
     "designs/taraskit-logo.png",
     "designs/taraskit-touch-icon.png",
+    "docs/adopt-existing.md",
+    "examples/adopt-existing/prompt.md",
     "examples/repair-cafe/setup-prompt.md",
     "examples/siteguard-inspections/brief.json",
     "examples/siteguard-inspections/README.md",
@@ -3381,7 +3391,7 @@
     "src/lib/tests.ts",
     "tests/pseudocode.test.mjs"
   ],
-  "appHash": "0pf4rhh",
+  "appHash": "08qmeuf",
   "baselineFiles": {
     "AGENTS.md": "11ekwt0",
     "designs/studio-3001/css/base.css": "08pt0xq",
@@ -3407,37 +3417,39 @@
     "designs/taraskit-icon.png": "04zfs91",
     "designs/taraskit-logo.png": "0h8hdgk",
     "designs/taraskit-touch-icon.png": "12t66ij",
-    "docs/index.md": "1b8f8cm",
+    "docs/adopt-existing.md": "101qpmj",
+    "docs/index.md": "0renrm9",
     "docs/opencode-integration-plan.md": "0ad40wz",
-    "docs/project-log.md": "0is66b9",
-    "docs/studio-guide.md": "1sf0it6",
+    "docs/project-log.md": "03fh9qq",
+    "docs/studio-guide.md": "048zuy2",
+    "examples/adopt-existing/prompt.md": "0nb9tx8",
     "examples/reading-list/brief.json": "18z4dk7",
-    "examples/reading-list/README.md": "0ronvzf",
+    "examples/reading-list/README.md": "081sju9",
     "examples/reading-list/setup-prompt.md": "0syflte",
     "examples/README.md": "1xbe045",
     "examples/repair-cafe/brief.json": "1ptpd1b",
-    "examples/repair-cafe/README.md": "0lbcn1l",
+    "examples/repair-cafe/README.md": "1pov1mr",
     "examples/repair-cafe/setup-prompt.md": "1o9jhjm",
     "examples/siteguard-inspections/brief.json": "0yk7i3g",
-    "examples/siteguard-inspections/README.md": "1nw761d",
+    "examples/siteguard-inspections/README.md": "0d9ctit",
     "examples/siteguard-inspections/setup-prompt.md": "0018eue",
     "examples/tool-library/brief.json": "1t4ymw8",
-    "examples/tool-library/README.md": "1tcsaxq",
+    "examples/tool-library/README.md": "094gw27",
     "examples/tool-library/setup-prompt.md": "0fjfzje",
     "examples/webhook-inbox/brief.json": "11dgmaq",
-    "examples/webhook-inbox/README.md": "1llah4c",
+    "examples/webhook-inbox/README.md": "0mf7tvg",
     "examples/webhook-inbox/setup-prompt.md": "1ygxttg",
     "index.html": "0nxfog1",
     "LICENSE": "14ucouj",
     "NOTICE": "1ry1qtf",
-    "opencode.jsonc": "0hcq60y",
+    "opencode.jsonc": "1nqn11q",
     "orchestrator/package-lock.json": "0lc80hi",
     "orchestrator/package.json": "1gtijzu",
     "orchestrator/README.md": "0res85h",
     "orchestrator/runner.mjs": "1fl88x3",
-    "orchestrator/src/index.ts": "1mwe4ag",
+    "orchestrator/src/index.ts": "18hi1x4",
     "package-lock.json": "0bn2nlw",
-    "package.json": "0hasqzo",
+    "package.json": "06ubqzm",
     "packages/taraskit-schema/examples/kiln-and-co.project.json": "1fn24qz",
     "packages/taraskit-schema/examples/team-task-tracker.project.json": "088iy48",
     "packages/taraskit-schema/examples/team-task-tracker.system.project.json": "0im4l4q",
@@ -3468,7 +3480,7 @@
     "packages/taraskit-schema/src/primitives.ts": "0mmp799",
     "packages/taraskit-schema/src/project.ts": "0qrezmi",
     "playwright.config.ts": "00j9h7h",
-    "README.md": "1r4rqim",
+    "README.md": "0vx8zoq",
     "run.json": "0mebgw2",
     "scripts/align-manifest.mjs": "1t39n5a",
     "scripts/config-check.mjs": "0crbgp8",
@@ -3559,7 +3571,7 @@
     "tests/codegen.test.mjs": "026ecxd",
     "tests/compiler.test.mjs": "12kpc3d",
     "tests/contract.test.mjs": "0g49197",
-    "tests/e2e.spec.ts": "1xfnquw",
+    "tests/e2e.spec.ts": "1lpp7ke",
     "tests/mcp.test.mjs": "0cx1ogk",
     "tests/model.test.mjs": "0s3z6r3",
     "tests/orchestrator-harness.mjs": "1qj85ek",
@@ -3571,8 +3583,5 @@
     "tests/ts-loader-hooks.mjs": "1lm6ube",
     "tsconfig.json": "0rmbm9f",
     "vite.config.ts": "1rncku8"
-  },
-  "codeOnlyEdits": [
-    "docs/project-log.md"
-  ]
+  }
 }

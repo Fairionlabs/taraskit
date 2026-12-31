@@ -13,6 +13,9 @@ Routing table: if a task mentions… → go to.
 | Preview parity + code-drift detection | `../app/src/components/PreviewApp.tsx`, `../app/src/components/Stage.tsx`, `../app/src/components/Designs.tsx`, `../app/src/components/Header.tsx`, `../app/src/components/CodeView.tsx`, `../app/orchestrator/src/index.ts` (`/drift`), `../app/tests/code-drift.test.mjs` |
 | Tests | `../app/tests/*.test.mjs` (`npm test` in `app/`), `../app/tests/e2e.spec.ts` (`npm run test:e2e`) |
 | Alignment state (code vs contract) | `../.taraskit/code.json`, `../.taraskit/aligned-contract.json` |
+| Article / blog drafts | `blog/what-comes-after-prompting.md` |
+| Repo overview + quick start | `../README.md`, `../LICENSE`, `../NOTICE` |
+| Workspace MCP/agent config | `../opencode.jsonc`, `../.mcp.json`, `../.opencode/`, `../AGENTS.md` |
 
 ## File map
 
@@ -20,8 +23,11 @@ Routing table: if a task mentions… → go to.
 |---|---|---|
 | `.taraskit/` | Blueprint contract, code manifest, session, history | Active |
 | `app/` | Generated/aligned TarasKit app project (Studio + orchestrator + MCP) | Active |
-| `docs/` | Workspace routing + project log | Active |
+| `docs/` | Workspace routing, project log, blog drafts | Active |
 | `AGENTS.md` | Workspace agent guide | Active |
+| `README.md` | Repo overview (workspace layout + quick start) | Active |
+| `LICENSE`, `NOTICE` | Apache-2.0 + Fairion Labs | Active |
+| `opencode.jsonc`, `.mcp.json`, `.opencode/` | Workspace MCP + agent config (relative paths, real agent pack) | Active |
 
 ## Maintenance rule
 Update this file-map row and `project-log.md` whenever a file is added, moved or retired.

@@ -3,14 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "TarasKit \u2014 a scripted prototype of a language made of AI-generated blocks.",
+  "description": "TarasKit — a scripted prototype of a language made of AI-generated blocks.",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build && node scripts/inline-build.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
-    "taraskit": "node scripts/taraskit.mjs"
+    "taraskit": "node scripts/taraskit.mjs",
+    "align": "node --experimental-strip-types scripts/align-manifest.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",

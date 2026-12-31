@@ -28,16 +28,16 @@ A volunteer repair café: visitors request repairs for small appliances and bike
 
 ## Try it from the CLI
 ```bash
-cd /home/rasha/tessera
+cd app
 # 1. Create a portable workspace (workspace files + git + MCP config)
 npm run taraskit -- new "Repair Café" --dir ~/taraskit-demos/repair-cafe --brief examples/repair-cafe/brief.json
 cd ~/taraskit-demos/repair-cafe
 
 # 2. Optional: real AI builds the blueprint from the brief
-opencode run --agent taraskit-coop --auto "$(cat /home/rasha/tessera/examples/repair-cafe/setup-prompt.md)"
+opencode run --agent taraskit-coop --auto "$(cat app/examples/repair-cafe/setup-prompt.md)"
 
 # 3. Scaffold the whole app in place, then test it
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 cd app && node --test tests/*.test.mjs
 ```
 
@@ -54,6 +54,6 @@ cd app && node --test tests/*.test.mjs
 ## Keep iterating
 ```bash
 opencode run --agent taraskit-coop --auto "Make one focused change to the blueprint and keep everything else in place."
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 ```
 Editing the blueprint flips Studio to **Code not aligned**; open Code to see what changed and which blocks are impacted; `/code` updates `app/` in place.

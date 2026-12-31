@@ -38,7 +38,7 @@ blueprint is the shared contract.
 
 ### Run Studio (offline / scripted, zero setup)
 ```bash
-cd /home/rasha/tessera
+cd app
 npm install
 npm run dev
 ```
@@ -53,13 +53,13 @@ Double-click `dist/index.html` (works from `file://`) or `npm run preview` (port
 ### Run with real AI (optional)
 ```bash
 # once, or after changing taraskit-mcp/
-cd /home/rasha/tessera/taraskit-mcp && npm install && npm run build
+cd app/taraskit-mcp && npm install && npm run build
 
 # terminal 1 — local AI backbone (opencode mode when `opencode` is on PATH)
-cd /home/rasha/tessera/orchestrator && npm install && npm run dev
+cd app/orchestrator && npm install && npm run dev
 
 # terminal 2 — Studio
-cd /home/rasha/tessera && npm run dev
+cd app && npm run dev
 ```
 - `GET http://127.0.0.1:4317/health` shows `mode: "opencode"` or `"scripted"`.
 - Force offline mode: `TARASKIT_OPENCODE=off npm run dev` inside `orchestrator/`.
@@ -86,7 +86,7 @@ cd /home/rasha/tessera && npm run dev
 
 ### Create a project from the terminal
 ```bash
-cd /home/rasha/tessera
+cd app
 npm run taraskit -- new "Tool Library" --brief examples/tool-library/brief.json
 # optional: --name "Custom name"
 npm run taraskit -- list
@@ -160,7 +160,7 @@ to the local orchestrator (and falls back to the scripted engine).
 | **Tuning bench** (`TuningBench.tsx`) | Eight bars (performance, speed, reliability, concurrency, cost, security, observability, consistency). Changing bars retunes blocks, code, strategy, config and tests. |
 | **AI Co-op** (`CoopTerminal.tsx`) | Developer authoring surface: bottom prompt bar/drawer (expandable). Slash autocomplete, model picker, thinking stream, metrics bar, attachments. TarasKit commands run locally; OpenCode commands go through the orchestrator. |
 | **Right deck** (`Stage.tsx`) | Tool rail toggles the deck for every tool: Preview, Designs, Tests, Code, Docs, History, Production plan, Project Brief, Config. |
-| **Preview** | **Blueprint preview** (deterministic in-browser preview of the contract/model) and **Live app** (iframe of the real generated app). Shows app health strip and deploy/share controls. |
+| **Preview** | **Blueprint preview** (design prototype before code exists) and **Live app** (iframe of the real generated app). When code is aligned and the runner is running, Blueprint preview shows the same real app 1:1; Designs' selected direction also previews the running app. Shows app health strip and deploy/share controls. |
 | **Designs** (`Designs.tsx`, `PrototypeApp.tsx`) | Four distinct directions with palettes/layouts and project-specific clickable prototypes. Selection is explicit. |
 | **Project editor** (`CodeView.tsx`) | Blueprint (`taraskit.tsr`) and **App code** file browser, status banner, misalignment details (changed lines, areas, impacted block chips), block highlight ranges. |
 | **Tests** (`TestDesigner.tsx`) | Test cases (intent), pipeline mode, **App tests** card (real `app/tests/*.test.mjs` results). |
@@ -267,10 +267,16 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
 - **App tests** (`POST /api/projects/:id/run/tests`): runs `app/tests/*.test.mjs` (or
   `package.json` test script) with `node --test --test-reporter=junit`, parses per-test
   pass/fail/skipped + failure detail, stores `.taraskit/app-tests.json`.
-- **Health strip** (`GET /api/projects/:id/health`): aligned (fingerprint vs manifest), boot
+- **Health strip** (`GET /api/projects/:id/health`): aligned (fingerprint vs manifest), drift
+  (code-only edits since the aligned baseline — amber `Code drift: N` chip), boot
   (runner status + probe), schema (present / missing / not-required), tests (last run),
   orphans (files not owned by any block), git (clean/dirty/no-repo + last commit). Shown as
   chips at the top of Preview.
+- **Code drift** (code edited, blueprint unchanged): the manifest stores `appHash` +
+  `baselineFiles`; the watcher records `codeOnlyEdits` and keeps the baseline. The header
+  shows amber `Code drift · N`, the Code view lists changed files with **Accept code as
+  baseline** (`POST /api/projects/:id/drift`), and `/code` prompts warn to preserve or
+  reconcile those edits. Blueprint alignment stays `aligned` until the blueprint itself changes.
 - **Deploy/share** (`GET/POST/DELETE /api/projects/:id/deploy`): requires aligned code and
   `wrangler` installed + signed in; deploys with stable name `taraskit-<slug>-<id>`, records
   `.taraskit/deploy.json`, returns the public `*.workers.dev` URL. Preview shows Share link /
@@ -294,6 +300,8 @@ Local Node/TypeScript service on `http://127.0.0.1:4317`:
     the app to answer on `127.0.0.1`.
 
 ### 2.7 OpenCode agents + Block Reference (`.opencode/`)
+
+Workspaces set `default_agent: taraskit-coop` in `opencode.jsonc`, so `opencode` inside a workspace starts as the Co-op agent; slash commands `/code`, `/validate`, `/compile`, `/tests`, `/blocks`, `/context`, `/commit` are configured there too. `AGENTS.md` carries the same Co-op rules for any other MCP-capable client.
 - `taraskit-coop` — primary developer conversation agent (brief setup, system/model edits,
   design pass, tests, `/code` intent).
 - `taraskit-architect` — designs blocks/system/model from the brief.
@@ -408,7 +416,7 @@ Studio browser state: `taraskit:project:v1` (working snapshot), `taraskit:projec
   returns a local URL; Studio embeds it in an iframe with logs and Start/Stop/Restart/Reload.
 - **App tests**: Tests → App tests → Run → `POST /run/tests` executes `node --test` against the
   generated app and stores results in `.taraskit/app-tests.json`.
-- **Health strip**: Preview polls `GET /health` every 2s → aligned/boot/schema/tests/orphans/git.
+- **Health strip**: Preview polls `GET /health` every 2s → aligned/drift/boot/schema/tests/orphans/git.
 
 ### 3.6 Deploy / share (generated app → Cloudflare Workers)
 - Preview → Live app → **Share** → `POST /deploy` checks code aligned, finds wrangler config
@@ -464,7 +472,8 @@ Base URL override: `TARASKIT_ORCHESTRATOR_URL` (default `http://127.0.0.1:4317`)
 | `GET/POST /api/projects/:id/code` | Code state (+ changes) / run whole-project codegen |
 | `GET/POST /api/projects/:id/run` | Runner state / start-stop-restart |
 | `GET/POST /api/projects/:id/run/tests` | Last app test run / run app tests |
-| `GET /api/projects/:id/health` | App health strip data |
+| `GET /api/projects/:id/health` | App health strip data (incl. `drift.files`) |
+| `POST /api/projects/:id/drift` | Accept current `app/` as the new aligned baseline (clears code drift) |
 | `GET/POST/DELETE /api/projects/:id/deploy` | Deploy state / deploy / remove deployment |
 | `POST /api/design/reference` | Fetch an inspiration page's cues/profile |
 

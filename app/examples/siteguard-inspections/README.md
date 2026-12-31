@@ -28,16 +28,16 @@ A multi-tenant property inspection platform: managers create properties and insp
 
 ## Try it from the CLI
 ```bash
-cd /home/rasha/tessera
+cd app
 # 1. Create a portable workspace (workspace files + git + MCP config)
 npm run taraskit -- new "SiteGuard Inspections" --dir ~/taraskit-demos/siteguard-inspections --brief examples/siteguard-inspections/brief.json
 cd ~/taraskit-demos/siteguard-inspections
 
 # 2. Optional: real AI builds the blueprint from the brief
-opencode run --agent taraskit-coop --auto "$(cat /home/rasha/tessera/examples/siteguard-inspections/setup-prompt.md)"
+opencode run --agent taraskit-coop --auto "$(cat app/examples/siteguard-inspections/setup-prompt.md)"
 
 # 3. Scaffold the whole app in place, then test it
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 cd app && node --test tests/*.test.mjs
 ```
 
@@ -55,6 +55,6 @@ cd app && node --test tests/*.test.mjs
 ## Keep iterating
 ```bash
 opencode run --agent taraskit-coop --auto "Make one focused change to the blueprint and keep everything else in place."
-node /home/rasha/tessera/scripts/taraskit.mjs code
+node app/scripts/taraskit.mjs code
 ```
 Editing the blueprint flips Studio to **Code not aligned**; open Code to see what changed and which blocks are impacted; `/code` updates `app/` in place.
