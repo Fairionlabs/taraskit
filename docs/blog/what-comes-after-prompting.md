@@ -1,7 +1,7 @@
-# What Comes After Prompting?
+# Simplify the Complexity, Build Bigger Things
 
 **Status:** rough draft — personal first-person voice (Medium + company blog)
-**Working title** — alternates at the end.
+**Title:** chosen — *Simplify the Complexity, Build Bigger Things*
 
 ---
 
@@ -118,18 +118,14 @@ I built this for developers who want to stay in control while using AI. If that'
 
 ---
 
-## Title options (pick later)
+## Title
 
-1. **What Comes After Prompting?** *(working title)*
-2. The Blueprint Is the Source of Truth
-3. Gears for the AI Age
-4. I Built an Environment Where AI Follows the Blueprint
-5. Simplify the Complexity, Build Bigger Things
-6. Building TarasKit With TarasKit
+**Simplify the Complexity, Build Bigger Things** (selected)
+
+Alternates if needed: What Comes After Prompting? · The Blueprint Is the Source of Truth · Gears for the AI Age · I Built an Environment Where AI Follows the Blueprint · Building TarasKit With TarasKit
 
 ## What I still need before final
 
-1. **Title** — pick one or mix.
 2. **Blueprint example** — pull a real one from the workspace and trim it to something readable.
 3. **Experiments** — which 2–3 builds to show; pull blueprint + code map for each and sketch the diagram.
 4. **Links** — GitHub repo, website, contributing guide.
