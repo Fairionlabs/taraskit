@@ -126,8 +126,8 @@ Alternates if needed: What Comes After Prompting? · The Blueprint Is the Source
 
 ## What I still need before final
 
-2. **Blueprint example** — pull a real one from the workspace and trim it to something readable.
-3. **Experiments** — which 2–3 builds to show; pull blueprint + code map for each and sketch the diagram.
-4. **Links** — GitHub repo, website, contributing guide.
-5. **License line** — confirm with cofounder; currently `[TBD]`.
-6. **Fairion Labs mention** — "I" throughout with one line "I'm building this at Fairion Labs," or leave Fairion Labs out.
+1. **Blueprint example** — pull a real one from the workspace and trim it to something readable.
+2. **Experiments** — which 2–3 builds to show; pull blueprint + code map for each and sketch the diagram.
+3. **Links** — GitHub repo, website, contributing guide.
+4. **License line** — confirm with cofounder; currently `[TBD]`.
+5. **Fairion Labs mention** — "I" throughout with one line "I'm building this at Fairion Labs," or leave Fairion Labs out.
