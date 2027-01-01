@@ -456,6 +456,13 @@ function ensureWorkspace(session: ProjectSession) {
       // symlink may fail on some filesystems; agents can still be provided globally
     }
   }
+  // Portable workspaces (a published repo that carries the MCP server in app/taraskit-mcp)
+  // use relative paths so the configs stay cloneable; generated per-project workspaces
+  // keep absolute paths because the server lives in the TarasKit install.
+  const portable = existsSync(join(dir, 'app', 'taraskit-mcp', 'dist', 'server.js'));
+  const mcpServerRef = portable ? 'app/taraskit-mcp/dist/server.js' : MCP_SERVER;
+  const contractRef = portable ? '.taraskit/project.json' : join(dir, '.taraskit', 'project.json');
+
   const configPath = join(dir, 'opencode.jsonc');
   const config = {
     $schema: 'https://opencode.ai/config.json',
@@ -464,28 +471,34 @@ function ensureWorkspace(session: ProjectSession) {
       servers: {
         taraskit: {
           type: 'local',
-          command: ['node', MCP_SERVER],
+          command: ['node', mcpServerRef],
           cwd: '.',
-          environment: { TARASKIT_PROJECT_FILE: join(dir, '.taraskit', 'project.json') },
+          environment: { TARASKIT_PROJECT_FILE: contractRef },
         },
       },
     },
     commands: TARASKIT_COMMANDS,
   };
-  writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  // Portable repos keep their own committed opencode.jsonc; generated workspaces refresh it.
+  if (!portable || !existsSync(configPath)) {
+    writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
+  }
 
   // Generic MCP config for any MCP-capable coding agent harness (Claude Code, Cursor, Codex, …).
+  // Developer-owned: write it once when missing, never overwrite an existing file.
   const mcpPath = join(dir, '.mcp.json');
-  const mcpConfig = {
-    mcpServers: {
-      taraskit: {
-        command: 'node',
-        args: [MCP_SERVER],
-        env: { TARASKIT_PROJECT_FILE: join(dir, '.taraskit', 'project.json') },
+  if (!existsSync(mcpPath)) {
+    const mcpConfig = {
+      mcpServers: {
+        taraskit: {
+          command: 'node',
+          args: [mcpServerRef],
+          env: { TARASKIT_PROJECT_FILE: contractRef },
+        },
       },
-    },
-  };
-  writeFileSync(mcpPath, `${JSON.stringify(mcpConfig, null, 2)}\n`);
+    };
+    writeFileSync(mcpPath, `${JSON.stringify(mcpConfig, null, 2)}\n`);
+  }
 
   // Workspace guide for external harnesses (do not overwrite a developer's AGENTS.md).
   const guidePath = join(dir, 'AGENTS.md');
@@ -1003,7 +1016,7 @@ function listAppFiles(root: string, base = root, out: { path: string; size: numb
           // skip unreadable file
         }
       }
-      if (out.length >= 200) break;
+      if (out.length >= 2000) break;
     }
   } catch {
     // ignore unreadable directory

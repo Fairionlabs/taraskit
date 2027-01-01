@@ -217,6 +217,54 @@ test('t-pseudocode: Pseudocode is generated on request and cached per file', asy
   assert.equal(bad.status, 400);
 });
 
+test('orchestrator: workspace MCP config keeps relative paths and is never overwritten', async () => {
+  // Portable workspace: carries app/taraskit-mcp/dist/server.js → relative config paths.
+  const portableDir = join(orch.root, 'portable-workspace');
+  mkdirSync(join(portableDir, '.taraskit'), { recursive: true });
+  mkdirSync(join(portableDir, 'app', 'taraskit-mcp', 'dist'), { recursive: true });
+  writeFileSync(join(portableDir, 'app', 'taraskit-mcp', 'dist', 'server.js'), '// stub\n');
+  writeFileSync(
+    join(portableDir, '.taraskit', 'project.json'),
+    `${JSON.stringify(sampleSystemContract('Portable'), null, 2)}\n`,
+  );
+  const registered = await orch.api('/api/workspaces/register', {
+    method: 'POST',
+    body: JSON.stringify({ dir: portableDir }),
+  });
+  assert.equal(registered.status, 200);
+  const projectId = registered.data.projectId;
+
+  const mcp = JSON.parse(readFileSync(join(portableDir, '.mcp.json'), 'utf8'));
+  assert.deepEqual(mcp.mcpServers.taraskit.args, ['app/taraskit-mcp/dist/server.js']);
+  assert.equal(mcp.mcpServers.taraskit.env.TARASKIT_PROJECT_FILE, '.taraskit/project.json');
+  const opencode = JSON.parse(readFileSync(join(portableDir, 'opencode.jsonc'), 'utf8'));
+  assert.deepEqual(opencode.mcp.servers.taraskit.command, ['node', 'app/taraskit-mcp/dist/server.js']);
+  assert.equal(opencode.mcp.servers.taraskit.environment.TARASKIT_PROJECT_FILE, '.taraskit/project.json');
+
+  // Developer-owned config: existing .mcp.json and committed opencode.jsonc are left untouched.
+  const customMcp = `${JSON.stringify(
+    { mcpServers: { taraskit: { command: 'node', args: ['custom.js'] }, other: { command: 'x' } } },
+    null,
+    2,
+  )}\n`;
+  writeFileSync(join(portableDir, '.mcp.json'), customMcp);
+  writeFileSync(join(portableDir, 'opencode.jsonc'), '{ "custom": true }\n');
+  const info = await orch.api(`/api/projects/${projectId}/mcp`);
+  assert.equal(info.status, 200);
+  assert.equal(readFileSync(join(portableDir, '.mcp.json'), 'utf8'), customMcp);
+  assert.equal(readFileSync(join(portableDir, 'opencode.jsonc'), 'utf8'), '{ "custom": true }\n');
+
+  // Generated per-project workspaces (no server inside) keep absolute paths.
+  const created = await orch.api('/api/projects', {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Generated WS' }),
+  });
+  assert.equal(created.status, 200);
+  const generatedMcp = JSON.parse(readFileSync(join(created.data.workspaceDir, '.mcp.json'), 'utf8'));
+  assert.ok(generatedMcp.mcpServers.taraskit.args[0].startsWith('/'));
+  assert.ok(generatedMcp.mcpServers.taraskit.env.TARASKIT_PROJECT_FILE.endsWith('.taraskit/project.json'));
+});
+
 test('orchestrator: local Studio dev ports are allowed via CORS', async () => {
   const local = await fetch(`${orch.base}/health`, { headers: { Origin: 'http://localhost:46417' } });
   assert.equal(local.status, 200);

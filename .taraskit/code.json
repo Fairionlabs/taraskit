@@ -1,6 +1,6 @@
 {
   "status": "ready",
-  "generatedAt": 1798835516218,
+  "generatedAt": 1798837850532,
   "contractHash": "0iqypvk",
   "designId": "studio-3001",
   "agent": "adopted",
@@ -223,7 +223,7 @@
     },
     {
       "path": "orchestrator/src/index.ts",
-      "size": 241683
+      "size": 242442
     },
     {
       "path": "package-lock.json",
@@ -363,7 +363,7 @@
     },
     {
       "path": "scripts/align-manifest.mjs",
-      "size": 4790
+      "size": 4791
     },
     {
       "path": "scripts/config-check.mjs",
@@ -735,7 +735,7 @@
     },
     {
       "path": "tests/orchestrator.test.mjs",
-      "size": 13525
+      "size": 16171
     },
     {
       "path": "tests/pseudocode.test.mjs",
@@ -1316,12 +1316,12 @@
       {
         "file": "orchestrator/src/index.ts",
         "start": 447,
-        "end": 547
+        "end": 560
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 600,
-        "end": 743
+        "start": 613,
+        "end": 756
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -1333,7 +1333,7 @@
       {
         "file": "tests/orchestrator.test.mjs",
         "start": 1,
-        "end": 334,
+        "end": 382,
         "symbol": "t-workspace-sync"
       },
       {
@@ -1349,13 +1349,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2063,
-        "end": 2194
+        "start": 2076,
+        "end": 2207
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4900,
-        "end": 5774,
+        "start": 4944,
+        "end": 5787,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -1388,18 +1388,18 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 548,
-        "end": 599
+        "start": 561,
+        "end": 612
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 744,
-        "end": 855
+        "start": 757,
+        "end": 868
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4232,
-        "end": 4899
+        "start": 4245,
+        "end": 4943
       }
     ],
     "codegen-job": [
@@ -1411,18 +1411,18 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 856,
-        "end": 1157
+        "start": 869,
+        "end": 1170
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2195,
-        "end": 4120
+        "start": 2208,
+        "end": 4133
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4121,
-        "end": 4231
+        "start": 4134,
+        "end": 4244
       },
       {
         "file": "scripts/align-manifest.mjs",
@@ -1440,8 +1440,8 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 1158,
-        "end": 2062
+        "start": 1171,
+        "end": 2075
       },
       {
         "file": "orchestrator/runner.mjs",
@@ -1822,8 +1822,8 @@
     "queue": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2063,
-        "end": 2194,
+        "start": 2076,
+        "end": 2207,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
@@ -1834,7 +1834,7 @@
       }
     ]
   },
-  "appHash": "02rse0z",
+  "appHash": "01s6b9e",
   "baselineFiles": {
     "AGENTS.md": "11ekwt0",
     "designs/studio-3001/css/base.css": "08pt0xq",
@@ -1890,7 +1890,7 @@
     "orchestrator/package.json": "1gtijzu",
     "orchestrator/README.md": "0res85h",
     "orchestrator/runner.mjs": "1fl88x3",
-    "orchestrator/src/index.ts": "18hi1x4",
+    "orchestrator/src/index.ts": "04hm5e5",
     "package-lock.json": "0bn2nlw",
     "package.json": "06ubqzm",
     "packages/taraskit-schema/examples/kiln-and-co.project.json": "1fn24qz",
@@ -1925,7 +1925,7 @@
     "playwright.config.ts": "00j9h7h",
     "README.md": "0vx8zoq",
     "run.json": "0mebgw2",
-    "scripts/align-manifest.mjs": "1t39n5a",
+    "scripts/align-manifest.mjs": "0pm76sm",
     "scripts/config-check.mjs": "0crbgp8",
     "scripts/config-explore.mjs": "0csvv7d",
     "scripts/explore.mjs": "0pzmtav",
@@ -2018,7 +2018,7 @@
     "tests/mcp.test.mjs": "0cx1ogk",
     "tests/model.test.mjs": "0s3z6r3",
     "tests/orchestrator-harness.mjs": "1qj85ek",
-    "tests/orchestrator.test.mjs": "026qyw4",
+    "tests/orchestrator.test.mjs": "0fw5tum",
     "tests/pseudocode.test.mjs": "16c19ov",
     "tests/runner.test.mjs": "0az79za",
     "tests/studio-ui.test.mjs": "0adkuar",

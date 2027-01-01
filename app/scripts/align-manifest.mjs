@@ -42,7 +42,7 @@ function listAppFiles(root, base = root, out = []) {
     else if (entry.isFile()) {
       out.push({ path: full.slice(base.length + 1).split('\\').join('/'), size: statSync(full).size });
     }
-    if (out.length >= 200) break;
+    if (out.length >= 2000) break;
   }
   return out.sort((a, b) => a.path.localeCompare(b.path));
 }

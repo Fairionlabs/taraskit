@@ -549,12 +549,12 @@
       {
         "file": "orchestrator/src/index.ts",
         "start": 447,
-        "end": 547
+        "end": 560
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 600,
-        "end": 743
+        "start": 613,
+        "end": 756
       },
       {
         "file": "taraskit-mcp/src/server.ts",
@@ -566,7 +566,7 @@
       {
         "file": "tests/orchestrator.test.mjs",
         "start": 1,
-        "end": 334,
+        "end": 382,
         "symbol": "t-workspace-sync"
       },
       {
@@ -582,13 +582,13 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2063,
-        "end": 2194
+        "start": 2076,
+        "end": 2207
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4900,
-        "end": 5774,
+        "start": 4944,
+        "end": 5787,
         "symbol": "HTTP API + CORS + routes"
       },
       {
@@ -621,18 +621,18 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 548,
-        "end": 599
+        "start": 561,
+        "end": 612
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 744,
-        "end": 855
+        "start": 757,
+        "end": 868
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4232,
-        "end": 4899
+        "start": 4245,
+        "end": 4943
       }
     ],
     "codegen-job": [
@@ -644,18 +644,18 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 856,
-        "end": 1157
+        "start": 869,
+        "end": 1170
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2195,
-        "end": 4120
+        "start": 2208,
+        "end": 4133
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 4121,
-        "end": 4231
+        "start": 4134,
+        "end": 4244
       },
       {
         "file": "scripts/align-manifest.mjs",
@@ -673,8 +673,8 @@
       },
       {
         "file": "orchestrator/src/index.ts",
-        "start": 1158,
-        "end": 2062
+        "start": 1171,
+        "end": 2075
       },
       {
         "file": "orchestrator/runner.mjs",
@@ -1107,8 +1107,8 @@
     "queue": [
       {
         "file": "orchestrator/src/index.ts",
-        "start": 2063,
-        "end": 2194,
+        "start": 2076,
+        "end": 2207,
         "symbol": "workspace write lock (serialized writes)"
       },
       {
