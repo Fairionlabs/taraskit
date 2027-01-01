@@ -121,7 +121,7 @@ import {
   type RunnerState,
 } from './lib/runner';
 import { commitEntryFromWorkspace, snapshotFromContract } from './lib/workspace';
-import { loadProjects, newProjectId, saveProjects, upsertProject, type StoredProject } from './lib/projects';
+import { loadProjects, MAX_PROJECTS, newProjectId, saveProjects, upsertProject, type StoredProject } from './lib/projects';
 import { runResearch } from './lib/research';
 import { inferSystem, isSystemBlock } from './lib/system';
 import { emptyModel, hasModel, normalizeModel } from './lib/model';
@@ -945,21 +945,30 @@ export default function App() {
     const merge = (list: WorkspaceProjectSummary[]) => {
       if (!alive || !list.length) return;
       setProjects((previous) => {
-        let next = previous;
+        const byId = new Map(previous.map((entry) => [entry.id, entry]));
+        let changed = false;
         for (const item of list) {
           if (hiddenProjectsRef.current.has(item.projectId)) continue;
-          if (next.some((entry) => entry.id === item.projectId)) continue;
+          if (byId.has(item.projectId)) continue;
           const snapshot = snapshotFromContract(item.projectId, item.contract);
           if (!snapshot) continue;
-          next = upsertProject(next, {
+          byId.set(item.projectId, {
             id: item.projectId,
             title: snapshot.spec.title || item.title || item.projectId,
             updatedAt: item.updatedAt ?? Date.now(),
             snapshot,
             history: [],
           });
+          changed = true;
         }
-        if (next !== previous) saveProjects(next);
+        if (!changed) return previous;
+        // Keep the active project + the most recently updated ones (do not let a flood of old workspaces evict new ones).
+        const active = byId.get(projectId);
+        const rest = [...byId.values()]
+          .filter((entry) => entry.id !== projectId)
+          .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+        const next = [...(active ? [active] : []), ...rest].slice(0, MAX_PROJECTS);
+        saveProjects(next);
         return next;
       });
     };
@@ -972,7 +981,7 @@ export default function App() {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [orchestrator]);
+  }, [orchestrator, projectId]);
 
   // Sync shared history + test results from the workspace on connect / project switch.
   useEffect(() => {

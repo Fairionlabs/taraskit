@@ -1,7 +1,7 @@
 import type { CommitEntry, ProjectSnapshot } from '../types';
 
 const PROJECTS_KEY = 'taraskit:projects:v1';
-const MAX_PROJECTS = 12;
+export const MAX_PROJECTS = 12;
 
 export interface StoredProject {
   id: string;

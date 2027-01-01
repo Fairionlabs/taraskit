@@ -1,6 +1,6 @@
 {
   "status": "ready",
-  "generatedAt": 1798705518546,
+  "generatedAt": 1798835516218,
   "contractHash": "0iqypvk",
   "designId": "studio-3001",
   "agent": "adopted",
@@ -435,7 +435,7 @@
     },
     {
       "path": "src/App.tsx",
-      "size": 155945
+      "size": 156471
     },
     {
       "path": "src/components/CodeView.tsx",
@@ -631,7 +631,7 @@
     },
     {
       "path": "src/lib/projects.ts",
-      "size": 1662
+      "size": 1669
     },
     {
       "path": "src/lib/pseudocode.ts",
@@ -797,7 +797,7 @@
       {
         "file": "src/App.tsx",
         "start": 1,
-        "end": 4179
+        "end": 4188
       },
       {
         "file": "src/styles.css",
@@ -1834,7 +1834,7 @@
       }
     ]
   },
-  "appHash": "08qmeuf",
+  "appHash": "02rse0z",
   "baselineFiles": {
     "AGENTS.md": "11ekwt0",
     "designs/studio-3001/css/base.css": "08pt0xq",
@@ -1943,7 +1943,7 @@
     "scripts/tablet-explore.mjs": "0ygraof",
     "scripts/taraskit.mjs": "0itxhda",
     "spec/README.md": "0dsc083",
-    "src/App.tsx": "1voolnj",
+    "src/App.tsx": "1ah2lpt",
     "src/components/CodeView.tsx": "15nojuh",
     "src/components/CommandPalette.tsx": "1ir7qzk",
     "src/components/ConfigSection.tsx": "1vuddkf",
@@ -1992,7 +1992,7 @@
     "src/lib/model.ts": "0og7nvj",
     "src/lib/modelRuntime.ts": "0zcv5mq",
     "src/lib/orchestrator.ts": "0hwrgg2",
-    "src/lib/projects.ts": "18eec9e",
+    "src/lib/projects.ts": "1i1o3hs",
     "src/lib/pseudocode.ts": "1chwrms",
     "src/lib/research.ts": "1f5krlw",
     "src/lib/runner.ts": "0eym9b4",
